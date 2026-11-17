@@ -1,0 +1,80 @@
+using Matinee.Core;
+
+namespace Matinee.Tests.Fakes;
+
+/// <summary>An in-memory <see cref="IMediaServer"/> for tests (shared with the App tests as a linked file).
+/// Set the result delegates you need, read <see cref="Calls"/>, put an exception in <see cref="Throws"/> to make a
+/// member fail, or set <see cref="BeforeCall"/> to hold calls until a test releases them.</summary>
+public sealed class FakeMediaServer : IMediaServer
+{
+    private readonly Lock _gate = new();
+    private readonly List<string> _calls = [];
+
+    public IReadOnlyList<MediaLibrary> Libraries { get; set; } = [];
+    public IReadOnlyList<MediaItem> NextUp { get; set; } = [];
+    public IReadOnlyList<MediaItem> Resume { get; set; } = [];
+    public Func<string, IReadOnlyList<MediaItem>> Latest { get; set; } = _ => [];
+    public Func<string, int, int, PagedResult<MediaItem>> LibraryPage { get; set; } = (_, _, _) => new([], 0);
+    public Func<string, IReadOnlyList<MediaItem>> Episodes { get; set; } = _ => [];
+    public Func<string, IReadOnlyList<MediaItem>> Seasons { get; set; } = _ => [];
+    public Func<string, MediaItemDetails> Details { get; set; } = id => throw new InvalidOperationException($"No details for {id}");
+    public Func<string, PlaybackSource> Sources { get; set; } = id => throw new InvalidOperationException($"No source for {id}");
+    public Func<string, IReadOnlyList<SkipSegment>> Segments { get; set; } = _ => [];
+    public Func<string, IReadOnlyList<MediaItem>> Search { get; set; } = _ => [];
+
+    /// <summary>Member name (e.g. "GetNextUpAsync") → exception that member throws.</summary>
+    public Dictionary<string, Exception> Throws { get; } = [];
+
+    /// <summary>Awaited at the start of every call, with the member name.</summary>
+    public Func<string, CancellationToken, Task>? BeforeCall { get; set; }
+
+    public List<PlaybackReport> Reports { get; } = [];
+
+    /// <summary>"Member(arg, ...)" for every call, in order.</summary>
+    public IReadOnlyList<string> Calls
+    {
+        get { lock (_gate) return _calls.ToList(); }
+    }
+
+    public Task<IReadOnlyList<MediaLibrary>> GetLibrariesAsync(CancellationToken ct) => Run(nameof(GetLibrariesAsync), "", () => Libraries, ct);
+    public Task<IReadOnlyList<MediaItem>> GetNextUpAsync(int limit, CancellationToken ct) => Run(nameof(GetNextUpAsync), $"{limit}", () => NextUp, ct);
+    public Task<IReadOnlyList<MediaItem>> GetResumeAsync(int limit, CancellationToken ct) => Run(nameof(GetResumeAsync), $"{limit}", () => Resume, ct);
+    public Task<IReadOnlyList<MediaItem>> GetLatestAsync(string libraryId, int limit, CancellationToken ct) =>
+        Run(nameof(GetLatestAsync), $"{libraryId}, {limit}", () => Latest(libraryId), ct);
+    public Task<PagedResult<MediaItem>> GetLibraryItemsAsync(string libraryId, int startIndex, int limit, CancellationToken ct) =>
+        Run(nameof(GetLibraryItemsAsync), $"{libraryId}, {startIndex}, {limit}", () => LibraryPage(libraryId, startIndex, limit), ct);
+    public Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct) =>
+        Run(nameof(GetEpisodesAsync), seriesId, () => Episodes(seriesId), ct);
+    public Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct) =>
+        Run(nameof(GetSeasonsAsync), seriesId, () => Seasons(seriesId), ct);
+    public Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct) =>
+        Run(nameof(GetItemDetailsAsync), itemId, () => Details(itemId), ct);
+    public Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct) =>
+        Run(nameof(SearchAsync), $"{query}, {limit}", () => Search(query), ct);
+    public Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct) =>
+        Run(nameof(GetPlaybackSourceAsync), itemId, () => Sources(itemId), ct);
+    public Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct) =>
+        Run(nameof(GetSegmentsAsync), itemId, () => Segments(itemId), ct);
+
+    public Task ReportPlaybackStartAsync(PlaybackReport report, CancellationToken ct) => Report(nameof(ReportPlaybackStartAsync), report, ct);
+    public Task ReportPlaybackProgressAsync(PlaybackReport report, CancellationToken ct) => Report(nameof(ReportPlaybackProgressAsync), report, ct);
+    public Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken ct) => Report(nameof(ReportPlaybackStoppedAsync), report, ct);
+
+    public Uri GetImageUri(ImageRef image, int maxWidth) =>
+        new($"http://fake/Items/{image.ItemId}/Images/{image.Kind}?tag={image.Tag}&maxWidth={maxWidth}");
+
+    private async Task<T> Run<T>(string member, string args, Func<T> result, CancellationToken ct)
+    {
+        lock (_gate) _calls.Add($"{member}({args})");
+        if (BeforeCall is not null) await BeforeCall(member, ct);
+        ct.ThrowIfCancellationRequested();
+        if (Throws.TryGetValue(member, out var error)) throw error;
+        return result();
+    }
+
+    private async Task Report(string member, PlaybackReport report, CancellationToken ct)
+    {
+        await Run(member, report.ItemId, () => 0, ct);
+        lock (_gate) Reports.Add(report);
+    }
+}

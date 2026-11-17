@@ -1,0 +1,89 @@
+using Matinee.Core.Playback;
+using Matinee.Core.Tracks;
+using Matinee.Tests.Fakes;
+
+namespace Matinee.Core.Tests;
+
+public sealed class PlaybackPlannerTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "matinee-tests", Guid.NewGuid().ToString("N"));
+    private readonly FakeMediaServer _server = new();
+    private readonly TrackMemoryStore _memory;
+    private TrackPreference _defaults = new("ger", SubtitleMode.Off, null);
+
+    private static readonly PlaybackSource Source = new(
+        "item", "ms", new Uri("http://fake/Videos/item/stream?static=true&mediaSourceId=ms"),
+        new Dictionary<string, string>(), null, TimeSpan.FromMinutes(22),
+        [new AudioTrack(1, "ger", null, true), new AudioTrack(2, "jpn", null, false)],
+        [new SubtitleTrack(3, "eng", null, false, false, false, null)],
+        []);
+
+    private static MediaItem Episode(TimeSpan? resume = null) =>
+        new("item", "E1", MediaItemKind.Episode, "series-1", "Show", 1, 1, TimeSpan.FromMinutes(22), resume, false);
+
+    private static MediaItem Movie() =>
+        new("item", "Film", MediaItemKind.Movie, null, null, null, null, TimeSpan.FromMinutes(90), null, false);
+
+    public PlaybackPlannerTests()
+    {
+        _memory = new TrackMemoryStore(_dir);
+        _server.Sources = _ => Source;
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+    }
+
+    private PlaybackPlanner Planner() => new(_server, _memory, () => _defaults);
+
+    [Fact]
+    public void EpisodeUsesSeriesMemory()
+    {
+        _memory.Set("series-1", new TrackPreference("jpn", SubtitleMode.Full, "eng"));
+
+        var request = Planner().Plan(Episode(), Source, ResumeChoice.Resume);
+
+        Assert.Equal(new TrackSelection(2, 3), request.Tracks);
+    }
+
+    [Fact]
+    public void MovieIgnoresMemoryAndUsesDefaults()
+    {
+        _memory.Set("series-1", new TrackPreference("jpn", SubtitleMode.Full, "eng"));
+        _defaults = new TrackPreference("ger", SubtitleMode.Full, "eng");
+
+        var request = Planner().Plan(Movie(), Source, ResumeChoice.Resume);
+
+        Assert.Equal(new TrackSelection(1, 3), request.Tracks);
+    }
+
+    [Fact]
+    public void DefaultsAreReadAtPlanTime()
+    {
+        var planner = Planner();
+        _defaults = new TrackPreference("jpn", SubtitleMode.Off, null);
+
+        Assert.Equal(2, planner.Plan(Movie(), Source, ResumeChoice.Resume).Tracks.AudioIndex);
+    }
+
+    [Fact]
+    public void ResumeUsesServerPositionAndStartOverUsesZero()
+    {
+        var item = Episode(TimeSpan.FromMinutes(18) + TimeSpan.FromSeconds(40));
+
+        Assert.Equal(TimeSpan.Parse("00:18:40"), Planner().Plan(item, Source, ResumeChoice.Resume).StartPosition);
+        Assert.Equal(TimeSpan.Zero, Planner().Plan(item, Source, ResumeChoice.StartOver).StartPosition);
+        Assert.Equal(TimeSpan.Zero, Planner().Plan(Episode(null), Source, ResumeChoice.Resume).StartPosition);
+    }
+
+    [Fact]
+    public async Task PlanAsyncFetchesSourceOnce()
+    {
+        var request = await Planner().PlanAsync(Episode(), ResumeChoice.Resume, CancellationToken.None);
+
+        Assert.Equal(["GetPlaybackSourceAsync(item)"], _server.Calls);
+        Assert.Same(Source, request.Source);
+        Assert.Equal("item", request.Item.Id);
+    }
+}
