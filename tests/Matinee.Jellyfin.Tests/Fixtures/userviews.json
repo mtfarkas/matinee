@@ -1,0 +1,12 @@
+{
+  "Items": [
+    { "Name": "Movies", "ServerId": "srv", "Id": "lib-movies", "Etag": "a1", "DateCreated": "2024-01-02T10:00:00.0000000Z", "CanDelete": false, "CanDownload": false, "SortName": "movies", "ExternalUrls": [], "Path": "/config/root/default/Movies", "EnableMediaSourceDisplay": true, "ChannelId": null, "Taglines": [], "Genres": [], "PlayAccess": "Full", "RemoteTrailers": [], "ProviderIds": {}, "IsFolder": true, "ParentId": "root", "Type": "CollectionFolder", "People": [], "Studios": [], "GenreItems": [], "LocalTrailerCount": 0, "UserData": { "PlaybackPositionTicks": 0, "PlayCount": 0, "IsFavorite": false, "Played": false, "Key": "lib-movies", "ItemId": "lib-movies" }, "ChildCount": 312, "SpecialFeatureCount": 0, "DisplayPreferencesId": "dp1", "Tags": [], "PrimaryImageAspectRatio": 1.7777777777777777, "CollectionType": "movies", "ImageTags": { "Primary": "img1" }, "BackdropImageTags": [], "ImageBlurHashes": {}, "LocationType": "FileSystem", "MediaType": "Unknown", "LockedFields": [], "LockData": false },
+    { "Name": "Shows", "ServerId": "srv", "Id": "lib-shows", "IsFolder": true, "Type": "CollectionFolder", "CollectionType": "tvshows", "ChildCount": 48, "UserData": { "PlaybackPositionTicks": 0, "Played": false } },
+    { "Name": "Music", "ServerId": "srv", "Id": "lib-music", "IsFolder": true, "Type": "CollectionFolder", "CollectionType": "music" },
+    { "Name": "Home Videos", "ServerId": "srv", "Id": "lib-home", "IsFolder": true, "Type": "CollectionFolder", "CollectionType": "homevideos" },
+    { "Name": "Collections", "ServerId": "srv", "Id": "lib-boxsets", "IsFolder": true, "Type": "CollectionFolder", "CollectionType": "boxsets" },
+    { "Name": "Playlists", "ServerId": "srv", "Id": "lib-playlists", "IsFolder": true, "Type": "ManualPlaylistsFolder", "CollectionType": "playlists" }
+  ],
+  "TotalRecordCount": 6,
+  "StartIndex": 0
+}

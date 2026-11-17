@@ -1,0 +1,4 @@
+[
+  { "Name": "A Quiet Place", "ServerId": "srv", "Id": "movie-1", "RunTimeTicks": 54600000000, "IsFolder": false, "Type": "Movie", "UserData": { "PlaybackPositionTicks": 0, "Played": false }, "MediaType": "Video" },
+  { "Name": "Dune", "ServerId": "srv", "Id": "movie-2", "RunTimeTicks": 93600000000, "IsFolder": false, "Type": "Movie", "UserData": { "PlaybackPositionTicks": 0, "Played": false }, "MediaType": "Video" }
+]

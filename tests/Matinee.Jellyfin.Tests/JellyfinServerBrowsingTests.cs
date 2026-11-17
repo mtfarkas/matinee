@@ -1,0 +1,159 @@
+using System.Net;
+using Matinee.Core;
+
+namespace Matinee.Jellyfin.Tests;
+
+public class JellyfinServerBrowsingTests
+{
+    internal static readonly JellyfinClientInfo Client = new("PC", "device-1", "0.1.0");
+    internal static readonly JellyfinSession Session = new(new Uri("https://x/jellyfin/"), "user-1", "tok-abc");
+    internal const string TokenHeader =
+        "MediaBrowser Client=\"Matinee\", Device=\"PC\", DeviceId=\"device-1\", Version=\"0.1.0\", Token=\"tok-abc\"";
+
+    internal static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+
+    internal static (JellyfinServer, StubHttpHandler) Create()
+    {
+        var stub = new StubHttpHandler();
+        return (new JellyfinServer(new HttpClient(stub), Session, Client), stub);
+    }
+
+    [Fact]
+    public async Task LibrariesMapKindsAndHideMusic()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("userviews.json"));
+
+        var libraries = await server.GetLibrariesAsync(CancellationToken.None);
+
+        Assert.Equal(
+            [
+                new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies),
+                new MediaLibrary("lib-shows", "Shows", LibraryKind.Shows),
+                new MediaLibrary("lib-home", "Home Videos", LibraryKind.Other),
+                new MediaLibrary("lib-boxsets", "Collections", LibraryKind.Other),
+            ],
+            libraries);
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal("/jellyfin/UserViews", request.Path);
+        Assert.Equal("?userId=user-1", request.Query);
+        Assert.Equal(TokenHeader, request.Authorization);
+    }
+
+    [Fact]
+    public async Task NextUpMapsEpisodeFieldsAndResume()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("nextup.json"));
+
+        var items = await server.GetNextUpAsync(12, CancellationToken.None);
+
+        Assert.Equal(
+            new MediaItem("ep-205", "The Trial", MediaItemKind.Episode, "series-1", "Northern Lights", 2, 5,
+                TimeSpan.FromMinutes(22), TimeSpan.FromMinutes(10), false),
+            items[0]);
+        Assert.Equal("/jellyfin/Shows/NextUp", stub.Requests[0].Path);
+        Assert.Equal("?userId=user-1&limit=12&fields=UserData", stub.Requests[0].Query);
+    }
+
+    [Fact]
+    public async Task ZeroResumeTicksMapsToNull()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("nextup.json"));
+
+        var items = await server.GetNextUpAsync(12, CancellationToken.None);
+
+        Assert.Null(items[1].ResumePosition);
+    }
+
+    [Fact]
+    public async Task ResumeRequestsVideoOnly()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("nextup.json"));
+
+        var items = await server.GetResumeAsync(8, CancellationToken.None);
+
+        Assert.Equal(2, items.Count);
+        Assert.Equal("/jellyfin/UserItems/Resume", stub.Requests[0].Path);
+        Assert.Equal("?userId=user-1&limit=8&mediaTypes=Video", stub.Requests[0].Query);
+    }
+
+    [Fact]
+    public async Task LibraryItemsArePaged()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("items-page.json"));
+
+        var page = await server.GetLibraryItemsAsync("lib-movies", 40, 20, CancellationToken.None);
+
+        Assert.Equal(1234, page.TotalCount);
+        Assert.Equal([MediaItemKind.Movie, MediaItemKind.Series], page.Items.Select(i => i.Kind));
+        Assert.True(page.Items[0].Played);
+        Assert.Equal("/jellyfin/Items", stub.Requests[0].Path);
+        Assert.Equal(
+            "?userId=user-1&parentId=lib-movies&recursive=true&includeItemTypes=Movie,Series&sortBy=SortName&startIndex=40&limit=20",
+            stub.Requests[0].Query);
+    }
+
+    [Fact]
+    public async Task LatestParsesBareArray()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("latest.json"));
+
+        var items = await server.GetLatestAsync("lib-movies", 16, CancellationToken.None);
+
+        Assert.Equal(["movie-1", "movie-2"], items.Select(i => i.Id));
+        Assert.Equal(TimeSpan.FromMinutes(156), items[1].Runtime);
+        Assert.Equal("/jellyfin/Items/Latest", stub.Requests[0].Path);
+        Assert.Equal("?userId=user-1&parentId=lib-movies&limit=16", stub.Requests[0].Query);
+    }
+
+    [Fact]
+    public async Task EpisodesMapSeasonsIncludingSpecials()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("episodes.json"));
+
+        var items = await server.GetEpisodesAsync("series-1", CancellationToken.None);
+
+        Assert.Equal([1, 1, 0], items.Select(i => i.SeasonNumber));
+        Assert.Null(items[2].Runtime);
+        Assert.Equal("/jellyfin/Shows/series-1/Episodes", stub.Requests[0].Path);
+        Assert.Equal("?userId=user-1&fields=UserData", stub.Requests[0].Query);
+    }
+
+    [Fact]
+    public void ImageUriHasNoToken()
+    {
+        var (server, _) = Create();
+
+        var uri = server.GetImageUri("movie-1", ImageKind.Backdrop, 1280);
+
+        Assert.Equal("https://x/jellyfin/Items/movie-1/Images/Backdrop?maxWidth=1280&quality=90", uri.ToString());
+        Assert.DoesNotContain("tok-abc", uri.ToString());
+        Assert.DoesNotContain("api_key", uri.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ExpiredTokenOnBrowseThrowsAuthExpired()
+    {
+        var (server, stub) = Create();
+        stub.Enqueue(HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<AuthExpiredException>(() => server.GetLibrariesAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task IdsAreEscapedInPathsAndQueries()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("episodes.json"));
+
+        await server.GetEpisodesAsync("a/b c", CancellationToken.None);
+
+        Assert.Equal("/jellyfin/Shows/a%2Fb%20c/Episodes", stub.Requests[0].Message.RequestUri!.AbsolutePath);
+    }
+}

@@ -1,0 +1,44 @@
+{
+  "Items": [
+    {
+      "Name": "The Trial",
+      "ServerId": "srv",
+      "Id": "ep-205",
+      "HasSubtitles": true,
+      "Container": "mkv",
+      "PremiereDate": "2021-03-14T00:00:00.0000000Z",
+      "RunTimeTicks": 13200000000,
+      "IsFolder": false,
+      "IndexNumber": 5,
+      "ParentIndexNumber": 2,
+      "Type": "Episode",
+      "ParentBackdropItemId": "series-1",
+      "UserData": { "PlaybackPositionTicks": 6000000000, "PlayedPercentage": 45.45, "PlayCount": 0, "IsFavorite": false, "Played": false, "Key": "k", "ItemId": "ep-205" },
+      "SeriesName": "Northern Lights",
+      "SeriesId": "series-1",
+      "SeasonId": "season-2",
+      "SeasonName": "Season 2",
+      "VideoType": "VideoFile",
+      "ImageTags": { "Primary": "t1" },
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    },
+    {
+      "Name": "Pilot",
+      "ServerId": "srv",
+      "Id": "ep-101",
+      "RunTimeTicks": 26400000000,
+      "IsFolder": false,
+      "IndexNumber": 1,
+      "ParentIndexNumber": 1,
+      "Type": "Episode",
+      "UserData": { "PlaybackPositionTicks": 0, "PlayCount": 0, "IsFavorite": false, "Played": false },
+      "SeriesName": "Harbor",
+      "SeriesId": "series-2",
+      "SeasonId": "season-h1",
+      "MediaType": "Video"
+    }
+  ],
+  "TotalRecordCount": 2,
+  "StartIndex": 0
+}
