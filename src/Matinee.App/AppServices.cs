@@ -1,0 +1,122 @@
+using System.Net;
+using System.Reflection;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Matinee.App.Navigation;
+using Matinee.App.Platform.Windows;
+using Matinee.App.Playback;
+using Matinee.Core.Account;
+using Matinee.Core.Settings;
+using Matinee.Core.Tracks;
+using Matinee.Jellyfin;
+
+namespace Matinee.App;
+
+/// <summary>What differs between the real app and tests: where data lives, the secret store, the HTTP stack, time.</summary>
+public sealed record AppEnvironment(
+    string DataDirectory,
+    ISecretStore Secrets,
+    HttpMessageHandler ApiHandler,
+    HttpMessageHandler ImageHandler,
+    TimeProvider Time)
+{
+    public static AppEnvironment ForCurrentUser()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Matinee v1 runs on Windows.");
+        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Matinee");
+        return new AppEnvironment(data, new DpapiSecretStore(data), CreateHandler(), CreateHandler(), TimeProvider.System);
+    }
+
+    private static SocketsHttpHandler CreateHandler() => new()
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        AutomaticDecompression = DecompressionMethods.All,
+    };
+}
+
+/// <summary>
+/// The composition root: every service is created here by hand (no container, no reflection) so cold start stays
+/// cheap. Startup reads two small local files and never touches the network before the first frame.
+/// </summary>
+public sealed class AppServices
+{
+    private AppServices(AppEnvironment env)
+    {
+        Environment = env;
+        Accounts = new AccountStore(env.DataDirectory);
+        Settings = new SettingsStore(env.DataDirectory);
+        TrackMemory = new TrackMemoryStore(env.DataDirectory);
+        Secrets = env.Secrets;
+        Api = new HttpClient(env.ApiHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
+        Images = new HttpClient(env.ImageHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
+        Client = new JellyfinClientInfo(System.Environment.MachineName, Accounts.DeviceId, AppVersion);
+        Root = new RootViewModel(CreateLogin, CreateShell, env.Time);
+        Guard = new SessionGuard(Root, Secrets);
+        Launcher = new PendingPlaybackLauncher(Root);
+    }
+
+    public AppEnvironment Environment { get; }
+    public RootViewModel Root { get; }
+    public AccountStore Accounts { get; }
+    public SettingsStore Settings { get; }
+    public TrackMemoryStore TrackMemory { get; }
+    public ISecretStore Secrets { get; }
+    public HttpClient Api { get; }
+    public HttpClient Images { get; }
+    public JellyfinClientInfo Client { get; }
+    public SessionGuard Guard { get; }
+    public IPlaybackLauncher Launcher { get; }
+    public TimeProvider Time => Environment.Time;
+
+    /// <summary>The signed-in server; null while signed out.</summary>
+    public JellyfinServer? Server { get; private set; }
+
+    public JellyfinSession? Session { get; private set; }
+
+    public SavedAccount? Account { get; private set; }
+
+    public static AppServices Create(AppEnvironment env)
+    {
+        var services = new AppServices(env);
+        services.Start();
+        return services;
+    }
+
+    private void Start()
+    {
+        var account = Accounts.Load();
+        var token = Secrets.ReadToken();
+        if (account is not null && token is not null)
+        {
+            UseSession(account, new JellyfinSession(account.ServerUri, account.UserId, token, account.UserName));
+            Root.ShowShell();
+        }
+        else
+        {
+            Root.ShowLogin(null);
+        }
+    }
+
+    private void UseSession(SavedAccount account, JellyfinSession session)
+    {
+        Account = account;
+        Session = session;
+        Server = new JellyfinServer(Api, session, Client);
+        Guard.Reset();
+    }
+
+    private static string AppVersion =>
+        typeof(AppServices).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+        ?? "0.0.0";
+
+    // Replaced by the real login (Task 6) and shell (Task 8).
+    private ObservableObject CreateLogin(string? message) => new PlaceholderScreenViewModel("Sign in", message);
+
+    private ObservableObject CreateShell() => new PlaceholderScreenViewModel("Home", null);
+}
+
+/// <summary>Temporary root content until the login and shell screens exist.</summary>
+public sealed class PlaceholderScreenViewModel(string title, string? message) : ObservableObject
+{
+    public string Title { get; } = title;
+    public string? Message { get; } = message;
+}

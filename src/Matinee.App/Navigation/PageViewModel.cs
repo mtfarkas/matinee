@@ -1,0 +1,69 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Matinee.App.Navigation;
+
+/// <summary>
+/// A page in the shell's back stack. <see cref="OnNavigatedToAsync"/> runs once when the page is first shown (and
+/// again on Retry); its token is cancelled when the page leaves the stack (popped or reset), not when another page is
+/// pushed over it. Load failures never escape: they become <see cref="ErrorMessage"/> via <see cref="DescribeError"/>.
+/// </summary>
+public abstract partial class PageViewModel : ObservableObject
+{
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _opened;
+
+    protected PageViewModel() => RetryCommand = new AsyncRelayCommand(LoadAsync);
+
+    [ObservableProperty]
+    public partial string? ErrorMessage { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoading { get; set; }
+
+    public IAsyncRelayCommand RetryCommand { get; }
+
+    /// <summary>Cancelled when the page leaves the stack.</summary>
+    protected CancellationToken Lifetime => _lifetime.Token;
+
+    /// <summary>The most recent load, so tests (and callers) can await it.</summary>
+    internal Task? CurrentLoad { get; private set; }
+
+    public virtual Task OnNavigatedToAsync(CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>The message shown above Retry when a load fails. Override for page-specific wording.</summary>
+    protected virtual string DescribeError(Exception error) => "Something went wrong.";
+
+    internal void Open()
+    {
+        if (_opened) return;
+        _opened = true;
+        CurrentLoad = LoadAsync();
+    }
+
+    internal void Close() => _lifetime.Cancel();
+
+    private Task LoadAsync() => CurrentLoad = RunLoadAsync();
+
+    private async Task RunLoadAsync()
+    {
+        if (_lifetime.IsCancellationRequested) return;
+        IsLoading = true;
+        ErrorMessage = null;
+        try
+        {
+            await OnNavigatedToAsync(_lifetime.Token);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception e)
+        {
+            ErrorMessage = DescribeError(e);
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+}

@@ -1,9 +1,11 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Matinee.App/Matinee.App.csproj" />
     <Project Path="src/Matinee.Core/Matinee.Core.csproj" />
     <Project Path="src/Matinee.Jellyfin/Matinee.Jellyfin.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Matinee.App.Tests/Matinee.App.Tests.csproj" />
     <Project Path="tests/Matinee.Core.Tests/Matinee.Core.Tests.csproj" />
     <Project Path="tests/Matinee.Jellyfin.Tests/Matinee.Jellyfin.Tests.csproj" />
   </Folder>

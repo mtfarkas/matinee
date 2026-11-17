@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Direction B: dark, flat, a warm accent. Every colour in the app comes from these tokens. -->
+  <Color x:Key="Bg">#0F1115</Color>
+  <Color x:Key="Rail">#0B0C0F</Color>
+  <Color x:Key="Surface">#171A20</Color>
+  <Color x:Key="SurfaceHover">#1F232B</Color>
+  <Color x:Key="Stroke">#262A33</Color>
+  <Color x:Key="Text">#ECEEF2</Color>
+  <Color x:Key="TextMuted">#9AA0AB</Color>
+  <Color x:Key="Accent">#F0B44C</Color>
+  <Color x:Key="OnAccent">#111318</Color>
+  <Color x:Key="ProgressTrack">#3A3F49</Color>
+
+  <SolidColorBrush x:Key="BgBrush" Color="{StaticResource Bg}" />
+  <SolidColorBrush x:Key="RailBrush" Color="{StaticResource Rail}" />
+  <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource Surface}" />
+  <SolidColorBrush x:Key="SurfaceHoverBrush" Color="{StaticResource SurfaceHover}" />
+  <SolidColorBrush x:Key="StrokeBrush" Color="{StaticResource Stroke}" />
+  <SolidColorBrush x:Key="TextBrush" Color="{StaticResource Text}" />
+  <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMuted}" />
+  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}" />
+  <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccent}" />
+  <SolidColorBrush x:Key="ProgressTrackBrush" Color="{StaticResource ProgressTrack}" />
+
+  <CornerRadius x:Key="CardRadius">8</CornerRadius>
+  <CornerRadius x:Key="ControlRadius">6</CornerRadius>
+
+  <!-- Fluent's own keys, pointed at our tokens so stock controls match. -->
+  <SolidColorBrush x:Key="SystemAccentColor" Color="{StaticResource Accent}" />
+  <Color x:Key="SystemAccentColorLight1">#F4C46E</Color>
+  <Color x:Key="SystemAccentColorDark1">#D99A30</Color>
+</ResourceDictionary>

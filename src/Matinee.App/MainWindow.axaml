@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:nav="using:Matinee.App.Navigation"
+        x:Class="Matinee.App.MainWindow"
+        x:DataType="nav:RootViewModel"
+        Title="Matinee"
+        Width="1280" Height="800" MinWidth="720" MinHeight="480"
+        Background="{DynamicResource BgBrush}">
+  <Grid>
+    <ContentControl Content="{Binding Current}" />
+
+    <!-- Transient notice line (e.g. "Playback arrives in the next update."). -->
+    <Border Classes="notice"
+            IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,32">
+      <TextBlock Text="{Binding Notice}" />
+    </Border>
+  </Grid>
+</Window>
