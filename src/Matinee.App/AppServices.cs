@@ -3,11 +3,13 @@ using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Avalonia.Media.Imaging;
 using Matinee.App.Features.Login;
+using Matinee.App.Features.Shell;
 using Matinee.App.Images;
 using Matinee.App.Navigation;
 using Matinee.App.Platform.Windows;
 using Matinee.App.Playback;
 using Matinee.Core.Account;
+using Matinee.Core.Playback;
 using Matinee.Core.Settings;
 using Matinee.Core.Tracks;
 using Matinee.Jellyfin;
@@ -141,9 +143,20 @@ public sealed class AppServices
         }
     }
 
-    // Replaced by the real shell in Task 8.
-
-    private ObservableObject CreateShell() => new PlaceholderScreenViewModel("Home", null);
+    private ObservableObject CreateShell()
+    {
+        var server = Server ?? throw new InvalidOperationException("The shell needs a signed-in session.");
+        return new ShellViewModel(new ShellContext(
+            server,
+            Account?.ServerName ?? server.ToString()!,
+            Guard,
+            new PlaybackPlanner(server, TrackMemory, () => Settings.Load().DefaultTracks),
+            Launcher,
+            TrackMemory,
+            Settings,
+            Time,
+            Root.ShowNotice));
+    }
 }
 
 /// <summary>Temporary root content until the login and shell screens exist.</summary>

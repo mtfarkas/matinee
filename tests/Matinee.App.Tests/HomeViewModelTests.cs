@@ -1,0 +1,169 @@
+using Matinee.App.Features.Home;
+using Matinee.App.Features.Shell;
+using Matinee.Core;
+using Matinee.Jellyfin;
+
+namespace Matinee.App.Tests;
+
+public sealed class HomeViewModelTests : IDisposable
+{
+    private readonly ShellFixture _f = new();
+
+    public void Dispose() => _f.Dispose();
+
+    private async Task<HomeViewModel> Loaded(ShellViewModel? shell = null)
+    {
+        shell ??= new ShellViewModel(_f.Context);
+        var home = new HomeViewModel(_f.Context, shell);
+        await home.OnNavigatedToAsync(CancellationToken.None);
+        return home;
+    }
+
+    [Fact]
+    public async Task HomeLoadsAllSectionsConcurrently()
+    {
+        var started = new List<string>();
+        var gate = new TaskCompletionSource();
+        _f.Server.Libraries = [new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies)];
+        _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, seriesId: "s")];
+        _f.Server.Resume = [ShellFixture.Item("movie-2")];
+        _f.Server.Latest = _ => [ShellFixture.Item("movie-3")];
+        _f.Server.BeforeCall = async (member, _) =>
+        {
+            lock (started) started.Add(member);
+            if (member != "GetLatestAsync") await gate.Task;
+        };
+
+        var load = Loaded();
+        await Task.Delay(50);
+        lock (started) Assert.Equal(["GetLibrariesAsync", "GetNextUpAsync", "GetResumeAsync"], started.Order());
+        gate.SetResult();
+        var home = await load;
+
+        Assert.Equal(["ep-1"], home.NextUp.Select(c => c.Item.Id));
+        Assert.Equal(["movie-2"], home.ContinueWatching.Select(c => c.Item.Id));
+        var row = Assert.Single(home.RecentlyAdded);
+        Assert.Equal("Recently added in Movies", row.Title);
+        Assert.Equal(["movie-3"], row.Items.Select(c => c.Item.Id));
+    }
+
+    [Fact]
+    public async Task EmptyRowsAreHidden()
+    {
+        _f.Server.Libraries =
+        [
+            new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies),
+            new MediaLibrary("lib-shows", "Shows", LibraryKind.Shows),
+        ];
+        _f.Server.Latest = id => id == "lib-movies" ? [ShellFixture.Item("movie-3")] : [];
+
+        var home = await Loaded();
+
+        Assert.False(home.HasNextUp);
+        Assert.False(home.HasContinueWatching);
+        Assert.Equal(["Recently added in Movies"], home.RecentlyAdded.Select(r => r.Title));
+    }
+
+    [Fact]
+    public async Task HomeShowsErrorWithRetryWhenServerUnreachable()
+    {
+        _f.Server.Throws["GetNextUpAsync"] = new HttpRequestException("No route to host");
+        var shell = new ShellViewModel(_f.Context);
+        var home = new HomeViewModel(_f.Context, shell);
+        shell.Pages.Push(home);
+        await home.CurrentLoad!;
+
+        Assert.Equal("Can't reach Pi.", home.ErrorMessage);
+        Assert.True(home.RetryCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task TimeoutCountsAsUnreachable()
+    {
+        _f.Server.Throws["GetResumeAsync"] = new TaskCanceledException("timeout");
+        var shell = new ShellViewModel(_f.Context);
+        var home = new HomeViewModel(_f.Context, shell);
+        shell.Pages.Push(home);
+        await home.CurrentLoad!;
+
+        Assert.Equal("Can't reach Pi.", home.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task RetryReloads()
+    {
+        _f.Server.Throws["GetNextUpAsync"] = new HttpRequestException("down");
+        var shell = new ShellViewModel(_f.Context);
+        var home = new HomeViewModel(_f.Context, shell);
+        shell.Pages.Push(home);
+        await home.CurrentLoad!;
+
+        _f.Server.Throws.Clear();
+        _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, seriesId: "s")];
+        await home.RetryCommand.ExecuteAsync(null);
+
+        Assert.Null(home.ErrorMessage);
+        Assert.Single(home.NextUp);
+    }
+
+    [Fact]
+    public async Task RetryDoesNotDuplicateRows()
+    {
+        _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, seriesId: "s")];
+        var home = await Loaded();
+
+        await home.OnNavigatedToAsync(CancellationToken.None);
+
+        Assert.Single(home.NextUp);
+    }
+
+    [Fact]
+    public async Task PlayFromNextUpResumesAutomatically()
+    {
+        var resume = TimeSpan.FromMinutes(10);
+        _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, resume, "s")];
+        _f.Server.Sources = ShellFixture.Source;
+        var home = await Loaded();
+
+        await home.NextUp[0].PlayCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(_f.Launcher.Requests);
+        Assert.Equal(resume, request.StartPosition);
+        Assert.Equal("ep-1", request.Item.Id);
+    }
+
+    [Fact]
+    public async Task NextUpCardShowsSeriesNameAndLabel()
+    {
+        _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, TimeSpan.FromMinutes(22), "s")];
+
+        var card = (await Loaded()).NextUp[0];
+
+        Assert.Equal("Show", card.Title);
+        Assert.Equal("S1 E1 · 22 min left", card.Subtitle);
+        Assert.Equal(0.5, card.Progress);
+    }
+
+    [Fact]
+    public async Task AuthExpiredDuringHomeGoesToLogin()
+    {
+        _f.Server.Throws["GetNextUpAsync"] = new AuthExpiredException();
+
+        await Loaded();
+
+        Assert.Equal(1, _f.Root.LoginShown);
+    }
+
+    [Fact]
+    public async Task PlayWhenUnreachableShowsNotice()
+    {
+        _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, seriesId: "s")];
+        var home = await Loaded();
+        _f.Server.Throws["GetPlaybackSourceAsync"] = new HttpRequestException("down");
+
+        await home.NextUp[0].PlayCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Can't reach Pi."], _f.Notices);
+        Assert.Empty(_f.Launcher.Requests);
+    }
+}

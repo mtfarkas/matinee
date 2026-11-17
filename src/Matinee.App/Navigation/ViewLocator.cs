@@ -12,6 +12,9 @@ public sealed class ViewLocator : IDataTemplate
     public static Control Create(object viewModel) => viewModel switch
     {
         Features.Login.LoginViewModel => new Features.Login.LoginView(),
+        Features.Shell.ShellViewModel => new Features.Shell.ShellView(),
+        Features.Home.HomeViewModel => new Features.Home.HomeView(),
+        Features.Shell.PlaceholderPageViewModel page => Placeholder(page.Title, "Coming soon"),
         PlaceholderScreenViewModel placeholder => Placeholder(placeholder.Title, placeholder.Message),
         _ => Placeholder(viewModel.GetType().Name, "No view registered."),
     };

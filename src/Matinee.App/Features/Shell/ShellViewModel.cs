@@ -1,0 +1,134 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Matinee.App.Features.Cards;
+using Matinee.App.Features.Home;
+using Matinee.App.Navigation;
+using Matinee.Core;
+using Matinee.Core.Playback;
+
+namespace Matinee.App.Features.Shell;
+
+/// <summary>A rail entry. <see cref="IconKey"/> names a geometry in Theme/Icons.axaml.</summary>
+public sealed partial class RailItem(string label, string iconKey, Func<PageViewModel> create) : ObservableObject
+{
+    public string Label { get; } = label;
+    public string IconKey { get; } = iconKey;
+    public Func<PageViewModel> Create { get; } = create;
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+}
+
+/// <summary>Stand-in for a page whose task hasn't landed yet.</summary>
+public sealed class PlaceholderPageViewModel(string title) : PageViewModel
+{
+    public string Title { get; } = title;
+}
+
+/// <summary>
+/// The signed-in frame: the rail (Home, one entry per library, Search; Settings pinned at the bottom) and the page
+/// stack. Nothing touches the network until <see cref="StartAsync"/>, which the view calls once it's on screen.
+/// </summary>
+public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, ICardActions
+{
+    private readonly ShellContext _context;
+    private Task<IReadOnlyList<MediaLibrary>>? _libraries;
+    private bool _started;
+
+    public ShellViewModel(ShellContext context)
+    {
+        _context = context;
+        Home = new RailItem("Home", "IconHome", () => new HomeViewModel(_context, this));
+        Search = new RailItem("Search", "IconSearch", () => new PlaceholderPageViewModel("Search"));
+        SettingsItem = new RailItem("Settings", "IconSettings", () => new PlaceholderPageViewModel("Settings"));
+        Rail = [Home, Search];
+    }
+
+    public ObservableCollection<RailItem> Rail { get; }
+
+    public RailItem Home { get; }
+    public RailItem Search { get; }
+    public RailItem SettingsItem { get; }
+
+    public Navigator Pages { get; } = new();
+
+    [ObservableProperty]
+    public partial RailItem? Selected { get; set; }
+
+    partial void OnSelectedChanged(RailItem? oldValue, RailItem? newValue)
+    {
+        if (oldValue is not null) oldValue.IsSelected = false;
+        if (newValue is null) return;
+        newValue.IsSelected = true;
+        Pages.Reset(newValue.Create());
+    }
+
+    [RelayCommand]
+    private void Select(RailItem item) => Selected = item;
+
+    /// <summary>Shows Home and fills the rail with the server's libraries.</summary>
+    public async Task StartAsync()
+    {
+        if (_started) return;
+        _started = true;
+        Selected = Home;
+        try
+        {
+            var libraries = await GetLibrariesAsync(CancellationToken.None);
+            var index = 1;
+            foreach (var library in libraries) Rail.Insert(index++, LibraryItem(library));
+        }
+        catch (Exception e) when (ServerPageViewModel.Unreachable(e))
+        {
+            // Home shows the error and Retry; the rail keeps Home and Search.
+        }
+    }
+
+    /// <summary>The server's libraries, fetched once and shared by the rail and Home. A failed fetch is retried next call.</summary>
+    public Task<IReadOnlyList<MediaLibrary>> GetLibrariesAsync(CancellationToken ct)
+    {
+        var cached = _libraries;
+        if (cached is null || cached.IsFaulted || cached.IsCanceled)
+            _libraries = cached = _context.Server.GetLibrariesAsync(CancellationToken.None);
+        return cached.WaitAsync(ct);
+    }
+
+    public bool TryGoBack()
+    {
+        if (!Pages.CanGoBack) return false;
+        Pages.GoBack();
+        return true;
+    }
+
+    public void Open(MediaItem item) => Pages.Push(item.Kind switch
+    {
+        MediaItemKind.Series => new PlaceholderPageViewModel(item.Name),
+        MediaItemKind.Season => new PlaceholderPageViewModel(item.Name),
+        _ => new PlaceholderPageViewModel(item.Name),
+    });
+
+    /// <summary>Play straight from a card: the series' remembered tracks, resuming where the server says.</summary>
+    public Task PlayAsync(MediaItem item) => _context.Guard.RunAsync(async () =>
+    {
+        try
+        {
+            var request = await _context.Planner.PlanAsync(item, ResumeChoice.Resume, CancellationToken.None);
+            await _context.Launcher.LaunchAsync(request, CancellationToken.None);
+        }
+        catch (Exception e) when (ServerPageViewModel.Unreachable(e))
+        {
+            _context.Notify($"Can't reach {_context.ServerName}.");
+        }
+    });
+
+    private RailItem LibraryItem(MediaLibrary library) => new(
+        library.Name,
+        library.Kind switch
+        {
+            LibraryKind.Movies => "IconMovies",
+            LibraryKind.Shows => "IconShows",
+            _ => "IconFolder",
+        },
+        () => new PlaceholderPageViewModel(library.Name));
+}

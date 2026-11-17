@@ -1,0 +1,51 @@
+using System.Globalization;
+using Matinee.Core;
+
+namespace Matinee.App.Formatting;
+
+/// <summary>The short text bits under cards and in meta lines. Missing data drops its part rather than showing "?".</summary>
+public static class Labels
+{
+    /// <summary>"S2 E5 · 22 min left", "S1 E1 · 44 min", "44 min", or "".</summary>
+    public static string NextUp(MediaItem item)
+    {
+        var parts = new List<string>(2);
+        if (item is { SeasonNumber: { } season, EpisodeNumber: { } episode }) parts.Add($"S{season} E{episode}");
+        if (item.Runtime is { } runtime)
+        {
+            parts.Add(item.ResumePosition is { } resume && resume > TimeSpan.Zero
+                ? $"{Math.Max(1, (int)Math.Ceiling((runtime - resume).TotalMinutes))} min left"
+                : Runtime(runtime));
+        }
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>"1 h 42 min", "2 h", "22 min" (at least "1 min"), or "".</summary>
+    public static string Runtime(TimeSpan? runtime)
+    {
+        if (runtime is not { } value) return "";
+        var minutes = Math.Max(1, (int)Math.Round(value.TotalMinutes));
+        var (hours, rest) = (minutes / 60, minutes % 60);
+        return hours == 0 ? $"{rest} min" : rest == 0 ? $"{hours} h" : $"{hours} h {rest} min";
+    }
+
+    /// <summary>"18:40", "0:05", "1:02:03".</summary>
+    public static string Position(TimeSpan position) =>
+        position.TotalHours >= 1
+            ? $"{(int)position.TotalHours}:{position.Minutes:00}:{position.Seconds:00}"
+            : $"{position.Minutes}:{position.Seconds:00}";
+
+    /// <summary>"12.4 Mbps", "850 kbps", or "".</summary>
+    public static string Bitrate(long? bitsPerSecond) => bitsPerSecond switch
+    {
+        null or <= 0 => "",
+        >= 1_000_000 => (bitsPerSecond.Value / 1_000_000.0).ToString("0.#", CultureInfo.InvariantCulture) + " Mbps",
+        _ => $"{bitsPerSecond.Value / 1000} kbps",
+    };
+
+    /// <summary>Watched fraction for a progress bar, or null when there's no resume point or runtime.</summary>
+    public static double? Progress(MediaItem item) =>
+        item is { ResumePosition: { } resume, Runtime: { } runtime } && resume > TimeSpan.Zero && runtime > TimeSpan.Zero
+            ? Math.Clamp(resume / runtime, 0, 1)
+            : null;
+}

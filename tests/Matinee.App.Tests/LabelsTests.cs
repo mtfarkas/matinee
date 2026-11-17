@@ -1,0 +1,55 @@
+using Matinee.App.Formatting;
+using Matinee.Core;
+
+namespace Matinee.App.Tests;
+
+public class LabelsTests
+{
+    private static MediaItem Ep(int? season, int? episode, double? runtimeMin, double? resumeMin) =>
+        new("e", "The Trial", MediaItemKind.Episode, "s", "Show", season, episode,
+            runtimeMin is { } r ? TimeSpan.FromMinutes(r) : null, resumeMin is { } p ? TimeSpan.FromMinutes(p) : null, false);
+
+    [Fact]
+    public void NextUpShowsSeasonEpisodeAndTimeLeft() => Assert.Equal("S2 E5 · 22 min left", Labels.NextUp(Ep(2, 5, 44, 22)));
+
+    [Fact]
+    public void NextUpRoundsMinutesLeftUp() => Assert.Equal("S2 E5 · 1 min left", Labels.NextUp(Ep(2, 5, 44, 43.5)));
+
+    [Fact]
+    public void NextUpWithoutResumeShowsRuntime() => Assert.Equal("S1 E1 · 44 min", Labels.NextUp(Ep(1, 1, 44, null)));
+
+    [Fact]
+    public void NextUpLabelHandlesMissingNumbersAndRuntime()
+    {
+        Assert.Equal("44 min", Labels.NextUp(Ep(null, 5, 44, null)));
+        Assert.Equal("S2 E5", Labels.NextUp(Ep(2, 5, null, 10)));
+        Assert.Equal("", Labels.NextUp(Ep(null, null, null, null)));
+    }
+
+    [Fact]
+    public void LabelsFormatPositionsRuntimesAndBitrates()
+    {
+        Assert.Equal("1 h 42 min", Labels.Runtime(TimeSpan.FromMinutes(102)));
+        Assert.Equal("2 h", Labels.Runtime(TimeSpan.FromMinutes(120)));
+        Assert.Equal("22 min", Labels.Runtime(TimeSpan.FromMinutes(22)));
+        Assert.Equal("1 min", Labels.Runtime(TimeSpan.FromSeconds(20)));
+        Assert.Equal("", Labels.Runtime(null));
+
+        Assert.Equal("18:40", Labels.Position(TimeSpan.Parse("00:18:40")));
+        Assert.Equal("0:05", Labels.Position(TimeSpan.FromSeconds(5)));
+        Assert.Equal("1:02:03", Labels.Position(TimeSpan.Parse("01:02:03")));
+
+        Assert.Equal("12.4 Mbps", Labels.Bitrate(12_400_000));
+        Assert.Equal("850 kbps", Labels.Bitrate(850_000));
+        Assert.Equal("", Labels.Bitrate(null));
+    }
+
+    [Fact]
+    public void ProgressIsResumeOverRuntimeOrNull()
+    {
+        Assert.Equal(0.5, Labels.Progress(Ep(1, 1, 44, 22)));
+        Assert.Null(Labels.Progress(Ep(1, 1, 44, null)));
+        Assert.Null(Labels.Progress(Ep(1, 1, null, 10)));
+        Assert.Equal(1.0, Labels.Progress(Ep(1, 1, 44, 60)));
+    }
+}

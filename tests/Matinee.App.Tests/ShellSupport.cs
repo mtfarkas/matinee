@@ -1,0 +1,62 @@
+using Matinee.App.Features.Shell;
+using Matinee.App.Navigation;
+using Matinee.App.Playback;
+using Matinee.Core;
+using Matinee.Core.Playback;
+using Matinee.Core.Settings;
+using Matinee.Core.Tracks;
+using Matinee.Tests.Fakes;
+
+namespace Matinee.App.Tests;
+
+public sealed class RecordingLauncher : IPlaybackLauncher
+{
+    public List<PlayRequest> Requests { get; } = [];
+
+    public Task LaunchAsync(PlayRequest request, CancellationToken ct)
+    {
+        Requests.Add(request);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>A shell context over a <see cref="FakeMediaServer"/>, with recording launcher and notices.</summary>
+public sealed class ShellFixture : IDisposable
+{
+    private readonly TempDir _dir = new();
+
+    public FakeMediaServer Server { get; } = new();
+    public RootProbe Root { get; } = new();
+    public RecordingLauncher Launcher { get; } = new();
+    public List<string> Notices { get; } = [];
+    public TrackMemoryStore Memory { get; }
+    public SettingsStore Settings { get; }
+    public ShellContext Context { get; }
+
+    public ShellFixture()
+    {
+        Memory = new TrackMemoryStore(_dir.Path);
+        Settings = new SettingsStore(_dir.Path);
+        var guard = new SessionGuard(Root.Root, new InMemorySecretStore("tok"));
+        Context = new ShellContext(
+            Server,
+            "Pi",
+            guard,
+            new PlaybackPlanner(Server, Memory, () => Settings.Load().DefaultTracks),
+            Launcher,
+            Memory,
+            Settings,
+            TimeProvider.System,
+            Notices.Add);
+    }
+
+    public static MediaItem Item(string id, MediaItemKind kind = MediaItemKind.Movie, TimeSpan? resume = null, string? seriesId = null) =>
+        new(id, id, kind, seriesId, seriesId is null ? null : "Show", kind == MediaItemKind.Episode ? 1 : null,
+            kind == MediaItemKind.Episode ? 1 : null, TimeSpan.FromMinutes(44), resume, false);
+
+    public static PlaybackSource Source(string id) => new(id, "ms-" + id, new Uri($"http://fake/Videos/{id}/stream"),
+        new Dictionary<string, string>(), 10_000_000, TimeSpan.FromMinutes(44),
+        [new AudioTrack(1, "eng", "English", true)], [], []);
+
+    public void Dispose() => _dir.Dispose();
+}
