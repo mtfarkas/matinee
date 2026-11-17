@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Matinee.App.Features.Cards;
+using Matinee.App.Features.Details;
 using Matinee.App.Features.Home;
 using Matinee.App.Features.Library;
 using Matinee.App.Features.Series;
@@ -108,7 +109,7 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         MediaItemKind.Series => new SeriesViewModel(item, _context, this),
         MediaItemKind.Season => new SeasonViewModel(item, _context, this,
             ct => _context.Server.GetEpisodesAsync(item.SeriesId ?? item.Id, ct)),
-        _ => new PlaceholderPageViewModel(item.Name),
+        _ => new DetailsViewModel(item, _context),
     });
 
     /// <summary>Play straight from a card: the series' remembered tracks, resuming where the server says.</summary>

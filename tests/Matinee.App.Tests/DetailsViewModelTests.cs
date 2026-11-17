@@ -1,0 +1,168 @@
+using Matinee.App.Features.Details;
+using Matinee.Core;
+using Matinee.Core.Settings;
+
+namespace Matinee.App.Tests;
+
+public sealed class DetailsViewModelTests : IDisposable
+{
+    private readonly ShellFixture _f = new();
+
+    public void Dispose() => _f.Dispose();
+
+    private static readonly AudioTrack Eng = new(1, "eng", "English - AC3 - 5.1", true);
+    private static readonly AudioTrack Jpn = new(2, "jpn", "Japanese - AAC", false);
+    private static readonly SubtitleTrack EngFull = new(3, "eng", "English - SUBRIP", false, false, false, null);
+    private static readonly SubtitleTrack EngForced = new(4, "eng", "English Signs", false, true, false, null);
+    private static readonly SubtitleTrack HunExternal = new(5, "hun", "Magyar", false, false, true, new Uri("http://fake/sub.srt"));
+
+    private static PlaybackSource Source(string id) => new(id, "ms", new Uri($"http://fake/Videos/{id}/stream"),
+        new Dictionary<string, string>(), 12_400_000, TimeSpan.FromMinutes(91), [Eng, Jpn], [EngFull, EngForced, HunExternal], []);
+
+    private static MediaItem Episode(TimeSpan? resume = null) =>
+        new("ep-1", "The Trial", MediaItemKind.Episode, "series-1", "Show", 2, 5, TimeSpan.FromMinutes(44), resume, false);
+
+    private static MediaItem Movie(TimeSpan? resume = null) =>
+        new("movie-1", "A Quiet Place", MediaItemKind.Movie, null, null, null, null, TimeSpan.FromMinutes(91), resume, false);
+
+    private async Task<DetailsViewModel> Loaded(MediaItem item, bool withSource = true)
+    {
+        _f.Server.Details = _ => new MediaItemDetails(item, "Overview.", 2018, ["Horror"], "PG-13", withSource ? Source(item.Id) : null);
+        var vm = new DetailsViewModel(item, _f.Context);
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        return vm;
+    }
+
+    [Fact]
+    public async Task PreselectsFromSeriesMemory()
+    {
+        _f.Memory.Set("series-1", new TrackPreference("jpn", SubtitleMode.Full, "eng"));
+
+        var vm = await Loaded(Episode());
+
+        Assert.Same(Jpn, vm.SelectedAudio?.Audio);
+        Assert.Same(EngFull, vm.SelectedSubtitle?.Subtitle);
+    }
+
+    [Fact]
+    public async Task MoviePreselectsFromDefaults()
+    {
+        _f.Memory.Set("series-1", new TrackPreference("jpn", SubtitleMode.Full, "eng"));
+        await _f.Settings.SaveAsync(AppSettings.Default with { DefaultTracks = new TrackPreference("eng", SubtitleMode.ForcedOnly, "eng") }, CancellationToken.None);
+
+        var vm = await Loaded(Movie());
+
+        Assert.Same(Eng, vm.SelectedAudio?.Audio);
+        Assert.Same(EngForced, vm.SelectedSubtitle?.Subtitle);
+    }
+
+    [Fact]
+    public async Task ChangingEpisodeTracksUpdatesSeriesMemory()
+    {
+        var vm = await Loaded(Episode());
+
+        vm.SelectedAudio = vm.AudioOptions.Single(o => o.Audio == Jpn);
+        vm.SelectedSubtitle = vm.SubtitleOptions.Single(o => o.Subtitle == EngForced);
+        await vm.PendingSave!;
+
+        Assert.Equal(new TrackPreference("jpn", SubtitleMode.ForcedOnly, "eng"), _f.Memory.Get("series-1"));
+        Assert.Equal(new TrackPreference("jpn", SubtitleMode.ForcedOnly, "eng"), new Core.Tracks.TrackMemoryStore(_f.DataDirectory).Get("series-1"));
+    }
+
+    [Fact]
+    public async Task ChangingMovieTracksDoesNotTouchMemory()
+    {
+        var vm = await Loaded(Movie());
+
+        vm.SelectedAudio = vm.AudioOptions.Single(o => o.Audio == Jpn);
+
+        Assert.Null(vm.PendingSave);
+        Assert.Null(_f.Memory.Get("movie-1"));
+    }
+
+    [Fact]
+    public async Task PreselectionDoesNotWriteMemory()
+    {
+        await Loaded(Episode());
+
+        Assert.Null(_f.Memory.Get("series-1"));
+    }
+
+    [Fact]
+    public async Task ResumeLaunchesAtResumePositionWithPickedTracks()
+    {
+        var vm = await Loaded(Episode(TimeSpan.Parse("00:18:40")));
+        vm.SelectedAudio = vm.AudioOptions.Single(o => o.Audio == Jpn);
+        vm.SelectedSubtitle = vm.SubtitleOptions.Single(o => o.Subtitle == HunExternal);
+
+        await vm.ResumeCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(_f.Launcher.Requests);
+        Assert.Equal(TimeSpan.Parse("00:18:40"), request.StartPosition);
+        Assert.Equal(new TrackSelection(2, 5), request.Tracks);
+        Assert.Equal("Resume from 18:40", vm.ResumeLabel);
+    }
+
+    [Fact]
+    public async Task StartOverLaunchesAtZero()
+    {
+        var vm = await Loaded(Episode(TimeSpan.Parse("00:18:40")));
+
+        await vm.StartOverCommand.ExecuteAsync(null);
+
+        Assert.Equal(TimeSpan.Zero, Assert.Single(_f.Launcher.Requests).StartPosition);
+    }
+
+    [Fact]
+    public async Task NoResumeShowsPlayOnly()
+    {
+        var vm = await Loaded(Movie());
+
+        Assert.Null(vm.ResumeLabel);
+        Assert.False(vm.HasResume);
+        await vm.PlayCommand.ExecuteAsync(null);
+        Assert.Equal(TimeSpan.Zero, Assert.Single(_f.Launcher.Requests).StartPosition);
+    }
+
+    [Fact]
+    public async Task SubtitleOptionsStartWithOffAndMarkForcedAndExternal()
+    {
+        var vm = await Loaded(Movie());
+
+        Assert.Equal(["Off", "English - SUBRIP", "English Signs (Forced)", "Magyar (External)"], vm.SubtitleOptions.Select(o => o.Label));
+        Assert.Null(vm.SubtitleOptions[0].Subtitle);
+        Assert.Same(vm.SubtitleOptions[0], vm.SelectedSubtitle); // defaults: subtitles off
+    }
+
+    [Fact]
+    public async Task MarksAreNotRepeatedWhenTitleAlreadySaysSo()
+    {
+        var forced = new SubtitleTrack(4, "eng", "English Forced - SUBRIP", false, true, false, null);
+        var source = Source("movie-1") with { SubtitleTracks = [forced] };
+        _f.Server.Details = _ => new MediaItemDetails(Movie(), null, null, [], null, source);
+        var vm = new DetailsViewModel(Movie(), _f.Context);
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+
+        Assert.Equal("English Forced - SUBRIP", vm.SubtitleOptions[1].Label);
+    }
+
+    [Fact]
+    public async Task MetaLineShowsYearRuntimeRatingAndBitrate()
+    {
+        var vm = await Loaded(Movie());
+
+        Assert.Equal("2018 · 1 h 31 min · PG-13 · 12.4 Mbps", vm.Meta);
+    }
+
+    [Fact]
+    public async Task ItemWithoutSourceDisablesPlay()
+    {
+        var vm = await Loaded(Movie(TimeSpan.FromMinutes(5)), withSource: false);
+
+        Assert.False(vm.CanPlay);
+        Assert.Equal("This item has no playable file.", vm.UnplayableMessage);
+        Assert.False(vm.PlayCommand.CanExecute(null));
+        Assert.False(vm.ResumeCommand.CanExecute(null));
+        Assert.False(vm.StartOverCommand.CanExecute(null));
+    }
+}
