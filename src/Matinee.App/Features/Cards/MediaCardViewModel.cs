@@ -18,13 +18,13 @@ public sealed partial class MediaCardViewModel
 {
     private readonly ICardActions _actions;
 
-    public MediaCardViewModel(MediaItem item, CardShape shape, ICardActions actions, string? subtitle = null)
+    public MediaCardViewModel(MediaItem item, CardShape shape, ICardActions actions, string? subtitle = null, string? title = null)
     {
         Item = item;
         Shape = shape;
         _actions = actions;
         Image = shape == CardShape.Poster ? item.Poster : item.Landscape ?? item.Backdrop;
-        Title = item.Kind == MediaItemKind.Episode && shape == CardShape.Landscape ? item.SeriesName ?? item.Name : item.Name;
+        Title = title ?? (item.Kind == MediaItemKind.Episode && shape == CardShape.Landscape ? item.SeriesName ?? item.Name : item.Name);
         Subtitle = subtitle ?? (shape == CardShape.Landscape ? Labels.NextUp(item) : null);
         Progress = Labels.Progress(item);
     }

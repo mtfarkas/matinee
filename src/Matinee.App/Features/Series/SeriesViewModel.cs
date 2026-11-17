@@ -1,0 +1,64 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Matinee.App.Features.Cards;
+using Matinee.App.Features.Shell;
+using Matinee.Core;
+
+namespace Matinee.App.Features.Series;
+
+/// <summary>A series: backdrop header, overview, and its seasons. Episodes are fetched once here and shared by every
+/// season page opened from it.</summary>
+public sealed partial class SeriesViewModel(MediaItem series, ShellContext context, ShellViewModel shell)
+    : ServerPageViewModel(context), ICardActions
+{
+    private Task<IReadOnlyList<MediaItem>>? _episodes;
+
+    public MediaItem Series { get; } = series;
+
+    public ObservableCollection<MediaCardViewModel> Seasons { get; } = [];
+
+    [ObservableProperty]
+    public partial MediaItemDetails? Details { get; private set; }
+
+    [ObservableProperty]
+    public partial string Meta { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial string SeasonCount { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial bool HasNoSeasons { get; private set; }
+
+    public ImageRef? Backdrop => Details?.Item.Backdrop ?? Series.Backdrop;
+
+    protected override async Task LoadAsync(CancellationToken ct)
+    {
+        var details = Server.GetItemDetailsAsync(Series.Id, ct);
+        var seasons = await Server.GetSeasonsAsync(Series.Id, ct);
+        Details = await details;
+        OnPropertyChanged(nameof(Backdrop));
+        Meta = string.Join(" · ", new[] { Details.Year?.ToString(), string.Join(", ", Details.Genres) }.Where(p => !string.IsNullOrEmpty(p)));
+
+        Seasons.Clear();
+        foreach (var season in seasons) Seasons.Add(new MediaCardViewModel(season, CardShape.Poster, this));
+        SeasonCount = seasons.Count == 1 ? "1 season" : $"{seasons.Count} seasons";
+        HasNoSeasons = seasons.Count == 0;
+    }
+
+    /// <summary>The series' episodes, fetched once (a failed fetch is retried on the next call).</summary>
+    internal Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(CancellationToken ct)
+    {
+        var cached = _episodes;
+        if (cached is null || cached.IsFaulted || cached.IsCanceled)
+            _episodes = cached = Server.GetEpisodesAsync(Series.Id, Lifetime);
+        return cached.WaitAsync(ct);
+    }
+
+    void ICardActions.Open(MediaItem item)
+    {
+        if (item.Kind == MediaItemKind.Season) shell.Pages.Push(new SeasonViewModel(item, Context, shell, GetEpisodesAsync, Series));
+        else shell.Open(item);
+    }
+
+    Task ICardActions.PlayAsync(MediaItem item) => shell.PlayAsync(item);
+}

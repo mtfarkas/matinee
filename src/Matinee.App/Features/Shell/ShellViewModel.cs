@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Matinee.App.Features.Cards;
 using Matinee.App.Features.Home;
 using Matinee.App.Features.Library;
+using Matinee.App.Features.Series;
 using Matinee.App.Navigation;
 using Matinee.Core;
 using Matinee.Core.Playback;
@@ -104,8 +105,9 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
 
     public void Open(MediaItem item) => Pages.Push(item.Kind switch
     {
-        MediaItemKind.Series => new PlaceholderPageViewModel(item.Name),
-        MediaItemKind.Season => new PlaceholderPageViewModel(item.Name),
+        MediaItemKind.Series => new SeriesViewModel(item, _context, this),
+        MediaItemKind.Season => new SeasonViewModel(item, _context, this,
+            ct => _context.Server.GetEpisodesAsync(item.SeriesId ?? item.Id, ct)),
         _ => new PlaceholderPageViewModel(item.Name),
     });
 

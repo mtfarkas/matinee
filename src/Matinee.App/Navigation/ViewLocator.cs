@@ -15,6 +15,8 @@ public sealed class ViewLocator : IDataTemplate
         Features.Shell.ShellViewModel => new Features.Shell.ShellView(),
         Features.Home.HomeViewModel => new Features.Home.HomeView(),
         Features.Library.LibraryViewModel => new Features.Library.LibraryView(),
+        Features.Series.SeriesViewModel => new Features.Series.SeriesView(),
+        Features.Series.SeasonViewModel => new Features.Series.SeasonView(),
         Features.Shell.PlaceholderPageViewModel page => Placeholder(page.Title, "Coming soon"),
         PlaceholderScreenViewModel placeholder => Placeholder(placeholder.Title, placeholder.Message),
         _ => Placeholder(viewModel.GetType().Name, "No view registered."),

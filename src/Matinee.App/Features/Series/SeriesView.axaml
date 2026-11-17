@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Matinee.App.Features.Series"
+             xmlns:cards="using:Matinee.App.Features.Cards"
+             xmlns:img="using:Matinee.App.Images"
+             x:Class="Matinee.App.Features.Series.SeriesView"
+             x:DataType="vm:SeriesViewModel">
+  <Grid>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <!-- Backdrop header fading into the background at the bottom. -->
+        <Grid Height="380">
+          <Image Classes="remote" img:RemoteImage.Source="{Binding Backdrop}" img:RemoteImage.DecodeWidth="1280" />
+          <Border>
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0%,40%" EndPoint="0%,100%">
+                <GradientStop Offset="0" Color="#000F1115" />
+                <GradientStop Offset="1" Color="{DynamicResource Bg}" />
+              </LinearGradientBrush>
+            </Border.Background>
+          </Border>
+          <StackPanel VerticalAlignment="Bottom" Margin="40,0,40,8" Spacing="6">
+            <TextBlock Classes="display" Text="{Binding Series.Name}" />
+            <TextBlock Classes="muted" Text="{Binding Meta}" />
+          </StackPanel>
+        </Grid>
+
+        <StackPanel Margin="40,8,40,40" Spacing="24">
+          <TextBlock x:Name="Overview" Text="{Binding Details.Overview}" TextWrapping="Wrap" MaxLines="4"
+                     MaxWidth="820" HorizontalAlignment="Left" Classes="muted" />
+          <Button x:Name="MoreButton" Classes="bare" HorizontalAlignment="Left">
+            <TextBlock Classes="caption" Text="More" />
+          </Button>
+
+          <StackPanel Spacing="12">
+            <TextBlock Classes="title" Text="{Binding SeasonCount}" IsVisible="{Binding !HasNoSeasons}" />
+            <TextBlock Classes="muted" Text="No episodes yet." IsVisible="{Binding HasNoSeasons}" />
+            <ItemsControl ItemsSource="{Binding Seasons}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel ItemSpacing="16" LineSpacing="24" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:PosterCard /></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+
+    <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <TextBlock Classes="title" HorizontalAlignment="Center" Text="{Binding ErrorMessage}" />
+      <Button HorizontalAlignment="Center" Content="Retry" Command="{Binding RetryCommand}" />
+    </StackPanel>
+  </Grid>
+</UserControl>

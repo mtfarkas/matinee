@@ -1,0 +1,134 @@
+using Matinee.App.Features.Series;
+using Matinee.App.Features.Shell;
+using Matinee.Core;
+
+namespace Matinee.App.Tests;
+
+public sealed class SeriesViewModelTests : IDisposable
+{
+    private readonly ShellFixture _f = new();
+    private readonly ShellViewModel _shell;
+
+    private static readonly MediaItem Series = new("series-1", "Northern Lights", MediaItemKind.Series, null, null, null, null, null, null, false);
+
+    public SeriesViewModelTests()
+    {
+        _shell = new ShellViewModel(_f.Context);
+        _f.Server.Details = id => new MediaItemDetails(Series, "Two detectives.", 2020, ["Crime"], null, null);
+    }
+
+    public void Dispose() => _f.Dispose();
+
+    private static MediaItem Season(int n) =>
+        new($"season-{n}", $"Season {n}", MediaItemKind.Season, "series-1", "Northern Lights", n, null, null, null, false);
+
+    private static MediaItem Ep(string id, int season, int? episode, bool played = false, TimeSpan? resume = null) =>
+        new(id, $"Episode {id}", MediaItemKind.Episode, "series-1", "Northern Lights", season, episode,
+            TimeSpan.FromMinutes(44), resume, played);
+
+    private async Task<SeriesViewModel> Loaded()
+    {
+        var vm = new SeriesViewModel(Series, _f.Context, _shell);
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        return vm;
+    }
+
+    [Fact]
+    public async Task SeasonsListedWithCount()
+    {
+        _f.Server.Seasons = _ => [Season(1), Season(2), Season(3)];
+
+        var vm = await Loaded();
+
+        Assert.Equal(["Season 1", "Season 2", "Season 3"], vm.Seasons.Select(s => s.Title));
+        Assert.Equal("3 seasons", vm.SeasonCount);
+        Assert.Equal("Two detectives.", vm.Details?.Overview);
+        Assert.Equal("2020 · Crime", vm.Meta);
+        Assert.False(vm.HasNoSeasons);
+    }
+
+    [Fact]
+    public async Task OneSeasonIsSingular()
+    {
+        _f.Server.Seasons = _ => [Season(1)];
+
+        Assert.Equal("1 season", (await Loaded()).SeasonCount);
+    }
+
+    [Fact]
+    public async Task SeriesWithNoSeasonsShowsEmptyState()
+    {
+        var vm = await Loaded();
+
+        Assert.True(vm.HasNoSeasons);
+        Assert.Empty(vm.Seasons);
+    }
+
+    [Fact]
+    public async Task SeasonFiltersAndOrdersEpisodes()
+    {
+        _f.Server.Seasons = _ => [Season(1), Season(2)];
+        _f.Server.Episodes = _ => [Ep("s2e2", 2, 2), Ep("s1e1", 1, 1), Ep("s2e1", 2, 1), Ep("s2e10", 2, 10)];
+        var series = await Loaded();
+
+        series.Seasons[1].OpenCommand.Execute(null);
+        var season = Assert.IsType<SeasonViewModel>(_shell.Pages.Current);
+        await season.CurrentLoad!;
+
+        Assert.Equal(["s2e1", "s2e2", "s2e10"], season.Episodes.Select(e => e.Item.Id));
+        Assert.Equal("E1 · Episode s2e1", season.Episodes[0].Title);
+        Assert.Equal("44 min", season.Episodes[0].Subtitle);
+    }
+
+    [Fact]
+    public async Task EpisodesFetchedOncePerSeries()
+    {
+        _f.Server.Seasons = _ => [Season(1), Season(2)];
+        _f.Server.Episodes = _ => [Ep("s1e1", 1, 1), Ep("s2e1", 2, 1)];
+        var series = await Loaded();
+
+        series.Seasons[0].OpenCommand.Execute(null);
+        await _shell.Pages.Current!.CurrentLoad!;
+        _shell.TryGoBack();
+        series.Seasons[1].OpenCommand.Execute(null);
+        await _shell.Pages.Current!.CurrentLoad!;
+
+        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetEpisodesAsync")));
+    }
+
+    [Fact]
+    public async Task NextToWatchIsFirstUnplayed()
+    {
+        _f.Server.Episodes = _ => [Ep("e3", 1, 3), Ep("e1", 1, 1, played: true), Ep("e2", 1, 2)];
+        var season = new SeasonViewModel(Season(1), _f.Context, _shell, ct => _f.Server.GetEpisodesAsync("series-1", ct));
+
+        await season.OnNavigatedToAsync(CancellationToken.None);
+
+        Assert.Equal("e2", season.NextToWatch?.Id);
+    }
+
+    [Fact]
+    public async Task ContinuePlaysNextToWatch()
+    {
+        _f.Server.Episodes = _ => [Ep("e1", 1, 1, played: true), Ep("e2", 1, 2, resume: TimeSpan.FromMinutes(5))];
+        _f.Server.Sources = ShellFixture.Source;
+        var season = new SeasonViewModel(Season(1), _f.Context, _shell, ct => _f.Server.GetEpisodesAsync("series-1", ct));
+        await season.OnNavigatedToAsync(CancellationToken.None);
+
+        await season.ContinueCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(_f.Launcher.Requests);
+        Assert.Equal(("e2", TimeSpan.FromMinutes(5)), (request.Item.Id, request.StartPosition));
+    }
+
+    [Fact]
+    public async Task ShellOpensSeriesAndSeasonPages()
+    {
+        _shell.Open(Series);
+        Assert.IsType<SeriesViewModel>(_shell.Pages.Current);
+
+        _shell.Open(Season(1));
+        Assert.IsType<SeasonViewModel>(_shell.Pages.Current);
+        await _shell.Pages.Current!.CurrentLoad!;
+    }
+}

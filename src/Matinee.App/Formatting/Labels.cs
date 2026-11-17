@@ -11,13 +11,17 @@ public static class Labels
     {
         var parts = new List<string>(2);
         if (item is { SeasonNumber: { } season, EpisodeNumber: { } episode }) parts.Add($"S{season} E{episode}");
-        if (item.Runtime is { } runtime)
-        {
-            parts.Add(item.ResumePosition is { } resume && resume > TimeSpan.Zero
-                ? $"{Math.Max(1, (int)Math.Ceiling((runtime - resume).TotalMinutes))} min left"
-                : Runtime(runtime));
-        }
+        if (TimeLeft(item) is { Length: > 0 } time) parts.Add(time);
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>"22 min left" when partly watched, otherwise the runtime ("44 min"), or "" with no runtime.</summary>
+    public static string TimeLeft(MediaItem item)
+    {
+        if (item.Runtime is not { } runtime) return "";
+        return item.ResumePosition is { } resume && resume > TimeSpan.Zero
+            ? $"{Math.Max(1, (int)Math.Ceiling((runtime - resume).TotalMinutes))} min left"
+            : Runtime(runtime);
     }
 
     /// <summary>"1 h 42 min", "2 h", "22 min" (at least "1 min"), or "".</summary>
