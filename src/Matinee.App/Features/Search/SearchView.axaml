@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Matinee.App.Features.Search"
+             xmlns:cards="using:Matinee.App.Features.Cards"
+             x:Class="Matinee.App.Features.Search.SearchView"
+             x:DataType="vm:SearchViewModel">
+  <Grid RowDefinitions="Auto,*" Margin="40,32,0,0">
+    <TextBox x:Name="QueryBox" Grid.Row="0" MaxWidth="560" HorizontalAlignment="Left" Width="560"
+             Text="{Binding Query}" PlaceholderText="Movies, shows, episodes" />
+
+    <ScrollViewer Grid.Row="1" Margin="0,24,0,0" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="8" Margin="0,0,40,40">
+        <TextBlock Classes="muted" Text="Searching…" IsVisible="{Binding IsSearching}" />
+        <TextBlock Classes="muted" Text="Nothing found." IsVisible="{Binding NoResults}" />
+        <TextBlock Classes="muted" Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+        <ItemsControl ItemsSource="{Binding Results}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="32" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SearchGroup">
+              <StackPanel Spacing="12">
+                <TextBlock Classes="title" Text="{Binding Title}" />
+                <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding IsPoster}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel ItemSpacing="16" LineSpacing="24" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:PosterCard /></DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding !IsPoster}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel ItemSpacing="16" LineSpacing="24" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:LandscapeCard /></DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

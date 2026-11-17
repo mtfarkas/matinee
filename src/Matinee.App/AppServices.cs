@@ -155,7 +155,33 @@ public sealed class AppServices
             TrackMemory,
             Settings,
             Time,
-            Root.ShowNotice));
+            Root.ShowNotice,
+            Account is { } account ? new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()) : null,
+            SignOutAsync));
+    }
+
+    /// <summary>Revokes the token on the server (best effort, at most a few seconds), forgets the account and token,
+    /// and returns to login. Works offline. The device id is kept.</summary>
+    public async Task SignOutAsync()
+    {
+        if (Session is { } session)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try
+            {
+                await new JellyfinAuthenticator(Api, Client).LogoutAsync(session, timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // The server didn't answer in time; the token is forgotten locally anyway.
+            }
+        }
+        Secrets.DeleteToken();
+        Accounts.Delete();
+        Account = null;
+        Session = null;
+        Server = null;
+        Root.ShowLogin(null);
     }
 }
 

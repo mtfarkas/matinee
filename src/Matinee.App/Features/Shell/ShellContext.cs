@@ -17,7 +17,12 @@ public sealed record ShellContext(
     TrackMemoryStore TrackMemory,
     SettingsStore Settings,
     TimeProvider Time,
-    Action<string> Notify);
+    Action<string> Notify,
+    AccountInfo? Account = null,
+    Func<Task>? SignOutAsync = null);
+
+/// <summary>Who's signed in where, for the account page.</summary>
+public sealed record AccountInfo(string ServerName, string UserName, string ServerAddress);
 
 /// <summary>A page that talks to the server: 401s go through the session guard, and network failures read
 /// "Can't reach {server}." above Retry.</summary>

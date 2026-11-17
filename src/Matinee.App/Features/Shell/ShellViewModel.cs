@@ -5,6 +5,8 @@ using Matinee.App.Features.Cards;
 using Matinee.App.Features.Details;
 using Matinee.App.Features.Home;
 using Matinee.App.Features.Library;
+using Matinee.App.Features.Search;
+using Matinee.App.Features.Settings;
 using Matinee.App.Features.Series;
 using Matinee.App.Navigation;
 using Matinee.Core;
@@ -43,8 +45,8 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
     {
         _context = context;
         Home = new RailItem("Home", "IconHome", () => new HomeViewModel(_context, this));
-        Search = new RailItem("Search", "IconSearch", () => new PlaceholderPageViewModel("Search"));
-        SettingsItem = new RailItem("Settings", "IconSettings", () => new PlaceholderPageViewModel("Settings"));
+        Search = new RailItem("Search", "IconSearch", () => new SearchViewModel(_context, this));
+        SettingsItem = new RailItem("Settings", "IconSettings", () => new AccountViewModel(_context));
         Rail = [Home, Search];
     }
 
@@ -67,8 +69,13 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         Pages.Reset(newValue.Create());
     }
 
+    /// <summary>Rail click: switch to the item, or, when it's already selected, go back to its root page.</summary>
     [RelayCommand]
-    private void Select(RailItem item) => Selected = item;
+    private void Select(RailItem item)
+    {
+        if (Selected == item) Pages.PopToRoot();
+        else Selected = item;
+    }
 
     /// <summary>Shows Home and fills the rail with the server's libraries.</summary>
     public async Task StartAsync()

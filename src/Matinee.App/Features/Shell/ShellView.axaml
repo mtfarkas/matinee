@@ -4,6 +4,11 @@
              xmlns:fmt="using:Matinee.App.Formatting"
              x:Class="Matinee.App.Features.Shell.ShellView"
              x:DataType="vm:ShellViewModel">
+  <UserControl.KeyBindings>
+    <!-- Ctrl+F anywhere in the shell: Search (the view focuses its box). -->
+    <KeyBinding Gesture="Ctrl+F" Command="{Binding SelectCommand}" CommandParameter="{Binding Search}" />
+  </UserControl.KeyBindings>
+
   <UserControl.DataTemplates>
     <!-- One rail button: 48×48 hit area, 24-DIP icon, label in the tooltip, accent bar when selected. -->
     <DataTemplate x:DataType="vm:RailItem">

@@ -1,0 +1,80 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Matinee.App.Features.Details;
+using Matinee.App.Features.Home;
+using Matinee.App.Features.Search;
+using Matinee.App.Features.Series;
+using Matinee.App.Features.Settings;
+using Matinee.App.Features.Shell;
+using Matinee.App.Navigation;
+using Matinee.Core;
+
+namespace Matinee.App.Tests;
+
+/// <summary>Renders every page with data in a headless window, so XAML, binding and resource mistakes fail here.</summary>
+public sealed class ViewSmokeTests : IDisposable
+{
+    private readonly ShellFixture _f = new();
+    private static readonly ImageRef Art = new("x", ImageKind.Primary, "t");
+
+    public void Dispose() => _f.Dispose();
+
+    private static MediaItem Movie(string id, TimeSpan? resume = null) =>
+        new(id, $"Movie {id}", MediaItemKind.Movie, null, null, null, null, TimeSpan.FromMinutes(91), resume, true, Art, Art, Art);
+
+    private static MediaItem Episode(string id) =>
+        new(id, $"Episode {id}", MediaItemKind.Episode, "series-1", "Show", 1, 2, TimeSpan.FromMinutes(44), TimeSpan.FromMinutes(10), false, Art, Art, Art);
+
+    private static Window Render(object viewModel)
+    {
+        var window = new Window { Width = 1280, Height = 800, Content = ViewLocator.Create(viewModel), DataContext = viewModel };
+        ((Control)window.Content!).DataContext = viewModel;
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return window;
+    }
+
+    [AvaloniaFact]
+    public async Task EveryPageRenders()
+    {
+        _f.Server.Libraries = [new MediaLibrary("lib", "Movies", LibraryKind.Movies)];
+        _f.Server.NextUp = [Episode("e1")];
+        _f.Server.Resume = [Movie("m1", TimeSpan.FromMinutes(3))];
+        _f.Server.Latest = _ => [Movie("m2")];
+        _f.Server.Seasons = _ => [new MediaItem("season-1", "Season 1", MediaItemKind.Season, "series-1", "Show", 1, null, null, null, false, Art)];
+        _f.Server.Episodes = _ => [Episode("e1"), Episode("e2")];
+        _f.Server.Search = _ => [Movie("m3"), Episode("e3")];
+        _f.Server.Details = id => new MediaItemDetails(Movie(id, TimeSpan.FromMinutes(5)), "Overview.", 2018, ["Drama"], "PG-13",
+            ShellFixture.Source(id) with
+            {
+                SubtitleTracks = [new SubtitleTrack(3, "eng", "English", false, false, false, null)],
+            });
+
+        var shell = new ShellViewModel(_f.Context);
+        var shellWindow = Render(shell);
+        await shell.StartAsync();
+        await shell.Pages.Current!.CurrentLoad!;
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsType<HomeViewModel>(shell.Pages.Current);
+
+        var series = new SeriesViewModel(new MediaItem("series-1", "Show", MediaItemKind.Series, null, null, null, null, null, null, false), _f.Context, shell);
+        await series.OnNavigatedToAsync(CancellationToken.None);
+        Render(series);
+
+        var season = new SeasonViewModel(_f.Server.Seasons("series-1")[0], _f.Context, shell, ct => _f.Server.GetEpisodesAsync("series-1", ct));
+        await season.OnNavigatedToAsync(CancellationToken.None);
+        Render(season);
+
+        var details = new DetailsViewModel(Movie("m1"), _f.Context);
+        await details.OnNavigatedToAsync(CancellationToken.None);
+        Render(details);
+
+        var search = new SearchViewModel(_f.Context, shell);
+        Render(search);
+
+        Render(new AccountViewModel(_f.Context with { Account = new AccountInfo("Pi", "mate", "http://pi.local:8096/") }));
+
+        shellWindow.Close();
+    }
+}

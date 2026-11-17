@@ -76,6 +76,33 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task ReselectingCurrentRailItemPopsToItsRoot()
+    {
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+        var home = shell.Pages.Current;
+        shell.Open(ShellFixture.Item("movie-1"));
+
+        shell.SelectCommand.Execute(shell.Home);
+
+        Assert.Same(home, shell.Pages.Current); // same page, not reloaded
+        Assert.False(shell.Pages.CanGoBack);
+    }
+
+    [Fact]
+    public async Task SelectCommandSwitchesRailItem()
+    {
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+
+        shell.SelectCommand.Execute(shell.Search);
+
+        Assert.Same(shell.Search, shell.Selected);
+        Assert.True(shell.Search.IsSelected);
+        Assert.False(shell.Home.IsSelected);
+    }
+
+    [Fact]
     public async Task LibraryLoadFailureKeepsHomeAndSearch()
     {
         _f.Server.Throws["GetLibrariesAsync"] = new HttpRequestException("down");

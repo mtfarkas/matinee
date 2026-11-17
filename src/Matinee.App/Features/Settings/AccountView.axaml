@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Matinee.App.Features.Settings"
+             x:Class="Matinee.App.Features.Settings.AccountView"
+             x:DataType="vm:AccountViewModel">
+  <StackPanel Margin="40,32" Spacing="24" MaxWidth="560" HorizontalAlignment="Left">
+    <TextBlock Classes="display" Text="Settings" />
+
+    <Border Padding="24" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource SurfaceBrush}">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="title" Text="Account" />
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding UserName, StringFormat='Signed in as {0}'}" />
+          <TextBlock Classes="muted" Text="{Binding ServerName}" />
+          <TextBlock Classes="caption" Text="{Binding ServerAddress}" />
+        </StackPanel>
+        <Button HorizontalAlignment="Left" Content="Sign out" Command="{Binding SignOutCommand}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

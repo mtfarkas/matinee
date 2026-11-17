@@ -26,6 +26,14 @@ public sealed class Navigator : ObservableObject
         Changed();
     }
 
+    /// <summary>Back to the bottom page, which keeps its state (re-clicking the current rail item).</summary>
+    public void PopToRoot()
+    {
+        if (!CanGoBack) return;
+        while (_stack.Count > 1) _stack.Pop().Close();
+        Changed();
+    }
+
     /// <summary>Clears the stack and shows <paramref name="root"/> (rail clicks).</summary>
     public void Reset(PageViewModel root)
     {

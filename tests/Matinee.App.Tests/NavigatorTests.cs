@@ -51,6 +51,26 @@ public class NavigatorTests
     }
 
     [Fact]
+    public void PopToRootKeepsRootAndClosesTheRest()
+    {
+        var nav = new Navigator();
+        var home = new TestPage("home");
+        var a = new TestPage("a");
+        var b = new TestPage("b");
+        nav.Push(home);
+        nav.Push(a);
+        nav.Push(b);
+
+        nav.PopToRoot();
+
+        Assert.Same(home, nav.Current);
+        Assert.False(nav.CanGoBack);
+        Assert.True(a.Token.IsCancellationRequested && b.Token.IsCancellationRequested);
+        Assert.False(home.Token.IsCancellationRequested);
+        Assert.Equal(1, home.Loads);
+    }
+
+    [Fact]
     public void GoBackOnRootDoesNothing()
     {
         var nav = new Navigator();
