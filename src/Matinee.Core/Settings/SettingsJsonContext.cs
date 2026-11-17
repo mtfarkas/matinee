@@ -1,0 +1,10 @@
+using System.Text.Json.Serialization;
+using Matinee.Core.Account;
+
+namespace Matinee.Core.Settings;
+
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(SavedAccount))]
+[JsonSerializable(typeof(DeviceIdentity))]
+internal sealed partial class SettingsJsonContext : JsonSerializerContext;
