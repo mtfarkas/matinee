@@ -1,3 +1,4 @@
+using System.Net;
 using Matinee.Jellyfin.Dto;
 
 namespace Matinee.Jellyfin;
@@ -17,7 +18,16 @@ public sealed class JellyfinAuthenticator(HttpClient http, JellyfinClientInfo cl
     public async Task<QuickConnectCode> InitiateQuickConnectAsync(Uri server, CancellationToken ct)
     {
         using var request = JellyfinHttp.Request(HttpMethod.Post, server, "QuickConnect/Initiate", client, null);
-        var result = await JellyfinHttp.SendAsync(http, request, JellyfinJsonContext.Default.QuickConnectResultDto, ct).ConfigureAwait(false);
+        QuickConnectResultDto result;
+        try
+        {
+            result = await JellyfinHttp.SendAsync(http, request, JellyfinJsonContext.Default.QuickConnectResultDto, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is AuthExpiredException or HttpRequestException { StatusCode: HttpStatusCode.Forbidden })
+        {
+            // Jellyfin refuses Initiate when Quick Connect is disabled; that isn't an expired login.
+            throw new QuickConnectUnavailableException("Quick Connect is turned off on this server.", e);
+        }
         return result is { Secret: { Length: > 0 } secret, Code: { Length: > 0 } code }
             ? new QuickConnectCode(secret, code)
             : throw new InvalidDataException("Quick Connect response is missing the secret or code.");
@@ -39,8 +49,22 @@ public sealed class JellyfinAuthenticator(HttpClient http, JellyfinClientInfo cl
         return ToSession(server, result);
     }
 
+    /// <summary>Revokes the session's token on the server. Best effort: sign-out must work offline too,
+    /// so every failure except the caller's own cancellation is ignored.</summary>
+    public async Task LogoutAsync(JellyfinSession session, CancellationToken ct)
+    {
+        try
+        {
+            using var request = JellyfinHttp.Request(HttpMethod.Post, session.ServerUri, "Sessions/Logout", client, session.AccessToken);
+            await JellyfinHttp.SendAsync(http, request, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is not OutOfMemoryException)
+        {
+        }
+    }
+
     private static JellyfinSession ToSession(Uri server, AuthenticationResultDto result) =>
         result is { User.Id: { Length: > 0 } userId, AccessToken: { Length: > 0 } token }
-            ? new JellyfinSession(server, userId, token)
+            ? new JellyfinSession(server, userId, token, result.User.Name)
             : throw new InvalidDataException("Authentication response is missing the user id or access token.");
 }

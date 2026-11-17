@@ -8,6 +8,8 @@ namespace Matinee.Jellyfin;
 [JsonSerializable(typeof(QuickConnectAuthenticateRequest))]
 [JsonSerializable(typeof(AuthenticationResultDto))]
 [JsonSerializable(typeof(QuickConnectResultDto))]
+[JsonSerializable(typeof(PublicSystemInfoDto))]
+[JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(ItemsResultDto))]
 [JsonSerializable(typeof(List<ItemDto>))]
 [JsonSerializable(typeof(ItemDto))]

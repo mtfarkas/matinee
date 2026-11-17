@@ -32,7 +32,7 @@ public class JellyfinAuthenticatorTests
         Assert.Equal("mate", body.RootElement.GetProperty("Username").GetString());
         Assert.Equal("s3cret", body.RootElement.GetProperty("Pw").GetString());
         Assert.Equal(NoTokenHeader, request.Authorization);
-        Assert.Equal(new JellyfinSession(Server, "user-1", "tok-abc"), session);
+        Assert.Equal(new JellyfinSession(Server, "user-1", "tok-abc", "mate"), session);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class JellyfinAuthenticatorTests
         Assert.Equal(new QuickConnectCode("sec-1", "123456"), code);
         Assert.False(first);
         Assert.True(second);
-        Assert.Equal(new JellyfinSession(Server, "user-1", "tok-abc"), session);
+        Assert.Equal(new JellyfinSession(Server, "user-1", "tok-abc", "mate"), session);
 
         Assert.Equal((HttpMethod.Post, "/QuickConnect/Initiate"), (stub.Requests[0].Message.Method, stub.Requests[0].Path));
         Assert.Equal((HttpMethod.Get, "/QuickConnect/Connect", "?secret=sec-1"),
@@ -116,5 +116,73 @@ public class JellyfinAuthenticatorTests
         await auth.IsQuickConnectApprovedAsync(Server, "a b&c", CancellationToken.None);
 
         Assert.Equal("?secret=a%20b%26c", stub.Requests[0].Query);
+    }
+
+    [Fact]
+    public async Task LoginFillsUserName()
+    {
+        var (auth, stub) = Create();
+        stub.EnqueueOk(AuthResult);
+
+        var session = await auth.LoginAsync(Server, "mate", "pw", CancellationToken.None);
+
+        Assert.Equal("mate", session.UserName);
+    }
+
+    [Fact]
+    public void SessionToStringRedactsToken()
+    {
+        var text = new JellyfinSession(Server, "user-1", "tok-abc", "mate").ToString();
+
+        Assert.DoesNotContain("tok-abc", text);
+        Assert.Contains("user-1", text);
+        Assert.Contains("***", text);
+    }
+
+    [Fact]
+    public void QuickConnectCodeToStringRedactsSecret()
+    {
+        var text = new QuickConnectCode("sec-1", "123456").ToString();
+
+        Assert.DoesNotContain("sec-1", text);
+        Assert.Contains("123456", text);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task QuickConnectDisabledThrowsUnavailable(HttpStatusCode status)
+    {
+        var (auth, stub) = Create();
+        stub.Enqueue(status);
+
+        await Assert.ThrowsAsync<QuickConnectUnavailableException>(() => auth.InitiateQuickConnectAsync(Server, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task LogoutPostsWithTokenAndSwallowsErrors()
+    {
+        var (auth, stub) = Create();
+        var session = new JellyfinSession(Server, "user-1", "tok-abc", "mate");
+        stub.Enqueue(HttpStatusCode.NoContent)
+            .Enqueue(HttpStatusCode.InternalServerError)
+            .Enqueue(HttpStatusCode.Unauthorized)
+            .EnqueueException(new HttpRequestException("down"));
+
+        for (var i = 0; i < 4; i++) await auth.LogoutAsync(session, CancellationToken.None);
+
+        Assert.Equal((HttpMethod.Post, "/Sessions/Logout"), (stub.Requests[0].Message.Method, stub.Requests[0].Path));
+        Assert.Equal(NoTokenHeader + ", Token=\"tok-abc\"", stub.Requests[0].Authorization);
+    }
+
+    [Fact]
+    public async Task BaseUriWithoutTrailingSlashKeepsPathBase()
+    {
+        var (auth, stub) = Create();
+        stub.EnqueueOk(AuthResult);
+
+        await auth.LoginAsync(new Uri("https://x/jellyfin"), "mate", "pw", CancellationToken.None);
+
+        Assert.Equal("/jellyfin/Users/AuthenticateByName", stub.Requests[0].Path);
     }
 }

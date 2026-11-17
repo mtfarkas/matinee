@@ -22,6 +22,8 @@ internal static class JellyfinHttp
     public static HttpRequestMessage Request(HttpMethod method, Uri server, string relative,
         JellyfinClientInfo client, string? token, HttpContent? content = null)
     {
+        // Without a trailing slash, relative resolution would drop the last segment of a path base ("/jellyfin").
+        if (!server.AbsolutePath.EndsWith('/')) server = new UriBuilder(server) { Path = server.AbsolutePath + "/" }.Uri;
         var request = new HttpRequestMessage(method, new Uri(server, relative.TrimStart('/'))) { Content = content };
         request.Headers.TryAddWithoutValidation("Authorization", AuthorizationHeader(client, token));
         return request;

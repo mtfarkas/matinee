@@ -3,28 +3,46 @@ using System.Text;
 
 namespace Matinee.Jellyfin.Tests;
 
-/// <summary>Records every request (with its body read as a string) and replies with queued responses.</summary>
+/// <summary>Records every request (with its body read as a string) and replies with queued responses
+/// or queued exceptions (connection failures, timeouts). Thread-safe.</summary>
 public sealed class StubHttpHandler : HttpMessageHandler
 {
-    private readonly Queue<(HttpStatusCode Status, string Json)> _responses = new();
+    private readonly Lock _gate = new();
+    private readonly Queue<(HttpStatusCode Status, string Json, Exception? Error)> _responses = new();
+    private readonly List<RecordedRequest> _requests = [];
 
-    public List<RecordedRequest> Requests { get; } = [];
+    public IReadOnlyList<RecordedRequest> Requests
+    {
+        get { lock (_gate) return _requests.ToList(); }
+    }
 
     public StubHttpHandler Enqueue(HttpStatusCode status, string json = "")
     {
-        _responses.Enqueue((status, json));
+        lock (_gate) _responses.Enqueue((status, json, null));
         return this;
     }
 
     public StubHttpHandler EnqueueOk(string json) => Enqueue(HttpStatusCode.OK, json);
 
+    /// <summary>The next request fails with <paramref name="error"/>.</summary>
+    public StubHttpHandler EnqueueException(Exception error)
+    {
+        lock (_gate) _responses.Enqueue((default, "", error));
+        return this;
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
-        Requests.Add(new RecordedRequest(request, body));
-        if (_responses.Count == 0) throw new InvalidOperationException($"No queued response for {request.Method} {request.RequestUri}");
-        var (status, json) = _responses.Dequeue();
-        return new HttpResponseMessage(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        (HttpStatusCode Status, string Json, Exception? Error) next;
+        lock (_gate)
+        {
+            _requests.Add(new RecordedRequest(request, body));
+            if (_responses.Count == 0) throw new InvalidOperationException($"No queued response for {request.Method} {request.RequestUri}");
+            next = _responses.Dequeue();
+        }
+        if (next.Error is not null) throw next.Error;
+        return new HttpResponseMessage(next.Status) { Content = new StringContent(next.Json, Encoding.UTF8, "application/json") };
     }
 }
 
