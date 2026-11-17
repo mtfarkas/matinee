@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Matinee.Core/Matinee.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Matinee.Core.Tests/Matinee.Core.Tests.csproj" />
+  </Folder>
+</Solution>

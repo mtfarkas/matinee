@@ -1,0 +1,18 @@
+namespace Matinee.Core;
+
+/// <summary>A media server (Jellyfin in v1; Emby/Plex later). Direct play only: no member ever asks for a transcode.</summary>
+public interface IMediaServer
+{
+    Task<IReadOnlyList<MediaLibrary>> GetLibrariesAsync(CancellationToken ct);
+    Task<IReadOnlyList<MediaItem>> GetNextUpAsync(int limit, CancellationToken ct);
+    Task<IReadOnlyList<MediaItem>> GetResumeAsync(int limit, CancellationToken ct);
+    Task<IReadOnlyList<MediaItem>> GetLatestAsync(string libraryId, int limit, CancellationToken ct);
+    Task<PagedResult<MediaItem>> GetLibraryItemsAsync(string libraryId, int startIndex, int limit, CancellationToken ct);
+    Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct);
+    Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct);
+    Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct);
+    Task ReportPlaybackStartAsync(PlaybackReport report, CancellationToken ct);
+    Task ReportPlaybackProgressAsync(PlaybackReport report, CancellationToken ct);
+    Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken ct);
+    Uri GetImageUri(string itemId, ImageKind kind, int maxWidth);
+}
