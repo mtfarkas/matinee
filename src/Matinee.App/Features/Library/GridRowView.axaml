@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Matinee.App.Features.Library"
+             xmlns:cards="using:Matinee.App.Features.Cards"
+             x:Class="Matinee.App.Features.Library.GridRowView"
+             x:DataType="vm:GridRowViewModel">
+  <ItemsControl ItemsSource="{Binding Slots}" Margin="0,0,0,24">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="vm:SlotViewModel">
+        <Panel Width="150">
+          <!-- Placeholder until the slot's page arrives: same size as a poster card. -->
+          <StackPanel Spacing="8" IsVisible="{Binding !IsLoaded}">
+            <Border Classes="card" Width="150" Height="225" />
+            <Border Height="14" Width="100" HorizontalAlignment="Left" CornerRadius="3"
+                    Background="{DynamicResource SurfaceBrush}" />
+          </StackPanel>
+          <ContentControl Content="{Binding Card}" IsVisible="{Binding IsLoaded}">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:PosterCard /></DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+        </Panel>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

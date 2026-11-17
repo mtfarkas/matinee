@@ -60,7 +60,7 @@ public sealed class ShellViewModelTests : IDisposable
 
         Assert.False(shell.Pages.CanGoBack);
         Assert.NotNull(shell.Pages.Current);
-        Assert.IsNotType<HomeViewModel>(shell.Pages.Current);
+        Assert.IsType<Matinee.App.Features.Library.LibraryViewModel>(shell.Pages.Current);
     }
 
     [Fact]

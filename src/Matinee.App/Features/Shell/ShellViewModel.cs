@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Matinee.App.Features.Cards;
 using Matinee.App.Features.Home;
+using Matinee.App.Features.Library;
 using Matinee.App.Navigation;
 using Matinee.Core;
 using Matinee.Core.Playback;
@@ -130,5 +131,5 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
             LibraryKind.Shows => "IconShows",
             _ => "IconFolder",
         },
-        () => new PlaceholderPageViewModel(library.Name));
+        () => new LibraryViewModel(library, _context, this));
 }
