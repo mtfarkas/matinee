@@ -31,7 +31,6 @@ public class JellyfinServerBrowsingTests
                 new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies),
                 new MediaLibrary("lib-shows", "Shows", LibraryKind.Shows),
                 new MediaLibrary("lib-home", "Home Videos", LibraryKind.Other),
-                new MediaLibrary("lib-boxsets", "Collections", LibraryKind.Other),
             ],
             libraries);
         var request = Assert.Single(stub.Requests);
@@ -93,7 +92,7 @@ public class JellyfinServerBrowsingTests
         Assert.True(page.Items[0].Played);
         Assert.Equal("/jellyfin/Items", stub.Requests[0].Path);
         Assert.Equal(
-            "?userId=user-1&parentId=lib-movies&recursive=true&includeItemTypes=Movie,Series&sortBy=SortName&startIndex=40&limit=20",
+            "?userId=user-1&parentId=lib-movies&recursive=true&includeItemTypes=Movie,Series,Video&sortBy=SortName&startIndex=40&limit=20",
             stub.Requests[0].Query);
     }
 
@@ -122,7 +121,7 @@ public class JellyfinServerBrowsingTests
         Assert.Equal([1, 1, 0], items.Select(i => i.SeasonNumber));
         Assert.Null(items[2].Runtime);
         Assert.Equal("/jellyfin/Shows/series-1/Episodes", stub.Requests[0].Path);
-        Assert.Equal("?userId=user-1&fields=UserData", stub.Requests[0].Query);
+        Assert.Equal("?userId=user-1&fields=UserData&isMissing=false", stub.Requests[0].Query);
     }
 
     [Fact]

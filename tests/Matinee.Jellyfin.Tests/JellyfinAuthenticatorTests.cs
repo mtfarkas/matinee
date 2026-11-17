@@ -94,6 +94,20 @@ public class JellyfinAuthenticatorTests
     }
 
     [Fact]
+    public async Task NonAsciiDeviceNameIsSentAsAscii()
+    {
+        // SocketsHttpHandler rejects non-ASCII header values, which would break every request.
+        var stub = new StubHttpHandler().EnqueueOk(AuthResult);
+        var auth = new JellyfinAuthenticator(new HttpClient(stub), new JellyfinClientInfo("Máté-PC ősz 电脑", "device-123", "0.1.0"));
+
+        await auth.LoginAsync(Server, "mate", "pw", CancellationToken.None);
+
+        var header = stub.Requests[0].Authorization!;
+        Assert.Contains("Device=\"Mate-PC osz ??\"", header);
+        Assert.All(header, c => Assert.InRange(c, ' ', '~'));
+    }
+
+    [Fact]
     public async Task QuickConnectSecretIsEscapedInQuery()
     {
         var (auth, stub) = Create();

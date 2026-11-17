@@ -36,12 +36,13 @@ Date: 2026-11-17 · Plan 1, Task 1 · Code: `spikes/VideoOverlaySpike/` (throwaw
 1. **Sync the overlay from the main window's client rect, in physical pixels, on `WM_WINDOWPOSCHANGED`.**
    - The cause of the maximize/fullscreen bug: reading the `NativeControlHost` child HWND's rect returns stale values. Avalonia only resizes that child later, in its layout pass.
    - The fix: hook the main window with `Win32Properties.AddWndProcHookCallback`. On `WM_WINDOWPOSCHANGED`, take `GetClientRect` + `ClientToScreen` of the main HWND and call `SetWindowPos` on the overlay HWND (`SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER`).
-   - Keep Avalonia's `PositionChanged`, `Resized`, `ScalingChanged` and `WindowState` handlers, plus one `Dispatcher.Post(Background)` resync after a `WindowState` change.
+   - Keep Avalonia's `PositionChanged`, `Resized`, `ScalingChanged` and `WindowState` handlers, plus one `Dispatcher.Post(Background)` resync after a `WindowState` change, and a resync on the video host's `LayoutUpdated`. All of these were active in every passing run.
    - Physical pixels avoid any DIP conversion between the two windows when they sit on different DPI monitors.
    - If the video area ever stops filling the whole client area, offset from the client rect rather than reading the child HWND.
 2. **Treat main + overlay as one activation unit.**
    - At startup, `Show(owner)` activates the overlay. Set `ShowActivated = false`.
-   - Answering `WM_MOUSEACTIVATE` with `MA_NOACTIVATE` isn't enough. Avalonia's button-down handling calls `SetFocus` on the overlay HWND anyway, which activates it. `WindowImpl.ShouldTakeFocusOnClick` is internal, and only popups turn it off. `WS_EX_NOACTIVATE` doesn't help either.
+   - Neither `WS_EX_NOACTIVATE` nor answering `WM_MOUSEACTIVATE` with `MA_NOACTIVATE` is enough on its own. Avalonia's button-down handling calls `SetFocus` on the overlay HWND anyway, which activates it. `WindowImpl.ShouldTakeFocusOnClick` is internal, and only popups turn it off.
+   - Keep `WS_EX_NOACTIVATE` on the overlay anyway (set in `Opened`). Every passing run had it, together with the steps below; dropping it hasn't been tested.
    - Working approach:
      - when the overlay gets `WM_MOUSEACTIVATE`, set a flag;
      - while that flag is set, the main window answers `WM_NCACTIVATE(FALSE)` with TRUE and no default processing, so its frame stays drawn as active;

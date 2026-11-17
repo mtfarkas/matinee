@@ -41,7 +41,8 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
     public async Task<PagedResult<MediaItem>> GetLibraryItemsAsync(string libraryId, int startIndex, int limit, CancellationToken ct)
     {
         var result = await GetAsync(
-            $"Items?userId={UserId}&parentId={Esc(libraryId)}&recursive=true&includeItemTypes=Movie,Series" +
+            $"Items?userId={UserId}&parentId={Esc(libraryId)}&recursive=true&includeItemTypes=Movie,Series,Video" + // Video: home-video ("Other") libraries
+
             $"&sortBy=SortName&startIndex={startIndex}&limit={limit}",
             JellyfinJsonContext.Default.ItemsResultDto, ct).ConfigureAwait(false);
         return new PagedResult<MediaItem>(ItemMapper.ToItems(result.Items), result.TotalRecordCount);
@@ -49,7 +50,7 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
 
     public async Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct)
     {
-        var result = await GetAsync($"Shows/{Esc(seriesId)}/Episodes?userId={UserId}&fields=UserData",
+        var result = await GetAsync($"Shows/{Esc(seriesId)}/Episodes?userId={UserId}&fields=UserData&isMissing=false",
             JellyfinJsonContext.Default.ItemsResultDto, ct).ConfigureAwait(false);
         return ItemMapper.ToItems(result.Items);
     }

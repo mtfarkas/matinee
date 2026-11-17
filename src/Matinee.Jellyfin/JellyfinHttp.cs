@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -52,6 +54,23 @@ internal static class JellyfinHttp
                 null, response.StatusCode);
     }
 
-    // A double quote would end the header field early.
-    private static string Quote(string value) => value.Replace('"', '\'');
+    /// <summary>Makes a header field value safe: a double quote would end the field early, and
+    /// SocketsHttpHandler rejects non-ASCII header values (e.g. a PC named "Máté-PC"), which would fail every
+    /// request. Accents are stripped ("Mate-PC"); anything else outside printable ASCII becomes '?'.</summary>
+    private static string Quote(string value)
+    {
+        var decomposed = value.Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        foreach (var c in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
+            builder.Append(c switch
+            {
+                '"' => '\'',
+                >= ' ' and <= '~' => c,
+                _ => '?',
+            });
+        }
+        return builder.ToString();
+    }
 }

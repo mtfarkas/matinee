@@ -76,6 +76,32 @@ public sealed class TrackMemoryStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task OverlappingSavesAndSetsDoNotThrow()
+    {
+        // Plan 3 saves on every mid-playback track change; quick audio + subtitle changes overlap.
+        var store = new TrackMemoryStore(_dir);
+        var saves = Enumerable.Range(0, 50).Select(i =>
+        {
+            store.Set($"series-{i}", EngFull);
+            return Task.Run(() => store.SaveAsync(CancellationToken.None));
+        }).ToArray();
+        await Task.WhenAll(saves);
+        await store.SaveAsync(CancellationToken.None);
+
+        var reloaded = new TrackMemoryStore(_dir);
+        Assert.All(Enumerable.Range(0, 50), i => Assert.Equal(EngFull, reloaded.Get($"series-{i}")));
+    }
+
+    [Fact]
+    public async Task LockedFileStartsEmptyInsteadOfThrowing()
+    {
+        await File.WriteAllTextAsync(FilePath, """{"series-1":{"AudioLanguage":"eng","SubtitleMode":"Off","SubtitleLanguage":null}}""");
+        using var exclusive = new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Null(new TrackMemoryStore(_dir).Get("series-1"));
+    }
+
+    [Fact]
     public async Task CreatesDataDirectoryIfMissing()
     {
         var nested = Path.Combine(_dir, "does", "not", "exist");

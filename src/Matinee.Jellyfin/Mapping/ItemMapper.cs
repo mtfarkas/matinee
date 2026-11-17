@@ -7,7 +7,8 @@ internal static class ItemMapper
 {
     // Library types the v1 player doesn't support are hidden from the rail.
     private static readonly HashSet<string> UnsupportedCollections =
-        new(["music", "photos", "musicvideos", "books", "livetv", "playlists"], StringComparer.OrdinalIgnoreCase);
+        // boxsets: v1 has no collection screen, and its BoxSet items would open as an empty grid.
+        new(["music", "photos", "musicvideos", "books", "livetv", "playlists", "boxsets"], StringComparer.OrdinalIgnoreCase);
 
     public static MediaLibrary? ToLibrary(ItemDto dto)
     {
