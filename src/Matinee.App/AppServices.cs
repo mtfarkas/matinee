@@ -1,7 +1,9 @@
 using System.Net;
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Avalonia.Media.Imaging;
 using Matinee.App.Features.Login;
+using Matinee.App.Images;
 using Matinee.App.Navigation;
 using Matinee.App.Platform.Windows;
 using Matinee.App.Playback;
@@ -53,7 +55,12 @@ public sealed class AppServices
         Root = new RootViewModel(CreateLogin, CreateShell, env.Time);
         Guard = new SessionGuard(Root, Secrets);
         Launcher = new PendingPlaybackLauncher(Root);
+        ImageLoader = new ImageLoader(() => Server, new DiskImageCache(Path.Combine(env.DataDirectory, "images"), Images),
+            new LruCache<string, Bitmap>(48L * 1024 * 1024, b => (long)b.PixelSize.Width * b.PixelSize.Height * 4, disposeEvicted: false));
+        RemoteImage.Loader = ImageLoader;
     }
+
+    public ImageLoader ImageLoader { get; }
 
     public AppEnvironment Environment { get; }
     public RootViewModel Root { get; }

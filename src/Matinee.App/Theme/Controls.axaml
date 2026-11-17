@@ -60,6 +60,16 @@
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
 
+  <!-- Server images fade in over 120 ms once decoded. -->
+  <Style Selector="Image.remote">
+    <Setter Property="Stretch" Value="UniformToFill" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+
   <Style Selector="Border.notice">
     <Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}" />
     <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
