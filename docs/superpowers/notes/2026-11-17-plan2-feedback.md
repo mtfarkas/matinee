@@ -13,3 +13,36 @@ Found by the user against the real server. Work on these later; nothing here is 
 2. **A custom title bar** instead of the native window frame. This interacts with the video overlay window from the plan 1 spike (WM_NCACTIVATE handling, fullscreen), so plan it together with plan 3's player window.
 3. **A visible back button** on pushed pages (series, season, details). Esc, mouse back and Alt+Left work, but there's no visual cue.
 4. **Search results for episodes** show only the show's title, so the user can't tell what matched. Show the episode name (and "S1 E2") on episode results, at least.
+
+## Final branch review (Opus, 2026-11-17): "with fixes", 0 Critical
+
+The fix pass hasn't started. Each fix gets a failing test first. The executor's ledger with all rulings is in `.superpowers/sdd/2026-11-17-matinee-browsing/progress.md` (kept until the fix pass is done).
+
+**Important:**
+
+1. **The grid ignores the real width.** `LoadAsync` always reflows to the 1100 px default, so a maximized window shows 6 columns instead of 10. Fix: remember the last reported width.
+2. **A failed grid page never retries.** Slots are cached, so `Get` is never called again. Also, a 401 during a page fetch skips `SessionGuard` and leaves silent placeholders.
+3. **The rail never gets its libraries if the Pi was down at launch.** Home's Retry recovers, but the rail doesn't.
+4. **Unhandled exceptions in commands crash the app:**
+   - login timeout or a non-JSON reply;
+   - play on a card or Continue for an item with no media source;
+   - a throw from `WriteToken` in the `async void` `OnSignedIn`;
+   - an `IOException` on sign-out delete.
+   Also consider a global dispatcher exception handler.
+5. **The old shell is never closed.** A late 401 from it can delete the *new* token after a re-login. Fix: a guard per session (or a generation check), and reset the shell's navigator when it's replaced.
+6. **Evicted bitmaps aren't disposed** (`disposeEvicted: false`), and native Skia memory may grow without bound while scrolling. Measure in a Release build. If needed, dispose evicted bitmaps nothing displays, or add GC memory pressure.
+
+**Minor (deferred unless cheap):**
+- Esc navigates back while a ComboBox dropdown is open.
+- `IsLoading` isn't shown anywhere, so slow loads look like hangs.
+- `DiskImageCache` race edge cases.
+- `RemoteImage` reads DPI scaling before the image is attached, so posters can come out blurry at 125–150 %.
+- Root factories run off the UI thread.
+- Fire-and-forget faults go unobserved.
+- One Quick Connect poll timeout stops polling.
+- Dead placeholder view models are still there.
+- The startup test is weaker than its name.
+- Ctrl+F doesn't refocus the search box.
+- Small catch and dispose gaps.
+
+**Check by hand:** change subtitles on an episode, go back, reopen. Make sure tearing down the ComboBox doesn't write a null pick into track memory. This may be related to the subtitle bug above.
