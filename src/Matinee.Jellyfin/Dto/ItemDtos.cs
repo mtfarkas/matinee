@@ -1,16 +1,37 @@
 namespace Matinee.Jellyfin.Dto;
 
-internal sealed record ItemDto(
-    string Id,
-    string? Name,
-    string? Type,
-    string? CollectionType,
-    string? SeriesId,
-    string? SeriesName,
-    int? ParentIndexNumber,
-    int? IndexNumber,
-    long? RunTimeTicks,
-    UserItemDataDto? UserData);
+/// <summary>A Jellyfin BaseItemDto, trimmed to what Matinee reads. List responses fill the browsing fields;
+/// the single-item endpoint also fills the detail fields (overview, media sources, chapters).</summary>
+internal sealed class ItemDto
+{
+    public required string Id { get; init; }
+    public string? Name { get; init; }
+    public string? Type { get; init; }
+    public string? CollectionType { get; init; }
+    public string? SeriesId { get; init; }
+    public string? SeriesName { get; init; }
+    public int? ParentIndexNumber { get; init; }
+    public int? IndexNumber { get; init; }
+    public long? RunTimeTicks { get; init; }
+    public UserItemDataDto? UserData { get; init; }
+
+    // Images
+    public Dictionary<string, string>? ImageTags { get; init; }
+    public List<string>? BackdropImageTags { get; init; }
+    public string? SeriesPrimaryImageTag { get; init; }
+    public string? ParentThumbItemId { get; init; }
+    public string? ParentThumbImageTag { get; init; }
+    public string? ParentBackdropItemId { get; init; }
+    public List<string>? ParentBackdropImageTags { get; init; }
+
+    // Details
+    public string? Overview { get; init; }
+    public int? ProductionYear { get; init; }
+    public List<string>? Genres { get; init; }
+    public string? OfficialRating { get; init; }
+    public List<MediaSourceDto>? MediaSources { get; init; }
+    public List<ChapterDto>? Chapters { get; init; }
+}
 
 internal sealed record UserItemDataDto(long PlaybackPositionTicks, bool Played);
 

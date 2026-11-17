@@ -1,0 +1,8 @@
+{
+  "Items": [
+    { "Name": "Season 1", "Id": "season-1", "IndexNumber": 1, "Type": "Season", "SeriesId": "series-1", "SeriesName": "Northern Lights", "ImageTags": { "Primary": "s1p" }, "SeriesPrimaryImageTag": "sp1", "UserData": { "PlaybackPositionTicks": 0, "Played": true } },
+    { "Name": "Season 2", "Id": "season-2", "IndexNumber": 2, "Type": "Season", "SeriesId": "series-1", "SeriesName": "Northern Lights", "ImageTags": {}, "SeriesPrimaryImageTag": "sp1", "UserData": { "PlaybackPositionTicks": 0, "Played": false } }
+  ],
+  "TotalRecordCount": 2,
+  "StartIndex": 0
+}

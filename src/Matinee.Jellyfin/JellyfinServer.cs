@@ -17,23 +17,15 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
         return (result.Items ?? []).Select(ItemMapper.ToLibrary).OfType<MediaLibrary>().ToList();
     }
 
-    public async Task<IReadOnlyList<MediaItem>> GetNextUpAsync(int limit, CancellationToken ct)
-    {
-        var result = await GetAsync($"Shows/NextUp?userId={UserId}&limit={limit}&fields=UserData",
-            JellyfinJsonContext.Default.ItemsResultDto, ct).ConfigureAwait(false);
-        return ItemMapper.ToItems(result.Items);
-    }
+    public async Task<IReadOnlyList<MediaItem>> GetNextUpAsync(int limit, CancellationToken ct) =>
+        await GetItemsAsync($"Shows/NextUp?userId={UserId}&limit={limit}&fields=UserData", ct).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<MediaItem>> GetResumeAsync(int limit, CancellationToken ct)
-    {
-        var result = await GetAsync($"UserItems/Resume?userId={UserId}&limit={limit}&mediaTypes=Video",
-            JellyfinJsonContext.Default.ItemsResultDto, ct).ConfigureAwait(false);
-        return ItemMapper.ToItems(result.Items);
-    }
+    public async Task<IReadOnlyList<MediaItem>> GetResumeAsync(int limit, CancellationToken ct) =>
+        await GetItemsAsync($"UserItems/Resume?userId={UserId}&limit={limit}&mediaTypes=Video", ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<MediaItem>> GetLatestAsync(string libraryId, int limit, CancellationToken ct)
     {
-        var items = await GetAsync($"Items/Latest?userId={UserId}&parentId={Esc(libraryId)}&limit={limit}",
+        var items = await GetAsync($"Items/Latest?userId={UserId}&parentId={Esc(libraryId)}&limit={limit}{ImageParams}",
             JellyfinJsonContext.Default.ListItemDto, ct).ConfigureAwait(false);
         return ItemMapper.ToItems(items);
     }
@@ -42,29 +34,51 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
     {
         var result = await GetAsync(
             $"Items?userId={UserId}&parentId={Esc(libraryId)}&recursive=true&includeItemTypes=Movie,Series,Video" + // Video: home-video ("Other") libraries
-
-            $"&sortBy=SortName&startIndex={startIndex}&limit={limit}",
+            $"&sortBy=SortName&startIndex={startIndex}&limit={limit}{ImageParams}",
             JellyfinJsonContext.Default.ItemsResultDto, ct).ConfigureAwait(false);
         return new PagedResult<MediaItem>(ItemMapper.ToItems(result.Items), result.TotalRecordCount);
     }
 
-    public async Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct)
+    public async Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct) =>
+        await GetItemsAsync($"Shows/{Esc(seriesId)}/Episodes?userId={UserId}&fields=UserData&isMissing=false", ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct) =>
+        await GetItemsAsync($"Shows/{Esc(seriesId)}/Seasons?userId={UserId}&fields=UserData", ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct) =>
+        await GetItemsAsync(
+            $"Items?userId={UserId}&searchTerm={Esc(query)}&includeItemTypes=Movie,Series,Episode&recursive=true&limit={limit}", ct)
+            .ConfigureAwait(false);
+
+    public async Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct) =>
+        ItemMapper.ToDetails(await GetFullItemAsync(itemId, ct).ConfigureAwait(false), session.ServerUri, AuthorizationHeader);
+
+    /// <summary>Images need no token, so the URI is safe to hand to an image loader or cache. The tag makes
+    /// the URL change whenever the image does.</summary>
+    public Uri GetImageUri(ImageRef image, int maxWidth)
     {
-        var result = await GetAsync($"Shows/{Esc(seriesId)}/Episodes?userId={UserId}&fields=UserData&isMissing=false",
-            JellyfinJsonContext.Default.ItemsResultDto, ct).ConfigureAwait(false);
-        return ItemMapper.ToItems(result.Items);
+        var path = image.Kind == ImageKind.Backdrop ? "Backdrop/0" : image.Kind.ToString();
+        return new Uri(session.ServerUri,
+            $"Items/{Esc(image.ItemId)}/Images/{path}?tag={Esc(image.Tag)}&maxWidth={maxWidth}&quality=90");
     }
 
-    /// <summary>Images need no token, so the URI is safe to hand to an image loader or cache.</summary>
-    public Uri GetImageUri(string itemId, ImageKind kind, int maxWidth) =>
-        new(session.ServerUri, $"Items/{Esc(itemId)}/Images/{kind}?maxWidth={maxWidth}&quality=90");
-
     /// <summary>Always the original file via the static stream URL: never a transcode.</summary>
-    public async Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct)
+    public async Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct) =>
+        ItemMapper.ToPlaybackSource(await GetFullItemAsync(itemId, ct).ConfigureAwait(false), session.ServerUri, AuthorizationHeader);
+
+    private Task<ItemDto> GetFullItemAsync(string itemId, CancellationToken ct) =>
+        GetAsync($"Items/{Esc(itemId)}?userId={UserId}&fields=MediaSources,MediaStreams,Chapters,Overview,Genres",
+            JellyfinJsonContext.Default.ItemDto, ct);
+
+    private string AuthorizationHeader => JellyfinHttp.AuthorizationHeader(client, session.AccessToken);
+
+    /// <summary>List endpoints ask for one tag per image type, which is what the image refs are built from.</summary>
+    private const string ImageParams = "&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1";
+
+    private async Task<IReadOnlyList<MediaItem>> GetItemsAsync(string relative, CancellationToken ct)
     {
-        var item = await GetAsync($"Users/{UserId}/Items/{Esc(itemId)}?fields=MediaSources,MediaStreams,Chapters",
-            JellyfinJsonContext.Default.ItemFullDto, ct).ConfigureAwait(false);
-        return ItemMapper.ToPlaybackSource(item, session.ServerUri, JellyfinHttp.AuthorizationHeader(client, session.AccessToken));
+        var result = await GetAsync(relative + ImageParams, JellyfinJsonContext.Default.ItemsResultDto, ct).ConfigureAwait(false);
+        return ItemMapper.ToItems(result.Items);
     }
 
     /// <summary>Intro/outro media segments (Jellyfin 10.10+). Servers without segment support (404) give none.</summary>

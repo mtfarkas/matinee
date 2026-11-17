@@ -21,8 +21,8 @@ public class JellyfinServerPlaybackTests
     {
         var (source, stub) = await LoadSource();
 
-        Assert.Equal("/jellyfin/Users/user-1/Items/ep-205", stub.Requests[0].Path);
-        Assert.Equal("?fields=MediaSources,MediaStreams,Chapters", stub.Requests[0].Query);
+        Assert.Equal("/jellyfin/Items/ep-205", stub.Requests[0].Path);
+        Assert.Equal("?userId=user-1&fields=MediaSources,MediaStreams,Chapters,Overview,Genres", stub.Requests[0].Query);
         Assert.Equal("https://x/jellyfin/Videos/ep-205/stream?static=true&mediaSourceId=ms-205", source.StreamUri.ToString());
         Assert.DoesNotContain("tok-abc", source.StreamUri.ToString());
         Assert.DoesNotContain("api_key", source.StreamUri.ToString(), StringComparison.OrdinalIgnoreCase);

@@ -1,0 +1,11 @@
+{
+  "Name": "Northern Lights",
+  "Id": "series-1",
+  "Type": "Series",
+  "Overview": "Two detectives in the far north.",
+  "ProductionYear": 2020,
+  "Genres": ["Crime"],
+  "ImageTags": { "Primary": "sp1" },
+  "BackdropImageTags": ["sb1"],
+  "UserData": { "PlaybackPositionTicks": 0, "Played": false }
+}

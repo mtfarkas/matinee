@@ -9,10 +9,13 @@ public interface IMediaServer
     Task<IReadOnlyList<MediaItem>> GetLatestAsync(string libraryId, int limit, CancellationToken ct);
     Task<PagedResult<MediaItem>> GetLibraryItemsAsync(string libraryId, int startIndex, int limit, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct);
+    Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct);
+    Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct);
+    Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct);
     Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct);
     Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct);
     Task ReportPlaybackStartAsync(PlaybackReport report, CancellationToken ct);
     Task ReportPlaybackProgressAsync(PlaybackReport report, CancellationToken ct);
     Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken ct);
-    Uri GetImageUri(string itemId, ImageKind kind, int maxWidth);
+    Uri GetImageUri(ImageRef image, int maxWidth);
 }

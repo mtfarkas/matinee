@@ -1,11 +1,5 @@
 namespace Matinee.Jellyfin.Dto;
 
-internal sealed record ItemFullDto(
-    string Id,
-    long? RunTimeTicks,
-    IReadOnlyList<MediaSourceDto>? MediaSources,
-    IReadOnlyList<ChapterDto>? Chapters);
-
 internal sealed record MediaSourceDto(string Id, long? Bitrate, long? RunTimeTicks, IReadOnlyList<MediaStreamDto>? MediaStreams);
 
 internal sealed record MediaStreamDto(

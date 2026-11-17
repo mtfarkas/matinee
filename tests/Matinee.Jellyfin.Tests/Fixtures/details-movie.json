@@ -1,0 +1,26 @@
+{
+  "Name": "A Quiet Place",
+  "ServerId": "srv",
+  "Id": "movie-1",
+  "Type": "Movie",
+  "Overview": "A family must live in silence.",
+  "ProductionYear": 2018,
+  "OfficialRating": "PG-13",
+  "Genres": ["Horror", "Drama"],
+  "RunTimeTicks": 54600000000,
+  "ImageTags": { "Primary": "mp1" },
+  "BackdropImageTags": ["mb1"],
+  "UserData": { "PlaybackPositionTicks": 11200000000, "Played": false },
+  "MediaSources": [
+    {
+      "Id": "ms-movie-1",
+      "Bitrate": 12400000,
+      "RunTimeTicks": 54600000000,
+      "MediaStreams": [
+        { "Codec": "h264", "Type": "Video", "Index": 0, "IsDefault": true },
+        { "Codec": "ac3", "Language": "eng", "Type": "Audio", "Index": 1, "IsDefault": true, "DisplayTitle": "English - AC3 - 5.1" }
+      ]
+    }
+  ],
+  "Chapters": []
+}

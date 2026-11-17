@@ -49,10 +49,12 @@ public class JellyfinServerBrowsingTests
 
         Assert.Equal(
             new MediaItem("ep-205", "The Trial", MediaItemKind.Episode, "series-1", "Northern Lights", 2, 5,
-                TimeSpan.FromMinutes(22), TimeSpan.FromMinutes(10), false),
+                TimeSpan.FromMinutes(22), TimeSpan.FromMinutes(10), false,
+                new ImageRef("series-1", ImageKind.Primary, "sp1"), new ImageRef("ep-205", ImageKind.Primary, "t1"),
+                new ImageRef("series-1", ImageKind.Backdrop, "sb1")),
             items[0]);
         Assert.Equal("/jellyfin/Shows/NextUp", stub.Requests[0].Path);
-        Assert.Equal("?userId=user-1&limit=12&fields=UserData", stub.Requests[0].Query);
+        Assert.Equal("?userId=user-1&limit=12&fields=UserData&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1", stub.Requests[0].Query);
     }
 
     [Fact]
@@ -76,7 +78,7 @@ public class JellyfinServerBrowsingTests
 
         Assert.Equal(2, items.Count);
         Assert.Equal("/jellyfin/UserItems/Resume", stub.Requests[0].Path);
-        Assert.Equal("?userId=user-1&limit=8&mediaTypes=Video", stub.Requests[0].Query);
+        Assert.Equal("?userId=user-1&limit=8&mediaTypes=Video&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1", stub.Requests[0].Query);
     }
 
     [Fact]
@@ -92,7 +94,7 @@ public class JellyfinServerBrowsingTests
         Assert.True(page.Items[0].Played);
         Assert.Equal("/jellyfin/Items", stub.Requests[0].Path);
         Assert.Equal(
-            "?userId=user-1&parentId=lib-movies&recursive=true&includeItemTypes=Movie,Series,Video&sortBy=SortName&startIndex=40&limit=20",
+            "?userId=user-1&parentId=lib-movies&recursive=true&includeItemTypes=Movie,Series,Video&sortBy=SortName&startIndex=40&limit=20&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1",
             stub.Requests[0].Query);
     }
 
@@ -107,7 +109,7 @@ public class JellyfinServerBrowsingTests
         Assert.Equal(["movie-1", "movie-2"], items.Select(i => i.Id));
         Assert.Equal(TimeSpan.FromMinutes(156), items[1].Runtime);
         Assert.Equal("/jellyfin/Items/Latest", stub.Requests[0].Path);
-        Assert.Equal("?userId=user-1&parentId=lib-movies&limit=16", stub.Requests[0].Query);
+        Assert.Equal("?userId=user-1&parentId=lib-movies&limit=16&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1", stub.Requests[0].Query);
     }
 
     [Fact]
@@ -121,19 +123,7 @@ public class JellyfinServerBrowsingTests
         Assert.Equal([1, 1, 0], items.Select(i => i.SeasonNumber));
         Assert.Null(items[2].Runtime);
         Assert.Equal("/jellyfin/Shows/series-1/Episodes", stub.Requests[0].Path);
-        Assert.Equal("?userId=user-1&fields=UserData&isMissing=false", stub.Requests[0].Query);
-    }
-
-    [Fact]
-    public void ImageUriHasNoToken()
-    {
-        var (server, _) = Create();
-
-        var uri = server.GetImageUri("movie-1", ImageKind.Backdrop, 1280);
-
-        Assert.Equal("https://x/jellyfin/Items/movie-1/Images/Backdrop?maxWidth=1280&quality=90", uri.ToString());
-        Assert.DoesNotContain("tok-abc", uri.ToString());
-        Assert.DoesNotContain("api_key", uri.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("?userId=user-1&fields=UserData&isMissing=false&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1", stub.Requests[0].Query);
     }
 
     [Fact]

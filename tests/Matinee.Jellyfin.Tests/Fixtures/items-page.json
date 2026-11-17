@@ -1,6 +1,6 @@
 {
   "Items": [
-    { "Name": "A Quiet Place", "ServerId": "srv", "Id": "movie-1", "RunTimeTicks": 54600000000, "ProductionYear": 2018, "IsFolder": false, "Type": "Movie", "UserData": { "PlaybackPositionTicks": 0, "PlayCount": 1, "IsFavorite": false, "Played": true }, "MediaType": "Video" },
+    { "Name": "A Quiet Place", "ServerId": "srv", "Id": "movie-1", "RunTimeTicks": 54600000000, "ProductionYear": 2018, "ImageTags": { "Primary": "mp1", "Thumb": "mt1" }, "BackdropImageTags": ["mb1"], "IsFolder": false, "Type": "Movie", "UserData": { "PlaybackPositionTicks": 0, "PlayCount": 1, "IsFavorite": false, "Played": true }, "MediaType": "Video" },
     { "Name": "Northern Lights", "ServerId": "srv", "Id": "series-1", "IsFolder": true, "Type": "Series", "UserData": { "UnplayedItemCount": 7, "PlaybackPositionTicks": 0, "Played": false }, "ChildCount": 3 }
   ],
   "TotalRecordCount": 1234,

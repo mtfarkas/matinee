@@ -23,23 +23,74 @@ internal static class ItemMapper
         return new MediaLibrary(dto.Id, dto.Name ?? "", kind);
     }
 
-    public static MediaItem ToItem(ItemDto dto) => new(
-        dto.Id,
-        dto.Name ?? "",
-        KindOf(dto.Type),
-        dto.SeriesId,
-        dto.SeriesName,
-        dto.ParentIndexNumber,
-        dto.IndexNumber,
-        dto.RunTimeTicks is { } ticks ? TimeSpan.FromTicks(ticks) : null,
-        dto.UserData is { PlaybackPositionTicks: > 0 } data ? TimeSpan.FromTicks(data.PlaybackPositionTicks) : null,
-        dto.UserData?.Played ?? false);
+    public static MediaItem ToItem(ItemDto dto)
+    {
+        var kind = KindOf(dto.Type);
+        // A season's own number is in IndexNumber; for episodes IndexNumber is the episode number.
+        var (season, episode) = kind == MediaItemKind.Season
+            ? (dto.IndexNumber, (int?)null)
+            : (dto.ParentIndexNumber, dto.IndexNumber);
+        return new MediaItem(
+            dto.Id,
+            dto.Name ?? "",
+            kind,
+            dto.SeriesId,
+            dto.SeriesName,
+            season,
+            episode,
+            dto.RunTimeTicks is { } ticks ? TimeSpan.FromTicks(ticks) : null,
+            dto.UserData is { PlaybackPositionTicks: > 0 } data ? TimeSpan.FromTicks(data.PlaybackPositionTicks) : null,
+            dto.UserData?.Played ?? false,
+            Poster(dto, kind),
+            Landscape(dto, kind),
+            Backdrop(dto));
+    }
 
     public static IReadOnlyList<MediaItem> ToItems(IEnumerable<ItemDto>? dtos) => dtos?.Select(ToItem).ToList() ?? [];
 
+    public static MediaItemDetails ToDetails(ItemDto dto, Uri server, string authorizationHeader) => new(
+        ToItem(dto),
+        dto.Overview,
+        dto.ProductionYear,
+        dto.Genres ?? [],
+        dto.OfficialRating,
+        dto.MediaSources is { Count: > 0 } ? ToPlaybackSource(dto, server, authorizationHeader) : null);
+
+    // --- Image refs: a ref exists only when the server listed a tag for it. ---
+
+    private static ImageRef? Poster(ItemDto dto, MediaItemKind kind) => kind switch
+    {
+        MediaItemKind.Episode => SeriesPrimary(dto),
+        MediaItemKind.Season => Own(dto, ImageKind.Primary) ?? SeriesPrimary(dto),
+        _ => Own(dto, ImageKind.Primary),
+    };
+
+    private static ImageRef? Landscape(ItemDto dto, MediaItemKind kind) => kind == MediaItemKind.Episode
+        ? Own(dto, ImageKind.Primary) ?? ParentThumb(dto) ?? ParentBackdrop(dto)
+        : Own(dto, ImageKind.Thumb) ?? OwnBackdrop(dto);
+
+    private static ImageRef? Backdrop(ItemDto dto) => OwnBackdrop(dto) ?? ParentBackdrop(dto);
+
+    private static ImageRef? Own(ItemDto dto, ImageKind kind) =>
+        dto.ImageTags?.GetValueOrDefault(kind.ToString()) is { Length: > 0 } tag ? new ImageRef(dto.Id, kind, tag) : null;
+
+    private static ImageRef? OwnBackdrop(ItemDto dto) =>
+        dto.BackdropImageTags is [{ Length: > 0 } tag, ..] ? new ImageRef(dto.Id, ImageKind.Backdrop, tag) : null;
+
+    private static ImageRef? SeriesPrimary(ItemDto dto) =>
+        dto is { SeriesId: { Length: > 0 } id, SeriesPrimaryImageTag: { Length: > 0 } tag } ? new ImageRef(id, ImageKind.Primary, tag) : null;
+
+    private static ImageRef? ParentThumb(ItemDto dto) =>
+        dto is { ParentThumbItemId: { Length: > 0 } id, ParentThumbImageTag: { Length: > 0 } tag } ? new ImageRef(id, ImageKind.Thumb, tag) : null;
+
+    private static ImageRef? ParentBackdrop(ItemDto dto) =>
+        dto is { ParentBackdropItemId: { Length: > 0 } id, ParentBackdropImageTags: [{ Length: > 0 } tag, ..] }
+            ? new ImageRef(id, ImageKind.Backdrop, tag)
+            : null;
+
     /// <summary>Maps an item with its first media source to a direct-play source. The token goes only into
     /// <paramref name="authorizationHeader"/>; no URI built here carries it.</summary>
-    public static PlaybackSource ToPlaybackSource(ItemFullDto dto, Uri server, string authorizationHeader)
+    public static PlaybackSource ToPlaybackSource(ItemDto dto, Uri server, string authorizationHeader)
     {
         var source = dto.MediaSources is { Count: > 0 } sources
             ? sources[0]
