@@ -1,6 +1,7 @@
 using System.Net;
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Matinee.App.Features.Login;
 using Matinee.App.Navigation;
 using Matinee.App.Platform.Windows;
 using Matinee.App.Playback;
@@ -108,8 +109,32 @@ public sealed class AppServices
         typeof(AppServices).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? "0.0.0";
 
-    // Replaced by the real login (Task 6) and shell (Task 8).
-    private ObservableObject CreateLogin(string? message) => new PlaceholderScreenViewModel("Sign in", message);
+    private ObservableObject CreateLogin(string? message)
+    {
+        var login = new LoginViewModel(new ServerProbe(Api, Client), new JellyfinAuthenticator(Api, Client), Time,
+            message, Accounts.Load()?.ServerUri.ToString());
+        login.SignedIn += OnSignedIn;
+        return login;
+    }
+
+    /// <summary>Stores what's needed to skip login next time (token via the secret store), then opens the shell.</summary>
+    private async void OnSignedIn(JellyfinSession session, PublicServerInfo server)
+    {
+        var account = new SavedAccount(server.ServerUri, server.ServerName, session.UserId, session.UserName ?? "");
+        Secrets.WriteToken(session.AccessToken);
+        UseSession(account, session);
+        Root.ShowShell();
+        try
+        {
+            await Accounts.SaveAsync(account, CancellationToken.None);
+        }
+        catch (IOException)
+        {
+            // The session works for this run; next start just asks to sign in again.
+        }
+    }
+
+    // Replaced by the real shell in Task 8.
 
     private ObservableObject CreateShell() => new PlaceholderScreenViewModel("Home", null);
 }

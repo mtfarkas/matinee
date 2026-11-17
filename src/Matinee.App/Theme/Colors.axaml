@@ -27,7 +27,8 @@
   <CornerRadius x:Key="ControlRadius">6</CornerRadius>
 
   <!-- Fluent's own keys, pointed at our tokens so stock controls match. -->
-  <SolidColorBrush x:Key="SystemAccentColor" Color="{StaticResource Accent}" />
+  <Color x:Key="SystemAccentColor">#F0B44C</Color>
   <Color x:Key="SystemAccentColorLight1">#F4C46E</Color>
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="#F4C46E" />
   <Color x:Key="SystemAccentColorDark1">#D99A30</Color>
 </ResourceDictionary>

@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Matinee.App.Features.Login"
+             x:Class="Matinee.App.Features.Login.LoginView"
+             x:DataType="vm:LoginViewModel">
+  <Border Width="360" HorizontalAlignment="Center" VerticalAlignment="Center"
+          Padding="32" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource SurfaceBrush}">
+    <StackPanel Spacing="16">
+      <TextBlock Classes="display" Text="Matinee" />
+
+      <!-- Step 1: server -->
+      <StackPanel Spacing="12" IsVisible="{Binding IsServerStep}">
+        <StackPanel.KeyBindings>
+          <KeyBinding Gesture="Enter" Command="{Binding ConnectCommand}" />
+        </StackPanel.KeyBindings>
+        <TextBlock Classes="muted" Text="Your Jellyfin server" />
+        <TextBox x:Name="ServerBox" Text="{Binding ServerAddress}" PlaceholderText="pi.tailnet.ts.net:8096" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Content="Connect" Command="{Binding ConnectCommand}" />
+      </StackPanel>
+
+      <!-- Step 2: credentials -->
+      <StackPanel Spacing="12" IsVisible="{Binding IsCredentialsStep}">
+        <StackPanel.KeyBindings>
+          <KeyBinding Gesture="Enter" Command="{Binding SignInCommand}" />
+        </StackPanel.KeyBindings>
+        <TextBlock Classes="muted" Text="{Binding ServerName, StringFormat='Sign in to {0}'}" />
+        <TextBox Text="{Binding Username}" PlaceholderText="Username" />
+        <TextBox Text="{Binding Password}" PlaceholderText="Password" PasswordChar="•" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Content="Sign in" Command="{Binding SignInCommand}" />
+        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Content="Use Quick Connect" Command="{Binding StartQuickConnectCommand}"
+                IsVisible="{Binding IsQuickConnectAvailable}" />
+        <Button Classes="bare" HorizontalAlignment="Center" Command="{Binding ChangeServerCommand}">
+          <TextBlock Classes="caption" Text="Change server" />
+        </Button>
+      </StackPanel>
+
+      <!-- Step 3: Quick Connect -->
+      <StackPanel Spacing="12" IsVisible="{Binding IsQuickConnectStep}">
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="Enter this code in Quick Connect on a device that's already signed in:" />
+        <TextBlock Classes="display" HorizontalAlignment="Center" LetterSpacing="6" Text="{Binding QuickConnectCode}" />
+        <TextBlock Classes="caption" HorizontalAlignment="Center" Text="Waiting for approval…" />
+        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Content="Cancel" Command="{Binding CancelQuickConnectCommand}" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

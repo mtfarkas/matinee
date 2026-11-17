@@ -11,6 +11,7 @@ public sealed class ViewLocator : IDataTemplate
 {
     public static Control Create(object viewModel) => viewModel switch
     {
+        Features.Login.LoginViewModel => new Features.Login.LoginView(),
         PlaceholderScreenViewModel placeholder => Placeholder(placeholder.Title, placeholder.Message),
         _ => Placeholder(viewModel.GetType().Name, "No view registered."),
     };

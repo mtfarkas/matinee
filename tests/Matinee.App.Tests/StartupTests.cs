@@ -37,6 +37,39 @@ public sealed class StartupTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task SignedInSavesAccountAndTokenAndShowsShell()
+    {
+        var http = new StubHttpHandler();
+        var secrets = new InMemorySecretStore();
+        var services = Create(secrets, http);
+        var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
+        http.EnqueueOk("""{"ServerName":"Pi","Version":"10.10.3"}""").EnqueueOk("false")
+            .EnqueueOk("""{"User":{"Id":"user-1","Name":"mate"},"AccessToken":"tok-abc"}""");
+
+        login.ServerAddress = "pi.local:8096";
+        await login.ConnectCommand.ExecuteAsync(null);
+        login.Username = "mate";
+        login.Password = "pw";
+        await login.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal(RootScreen.Shell, services.Root.Screen);
+        Assert.Equal("tok-abc", secrets.Token);
+        Assert.Equal(new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), new AccountStore(_dir.Path).Load());
+        Assert.NotNull(services.Server);
+    }
+
+    [AvaloniaFact]
+    public async Task ExpiredSessionPrefillsLastServer()
+    {
+        await new AccountStore(_dir.Path).SaveAsync(
+            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+        var services = Create(new InMemorySecretStore(), new StubHttpHandler()); // account kept, token gone
+
+        var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
+        Assert.Equal("http://pi.local:8096/", login.ServerAddress);
+    }
+
+    [AvaloniaFact]
     public async Task StartupWithSavedSessionDoesNotTouchNetwork()
     {
         await new AccountStore(_dir.Path).SaveAsync(
