@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Serialization.Metadata;
 using Matinee.Core;
 using Matinee.Jellyfin.Dto;
@@ -57,15 +58,41 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
     public Uri GetImageUri(string itemId, ImageKind kind, int maxWidth) =>
         new(session.ServerUri, $"Items/{Esc(itemId)}/Images/{kind}?maxWidth={maxWidth}&quality=90");
 
-    public Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct) => throw new NotImplementedException();
+    /// <summary>Always the original file via the static stream URL: never a transcode.</summary>
+    public async Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct)
+    {
+        var item = await GetAsync($"Users/{UserId}/Items/{Esc(itemId)}?fields=MediaSources,MediaStreams,Chapters",
+            JellyfinJsonContext.Default.ItemFullDto, ct).ConfigureAwait(false);
+        return ItemMapper.ToPlaybackSource(item, session.ServerUri, JellyfinHttp.AuthorizationHeader(client, session.AccessToken));
+    }
 
-    public Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct) => throw new NotImplementedException();
+    /// <summary>Intro/outro media segments (Jellyfin 10.10+). Servers without segment support (404) give none.</summary>
+    public async Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct)
+    {
+        try
+        {
+            var result = await GetAsync($"MediaSegments/{Esc(itemId)}", JellyfinJsonContext.Default.MediaSegmentsResultDto, ct)
+                .ConfigureAwait(false);
+            return (result.Items ?? []).Select(ItemMapper.ToSegment).OfType<SkipSegment>().ToList();
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            return [];
+        }
+    }
 
-    public Task ReportPlaybackStartAsync(PlaybackReport report, CancellationToken ct) => throw new NotImplementedException();
+    public Task ReportPlaybackStartAsync(PlaybackReport report, CancellationToken ct) => ReportAsync("Sessions/Playing", report, ct);
 
-    public Task ReportPlaybackProgressAsync(PlaybackReport report, CancellationToken ct) => throw new NotImplementedException();
+    public Task ReportPlaybackProgressAsync(PlaybackReport report, CancellationToken ct) => ReportAsync("Sessions/Playing/Progress", report, ct);
 
-    public Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken ct) => throw new NotImplementedException();
+    public Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken ct) => ReportAsync("Sessions/Playing/Stopped", report, ct);
+
+    private async Task ReportAsync(string relative, PlaybackReport report, CancellationToken ct)
+    {
+        var body = JellyfinHttp.Json(ItemMapper.ToReportDto(report), JellyfinJsonContext.Default.PlaybackReportDto);
+        using var request = JellyfinHttp.Request(HttpMethod.Post, session.ServerUri, relative, client, session.AccessToken, body);
+        await JellyfinHttp.SendAsync(http, request, ct).ConfigureAwait(false);
+    }
 
     private async Task<T> GetAsync<T>(string relative, JsonTypeInfo<T> type, CancellationToken ct)
     {

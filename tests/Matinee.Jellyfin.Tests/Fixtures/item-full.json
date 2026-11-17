@@ -1,0 +1,44 @@
+{
+  "Name": "The Trial",
+  "ServerId": "srv",
+  "Id": "ep-205",
+  "Type": "Episode",
+  "SeriesId": "series-1",
+  "SeriesName": "Northern Lights",
+  "ParentIndexNumber": 2,
+  "IndexNumber": 5,
+  "RunTimeTicks": 13200000000,
+  "UserData": { "PlaybackPositionTicks": 6000000000, "Played": false },
+  "MediaSources": [
+    {
+      "Protocol": "File",
+      "Id": "ms-205",
+      "Path": "/media/shows/Northern Lights/S02E05.mkv",
+      "Type": "Default",
+      "Container": "mkv",
+      "Size": 1650000000,
+      "Name": "S02E05",
+      "IsRemote": false,
+      "RunTimeTicks": 13200000000,
+      "SupportsTranscoding": true,
+      "SupportsDirectStream": true,
+      "SupportsDirectPlay": true,
+      "Bitrate": 10000000,
+      "MediaStreams": [
+        { "Codec": "hevc", "Type": "Video", "Index": 0, "IsDefault": true, "IsForced": false, "IsExternal": false, "DisplayTitle": "4K HEVC HDR10", "VideoRange": "HDR" },
+        { "Codec": "eac3", "Language": "eng", "Type": "Audio", "Index": 1, "IsDefault": true, "IsForced": false, "IsExternal": false, "DisplayTitle": "English - Dolby Digital+ - 5.1 - Default", "Title": "Surround" },
+        { "Codec": "aac", "Language": "de", "Type": "Audio", "Index": 2, "IsDefault": false, "IsForced": false, "IsExternal": false, "Title": "Deutsch Stereo" },
+        { "Codec": "subrip", "Language": "eng", "Type": "Subtitle", "Index": 3, "IsDefault": false, "IsForced": false, "IsExternal": false, "DisplayTitle": "English - SUBRIP" },
+        { "Codec": "subrip", "Language": "eng", "Type": "Subtitle", "Index": 4, "IsDefault": false, "IsForced": true, "IsExternal": false, "DisplayTitle": "English Forced - SUBRIP" },
+        { "Codec": "srt", "Language": "hun", "Type": "Subtitle", "Index": 5, "IsDefault": false, "IsForced": false, "IsExternal": true, "DisplayTitle": "Magyar - SRT - External", "DeliveryMethod": "External", "DeliveryUrl": "/Videos/ep-205/ms-205/Subtitles/5/0/Stream.srt?ApiKey=tok-abc", "Path": "/media/shows/Northern Lights/S02E05.hu.srt" },
+        { "Codec": "ass", "Type": "Subtitle", "Index": 6, "IsDefault": false, "IsForced": false, "IsExternal": true, "DisplayTitle": "Unknown - ASS - External" }
+      ]
+    }
+  ],
+  "Chapters": [
+    { "StartPositionTicks": 0, "Name": "Cold open", "ImageDateModified": "0001-01-01T00:00:00.0000000Z" },
+    { "StartPositionTicks": 900000000, "Name": "Opening" },
+    { "StartPositionTicks": 1800000000, "Name": "Part A" },
+    { "StartPositionTicks": 12600000000, "Name": null }
+  ]
+}
