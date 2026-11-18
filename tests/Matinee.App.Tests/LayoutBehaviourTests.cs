@@ -50,7 +50,7 @@ public sealed class LayoutBehaviourTests : IDisposable
 
         Assert.Equal(((ISolidColorBrush)Application.Current!.FindResource("AccentBrush")!).Color, ((ISolidColorBrush)art.BorderBrush!).Color);
         Assert.NotEqual(restBrush, art.BorderBrush);
-        Assert.True(art.BorderThickness.Top >= 2);
+        Assert.Equal(new Thickness(0, 0, 0, 3), art.BorderThickness); // a bar along the bottom edge only
     }
 
     [AvaloniaFact]

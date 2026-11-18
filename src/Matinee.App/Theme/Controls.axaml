@@ -124,12 +124,13 @@
     <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
   </Style>
 
-  <!-- Cards: on hover the artwork grows slightly and gets an accent ring; landscape cards also reveal a play button. -->
+  <!-- Cards: on hover the artwork grows slightly and gets an accent bar along its bottom edge; landscape cards also
+       reveal a play button. -->
   <Style Selector="Button.card">
     <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="Button.card Border.card">
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="0,0,0,3" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="RenderTransform" Value="scale(1)" />
     <Setter Property="Transitions">
