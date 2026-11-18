@@ -57,6 +57,8 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty] public partial bool IsEpisode { get; private set; }
     [ObservableProperty] public partial string PositionLabel { get; private set; } = "0:00";
     [ObservableProperty] public partial string DurationLabel { get; private set; } = "--:--";
+    /// <summary>The duration in seconds (0 while unknown), for the seek bar's hover time.</summary>
+    [ObservableProperty] public partial double DurationSeconds { get; private set; }
     [ObservableProperty] public partial double Progress { get; private set; }
     [ObservableProperty] public partial double BufferedUntil { get; private set; }
     [ObservableProperty] public partial IReadOnlyList<SeekMark> Marks { get; private set; } = [];
@@ -90,7 +92,30 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Raised just before <see cref="Closed"/> when playback couldn't go on.</summary>
     public event Action<string>? Failed;
 
-    /// <summary>Starts playback on <paramref name="player"/>; the view calls this once the video surface exists.</summary>
+    /// <summary>Creates the player for a video window (mpv in the app).</summary>
+    public Func<nint, IPlayer>? PlayerFactory { get; init; }
+
+    public const string MissingPlayerMessage = "Can't play: libmpv-2.dll is missing or broken.";
+
+    /// <summary>The view calls this once the video window exists: creates the player through
+    /// <see cref="PlayerFactory"/> and starts. A missing or broken libmpv closes the player with a message.</summary>
+    public async Task StartWithAsync(nint videoWindow)
+    {
+        IPlayer player;
+        try
+        {
+            player = (PlayerFactory ?? throw new InvalidOperationException("No player factory."))(videoWindow);
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException
+                                      or Mpv.MpvException)
+        {
+            await (PendingClose = CloseCoreAsync(MissingPlayerMessage));
+            return;
+        }
+        await StartAsync(player);
+    }
+
+    /// <summary>Starts playback on <paramref name="player"/>.</summary>
     public async Task StartAsync(IPlayer player)
     {
         _player = player;
@@ -277,6 +302,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     private void UpdateClock(PlayerState state)
     {
         PositionLabel = Labels.Position(state.Position);
+        DurationSeconds = Duration(state)?.TotalSeconds ?? 0;
         if (Duration(state) is { } d)
         {
             DurationLabel = Labels.Position(d);

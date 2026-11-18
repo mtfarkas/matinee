@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Matinee.App.Features.Details;
 using Matinee.App.Features.Home;
 using Matinee.App.Features.Search;
@@ -76,5 +77,29 @@ public sealed class ViewSmokeTests : IDisposable
         Render(new AccountViewModel(_f.Context with { Account = new AccountInfo("Pi", "mate", "http://pi.local:8096/") }));
 
         shellWindow.Close();
+}
+
+    [AvaloniaFact]
+    public async Task PlayerOverlayViewBuilds()
+    {
+        using var f = new PlayerFixture();
+        f.Shell.Server.Episodes = _ => [Episode("e1"), Episode("e2")];
+        f.Shell.Server.Segments = _ => [new SkipSegment(SegmentKind.Intro, TimeSpan.Zero, TimeSpan.FromMinutes(1))];
+        var request = new Core.Playback.PlayRequest(Episode("e1"), ShellFixture.Source("e1") with
+        {
+            SubtitleTracks = [new SubtitleTrack(3, "eng", "English", false, false, false, null)],
+            Chapters = [new Chapter("Intro", TimeSpan.Zero), new Chapter("Part A", TimeSpan.FromMinutes(1))],
+        }, new Core.TrackSelection(1, 3), TimeSpan.Zero);
+        var player = f.CreatePlayer(request);
+        await player.StartWithAsync(0);
+        f.Player.Emit(f.Player.State with { IsBuffering = true, BufferedAhead = TimeSpan.FromSeconds(4), DownloadSpeed = 2_000_000 });
+
+        var window = new Window { Width = 1280, Height = 720, Content = new Features.Player.PlayerOverlayView { DataContext = player } };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Skip intro");
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Buffering · 4 s buffered · 2 MB/s");
+        window.Close();
     }
 }

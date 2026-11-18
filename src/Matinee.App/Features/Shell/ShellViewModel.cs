@@ -35,7 +35,7 @@ public sealed class PlaceholderPageViewModel(string title) : PageViewModel
 /// The signed-in frame: the rail (Home, one entry per library, Search; Settings pinned at the bottom) and the page
 /// stack. Nothing touches the network until <see cref="StartAsync"/>, which the view calls once it's on screen.
 /// </summary>
-public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, ICardActions, IClosable
+public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, ICardActions, IClosable, IRefreshable
 {
     private readonly ShellContext _context;
 
@@ -127,6 +127,9 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
 
     /// <summary>The shell is replaced (sign-out, expiry): stop all page work tied to this session.</summary>
     public void Close() => Pages.Clear();
+
+    /// <summary>After playback: reload the page underneath (resume positions, Next Up and watched marks changed).</summary>
+    public void Refresh() => Pages.Current?.RetryCommand.Execute(null);
 
     public bool TryGoBack()
     {
