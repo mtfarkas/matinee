@@ -167,6 +167,7 @@ public sealed partial class PlayerViewModel : ObservableObject
             case PlayerCommand.ToggleMute: ToggleMute(); break;
             case PlayerCommand.ToggleFullscreen: ToggleFullscreen(); break;
             case PlayerCommand.Escape: Escape(); break;
+            case PlayerCommand.Back: PendingClose = CloseAsync(); break;
             default: return false;
         }
         return true;

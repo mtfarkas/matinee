@@ -366,4 +366,20 @@ public sealed class KeyRoutingTests : IDisposable
 
         Assert.Null(_f.Root.Player);
     }
+
+    [AvaloniaFact]
+    public async Task AltLeftOnOverlayClosesPlayer()
+    {
+        await _f.OpenDetailsAsync();
+        var main = Window();
+        var player = await _f.PlayAsync();
+        var overlay = new PlayerOverlayWindow { Width = 800, Height = 600, DataContext = player };
+        overlay.Show(main);
+        Dispatcher.UIThread.RunJobs();
+
+        overlay.KeyPress(Key.Left, RawInputModifiers.Alt, PhysicalKey.ArrowLeft, null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(_f.Root.Player);
+    }
 }
