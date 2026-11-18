@@ -25,7 +25,16 @@ public sealed class ViewLocator : IDataTemplate
         _ => Placeholder(viewModel.GetType().Name, "No view registered."),
     };
 
-    public Control? Build(object? param) => param is null ? null : Create(param);
+    // One view per page for as long as the page lives: going back re-shows the same view, so its scroll position
+    // (and anything else the view holds) is as the user left it. Entries go away with their page.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PageViewModel, Control> PageViews = new();
+
+    public Control? Build(object? param) => param switch
+    {
+        null => null,
+        PageViewModel page => PageViews.GetValue(page, p => Create(p)),
+        _ => Create(param),
+    };
 
     public bool Match(object? data) => data is ObservableObject;
 

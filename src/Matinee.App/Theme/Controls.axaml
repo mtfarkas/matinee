@@ -60,6 +60,30 @@
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
 
+  <!-- Window caption buttons (drawn by Theme/WindowDecorations.axaml), Windows 11 sizes, flat. -->
+  <Style Selector="Button.caption">
+    <Setter Property="Width" Value="46" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+  </Style>
+  <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#C42B1C" />
+  </Style>
+  <Style Selector="Path.caption">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+    <Setter Property="StrokeThickness" Value="1" />
+  </Style>
+
   <!-- Title bar back button: lines up with the rail below it. -->
   <Style Selector="Button.titleBack">
     <Setter Property="Background" Value="Transparent" />
@@ -100,9 +124,27 @@
     <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
   </Style>
 
-  <!-- Cards: surface lightens on hover; landscape cards reveal a play button. -->
+  <!-- Cards: on hover the artwork grows slightly and gets an accent ring; landscape cards also reveal a play button. -->
+  <Style Selector="Button.card">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.card Border.card">
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="RenderTransform" Value="scale(1)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
   <Style Selector="Button.card:pointerover Border.card">
     <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="RenderTransform" Value="scale(1.03)" />
+  </Style>
+  <Style Selector="Button.card:pointerover TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
   <Style Selector="Button.playOverlay">
     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
@@ -132,6 +174,12 @@
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Background" Value="{DynamicResource ProgressTrackBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <!-- Horizontal card rows: room below the cards for the overlay scroll bar (it widens on hover), so it never
+       covers the titles; a little room above for the hover scale. -->
+  <Style Selector="ItemsControl.row">
+    <Setter Property="Margin" Value="0,4,0,18" />
   </Style>
 
   <!-- Server images fade in over 120 ms once decoded. -->

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Matinee.App.Navigation;
 using Matinee.Core.Account;
@@ -133,6 +134,33 @@ public sealed class StartupTests : IDisposable
         back.Command!.Execute(null);
         Dispatcher.UIThread.RunJobs();
         Assert.False(back.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void TitleBarHasOneTitleAndOnlyCaptionButtonsFromTheDecorations()
+    {
+        var services = Create(new InMemorySecretStore(), new StubHttpHandler());
+        var window = new MainWindow { DataContext = services.Root };
+        window.Show();
+
+        // Avalonia 12 draws its own title bar (with the title text) over extended windows unless the decorations
+        // theme says otherwise: Matinee's theme draws only the three caption buttons.
+        var theme = window.WindowDecorationsTheme;
+        Assert.NotNull(theme);
+        var template = theme.Setters.OfType<Avalonia.Styling.Setter>()
+            .Single(s => s.Property == Avalonia.Controls.Chrome.WindowDrawnDecorations.TemplateProperty).Value;
+        var overlay = ((Avalonia.Controls.Chrome.IWindowDrawnDecorationsTemplate)template!).Build().Result.Overlay!;
+        var parts = new[] { overlay }.Concat(overlay.GetLogicalDescendants()).OfType<Control>().ToList();
+        Assert.Equal(
+            [Avalonia.Input.WindowDecorationsElementRole.MinimizeButton, Avalonia.Input.WindowDecorationsElementRole.MaximizeButton, Avalonia.Input.WindowDecorationsElementRole.CloseButton],
+            parts.OfType<Button>().Select(Avalonia.Controls.Chrome.WindowDecorationProperties.GetElementRole));
+        Assert.Empty(parts.OfType<TextBlock>());
+
+        // Our own bar: the empty area drags the window, the back button stays clickable.
+        Assert.Equal(Avalonia.Input.WindowDecorationsElementRole.TitleBar,
+            Avalonia.Controls.Chrome.WindowDecorationProperties.GetElementRole(window.FindControl<Grid>("TitleBar")!));
+        Assert.Equal(Avalonia.Input.WindowDecorationsElementRole.User,
+            Avalonia.Controls.Chrome.WindowDecorationProperties.GetElementRole(window.FindControl<Button>("BackButton")!));
     }
 
     [AvaloniaFact]

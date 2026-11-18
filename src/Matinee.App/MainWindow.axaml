@@ -7,12 +7,15 @@
         Width="1280" Height="800" MinWidth="720" MinHeight="480"
         Background="{DynamicResource BgBrush}"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="40">
+        ExtendClientAreaTitleBarHeightHint="40"
+        WindowDecorationsTheme="{StaticResource MatineeWindowDecorations}">
   <Grid RowDefinitions="40,*">
-    <!-- Custom title bar: back button and app name; Windows keeps its own min/max/close (Snap layouts work).
-         The empty area drags the window; double-click maximizes. -->
-    <Grid x:Name="TitleBar" Grid.Row="0" ColumnDefinitions="Auto,*" Background="{DynamicResource RailBrush}">
+    <!-- Custom title bar: back button and app name. Min/max/close come from the decorations theme
+         (Theme/WindowDecorations.axaml). The empty area is the window's drag area (double-click maximizes). -->
+    <Grid x:Name="TitleBar" Grid.Row="0" ColumnDefinitions="Auto,*" Background="{DynamicResource RailBrush}"
+          WindowDecorationProperties.ElementRole="TitleBar">
       <Button x:Name="BackButton" Grid.Column="0" Classes="titleBack" ToolTip.Tip="Back (Esc)"
+              WindowDecorationProperties.ElementRole="User"
               Command="{Binding GoBackCommand}" IsVisible="{Binding CanGoBack}">
         <Path Classes="icon" Data="{StaticResource IconBack}" />
       </Button>
