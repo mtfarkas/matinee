@@ -94,6 +94,25 @@ public sealed class SearchViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task EpisodeResultsShowEpisodeNameAndWhereItIs()
+    {
+        _f.Server.Search = _ =>
+        [
+            new MediaItem("ep-1", "The Lighthouse", MediaItemKind.Episode, "s", "Northern Lights", 2, 5, TimeSpan.FromMinutes(44), null, false),
+            new MediaItem("ep-2", "Untitled", MediaItemKind.Episode, "s", "Northern Lights", null, null, null, null, false),
+        ];
+        var vm = Create();
+
+        vm.Query = "lighthouse";
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        await vm.SearchSettled();
+
+        var episodes = Assert.Single(vm.Results).Items;
+        Assert.Equal(("The Lighthouse", "Northern Lights · S2 E5"), (episodes[0].Title, episodes[0].Subtitle));
+        Assert.Equal(("Untitled", "Northern Lights"), (episodes[1].Title, episodes[1].Subtitle));
+    }
+
+    [Fact]
     public async Task NoResultsFlag()
     {
         var vm = Create();

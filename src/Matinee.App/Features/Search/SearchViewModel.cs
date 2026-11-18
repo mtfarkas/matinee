@@ -98,9 +98,18 @@ public sealed partial class SearchViewModel(ShellContext context, ShellViewModel
 
     private void Add(string title, CardShape shape, IEnumerable<MediaItem> items)
     {
-        var cards = items.Select(i => new MediaCardViewModel(i, shape, shell)).ToList();
+        var cards = items.Select(i => i.Kind == MediaItemKind.Episode
+            ? new MediaCardViewModel(i, shape, shell, subtitle: WhereEpisodeIs(i), title: i.Name)
+            : new MediaCardViewModel(i, shape, shell)).ToList();
         if (cards.Count > 0) Results.Add(new SearchGroup(title, shape, cards));
     }
+
+    /// <summary>"Northern Lights · S2 E5": a search can match an episode's own name, so say which show it's from.</summary>
+    private static string WhereEpisodeIs(MediaItem episode) => string.Join(" · ", new[]
+    {
+        episode.SeriesName,
+        episode is { SeasonNumber: { } s, EpisodeNumber: { } e } ? $"S{s} E{e}" : null,
+    }.Where(p => !string.IsNullOrEmpty(p)));
 
     private void OnUi(Action action)
     {
