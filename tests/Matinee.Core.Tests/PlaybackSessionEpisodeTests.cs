@@ -304,4 +304,30 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
 
         Assert.Null(failure);
     }
+
+    [Fact]
+    public async Task SeekingBackFromEndScreenCancelsUpNextAndResumesReporting()
+    {
+        var session = await Play(E1);
+        await EndOfFile(session);
+        Assert.NotNull(session.Next);
+
+        At(TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(24));
+
+        Assert.Null(session.Next);
+        Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Single(Player.Loads);
+        Assert.Equal(2, Server.Calls.Count(c => c == $"{Playing}(ep1)"));
+    }
+
+    [Fact]
+    public async Task EndScreenIgnoresPositionsAtTheEnd()
+    {
+        var session = await Play(E1);
+        await EndOfFile(session);
+
+        At(TimeSpan.FromMinutes(24) - TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(24));
+
+        Assert.NotNull(session.Next);
+    }
 }

@@ -40,7 +40,9 @@ public partial class MainWindow : Window
     {
         if (Root?.Player is { } player)
         {
-            if (player.HandleKey(e.Key, e.KeyModifiers)) e.Handled = true;
+            // Alt+Left is "back" everywhere: while playing, that closes the player.
+            if (e.Key == Key.Left && e.KeyModifiers == KeyModifiers.Alt) e.Handled = Root.TryGoBack();
+            else if (player.HandleKey(e.Key, e.KeyModifiers)) e.Handled = true;
             return;
         }
         if (e.Key == Key.Left && e.KeyModifiers == KeyModifiers.Alt && Root?.TryGoBack() == true) e.Handled = true;

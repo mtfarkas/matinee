@@ -17,6 +17,13 @@ public sealed class PlayerOverlayWindow : Window
         Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(1, 0, 0, 0));
         Content = new PlayerOverlayView();
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        // The mouse back button over the video closes the player, as it goes back everywhere else.
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsXButton1Pressed || DataContext is not PlayerViewModel player) return;
+            e.Handled = true;
+            _ = player.CloseAsync();
+        }, RoutingStrategies.Tunnel);
         // A click on it while another app is in front brings Matinee forward: OverlayLink, on WM_MOUSEACTIVATE.
         PointerExited += (_, _) => (DataContext as PlayerViewModel)?.OnPointerExited();
     }

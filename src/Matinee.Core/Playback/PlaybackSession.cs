@@ -163,6 +163,26 @@ public sealed class PlaybackSession
         }
         TryResolveSegments(state);
         UpdateActiveSegment(state.Position);
+        if (Next is not null && !_switching && !_stopped && SeekedBackFromEnd(state)) ResumeAfterEnd();
+    }
+
+    /// <summary>How far before the end a position counts as "went back" while the end screen is up.</summary>
+    private static readonly TimeSpan EndTolerance = TimeSpan.FromSeconds(5);
+
+    private bool SeekedBackFromEnd(PlayerState state) =>
+        (state.Duration ?? Current.Source.Duration) is { } duration && duration > TimeSpan.Zero
+        && state.Position < duration - EndTolerance;
+
+    /// <summary>The user went back from the end screen: drop the offer and keep watching. The end already reported
+    /// Stopped, so reporting starts again (Playing, then Progress).</summary>
+    private void ResumeAfterEnd()
+    {
+        StopCountdown();
+        Next = null;
+        _ended = false;
+        _reporter = new PlaybackReporter(_server, _time);
+        _reporter.Start(Snapshot);
+        Changed?.Invoke();
     }
 
     /// <summary>Once per item: the player's duration when known, else the server's runtime when it has one.</summary>
