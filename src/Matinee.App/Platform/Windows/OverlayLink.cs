@@ -80,7 +80,7 @@ public sealed class OverlayLink : IDisposable
         var origin = new Win32.POINT();
         Win32.ClientToScreen(_mainHwnd, ref origin);
         var rect = OverlayPlacement.Compute(new PixelPoint(origin.X, origin.Y),
-            new PixelSize(rc.Right - rc.Left, rc.Bottom - rc.Top), _topInsetDip, _main.RenderScaling);
+            new PixelSize(rc.Right - rc.Left, rc.Bottom - rc.Top), _topInsetDip, _main.RenderScaling, _main.OffScreenMargin);
         Win32.SetWindowPos(_overlayHwnd, 0, rect.X, rect.Y, rect.Width, rect.Height,
             Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
     }

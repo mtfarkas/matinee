@@ -76,6 +76,7 @@ public sealed class PlayerView : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        if (_overlay is not null) _overlay.AllowClose = true;
         if (OperatingSystem.IsWindows()) _link?.Dispose();
         _link = null;
         _overlay = null;

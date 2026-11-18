@@ -19,4 +19,11 @@ public class OverlayPlacementTests
     public void TinyClientNeverGivesNegativeSize() =>
         Assert.Equal(new PixelRect(0, 30, 800, 0),
             OverlayPlacement.Compute(new PixelPoint(0, 0), new PixelSize(800, 30), topInsetDip: 40, scaling: 1.0));
+
+    [Fact]
+    public void MaximizedWindowSkipsTheOffScreenMargin() =>
+        // Maximized with an extended client area: the client rect overhangs the screen by the resize frame.
+        Assert.Equal(new PixelRect(0, 50, 2560, 1319),
+            OverlayPlacement.Compute(new PixelPoint(-10, -10), new PixelSize(2580, 1389), topInsetDip: 40, scaling: 1.25,
+                offScreenMargin: new Thickness(8)));
 }
