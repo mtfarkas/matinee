@@ -14,6 +14,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\..\lib\mpv\libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" Link="libmpv-2.dll" />
+    <!-- The nearest lib\mpv above this folder, so worktrees use the main checkout's copy. -->
+    <None Include="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'lib\mpv\libmpv-2.dll'))\lib\mpv\libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" Link="libmpv-2.dll" />
   </ItemGroup>
 </Project>
