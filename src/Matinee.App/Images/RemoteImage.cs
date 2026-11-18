@@ -105,7 +105,26 @@ public static class RemoteImage
     {
         if (image.GetValue(HookedProperty)) return;
         image.SetValue(HookedProperty, true);
-        image.AttachedToVisualTree += (_, _) => Refresh(image);
-        image.DetachedFromVisualTree += (_, _) => Clear(image);
+        // The bucket depends on the window's render scaling: reload when it changes (moved to a monitor with
+        // different DPI), or the poster stays decoded for the old scale and looks blurry.
+        TopLevel? top = null;
+        void OnScalingChanged(object? sender, EventArgs e) => Refresh(image);
+        image.AttachedToVisualTree += (_, _) =>
+        {
+            top = TopLevel.GetTopLevel(image);
+            if (top is not null) top.ScalingChanged += OnScalingChanged;
+            Refresh(image);
+        };
+        image.DetachedFromVisualTree += (_, _) =>
+        {
+            if (top is not null) top.ScalingChanged -= OnScalingChanged;
+            top = null;
+            Clear(image);
+        };
+        if (TopLevel.GetTopLevel(image) is { } attached)
+        {
+            top = attached;
+            top.ScalingChanged += OnScalingChanged;
+        }
     }
 }

@@ -37,5 +37,8 @@
     </Border>
 
     <ContentControl Grid.Column="1" Content="{Binding Pages.Current}" />
+    <!-- A thin line along the top while the page loads, so a slow server doesn't look like a hang. -->
+    <ProgressBar x:Name="PageLoading" Grid.Column="1" Classes="thin" IsIndeterminate="True" VerticalAlignment="Top"
+                 IsHitTestVisible="False" IsVisible="{Binding Pages.Current.IsLoading, FallbackValue=False}" />
   </Grid>
 </UserControl>

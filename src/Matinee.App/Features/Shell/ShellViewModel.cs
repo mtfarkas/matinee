@@ -82,8 +82,16 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
     [RelayCommand]
     private void Select(RailItem item)
     {
-        if (Selected == item) Pages.PopToRoot();
-        else Selected = item;
+        if (Selected == item)
+        {
+            Pages.PopToRoot();
+            // Ctrl+F (or a click) on Search while it's open: back to the search box.
+            (Pages.Current as SearchViewModel)?.RequestFocus();
+        }
+        else
+        {
+            Selected = item;
+        }
     }
 
     /// <summary>Shows Home and fills the rail with the server's libraries.</summary>
