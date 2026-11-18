@@ -47,4 +47,34 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(AppSettings.Default, new SettingsStore(_dir).Load());
     }
+
+    [Fact]
+    public async Task OldSettingsFileGetsPlaybackDefaults()
+    {
+        Directory.CreateDirectory(_dir);
+        await File.WriteAllTextAsync(Path.Combine(_dir, "settings.json"),
+            """{ "DefaultTracks": { "AudioLanguage": "hun", "SubtitleMode": "Off", "SubtitleLanguage": null } }""");
+
+        var settings = new SettingsStore(_dir).Load();
+
+        Assert.Equal(10, settings.SeekStepSeconds);
+        Assert.True(settings.AutoplayNext);
+        Assert.True(settings.HardwareDecoding);
+        Assert.Equal(1.0, settings.SubtitleScale);
+        Assert.Equal(300, settings.CacheMiB);
+        Assert.Equal(100, settings.Volume);
+        Assert.Equal("hun", settings.DefaultTracks.AudioLanguage);
+    }
+
+    [Fact]
+    public async Task PlaybackSettingsRoundTrip()
+    {
+        var custom = AppSettings.Default with
+        {
+            SeekStepSeconds = 30, AutoplayNext = false, HardwareDecoding = false, SubtitleScale = 1.25, CacheMiB = 500, Volume = 65,
+        };
+        await new SettingsStore(_dir).SaveAsync(custom, CancellationToken.None);
+
+        Assert.Equal(custom, new SettingsStore(_dir).Load());
+    }
 }
