@@ -9,6 +9,7 @@
         <ResourceInclude Source="avares://Matinee/Theme/Colors.axaml" />
         <ResourceInclude Source="avares://Matinee/Theme/Icons.axaml" />
         <ResourceInclude Source="avares://Matinee/Theme/WindowDecorations.axaml" />
+        <ResourceInclude Source="avares://Matinee/Theme/ScrollBars.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>

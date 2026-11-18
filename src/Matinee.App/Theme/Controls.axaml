@@ -180,7 +180,20 @@
   <!-- Horizontal card rows: room below the cards for the overlay scroll bar (it widens on hover), so it never
        covers the titles; a little room above for the hover scale. -->
   <Style Selector="ItemsControl.row">
-    <Setter Property="Margin" Value="0,4,0,18" />
+    <Setter Property="Margin" Value="0,4,0,20" />
+  </Style>
+  <Style Selector="ScrollViewer.cardRow /template/ ScrollBar:horizontal">
+    <Setter Property="Theme" Value="{StaticResource ThinScrollBar}" />
+  </Style>
+  <Style Selector="Thumb.thin">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{DynamicResource TextMutedBrush}" CornerRadius="2" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Thumb.thin:pointerover /template/ Border">
+    <Setter Property="Background" Value="{DynamicResource TextBrush}" />
   </Style>
 
   <!-- Server images fade in over 120 ms once decoded. -->

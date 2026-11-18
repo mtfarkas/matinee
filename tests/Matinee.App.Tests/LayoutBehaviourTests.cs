@@ -69,7 +69,29 @@ public sealed class LayoutBehaviourTests : IDisposable
         var titles = view.GetVisualDescendants().OfType<PosterCard>().First().GetVisualDescendants().OfType<TextBlock>().ToList();
         var titleBottom = titles.Max(t => t.TranslatePoint(new Point(0, t.Bounds.Height), view)!.Value.Y);
 
-        Assert.True(barTop >= titleBottom, $"scroll bar top {barTop} overlaps title bottom {titleBottom}");
+        Assert.True(barTop >= titleBottom + 4, $"scroll bar top {barTop} is less than 4 px below title bottom {titleBottom}");
+    }
+
+    [AvaloniaFact]
+    public async Task HomeRowScrollBarsDoNotThickenOnHover()
+    {
+        _f.Server.Libraries = [new MediaLibrary("lib", "Movies", LibraryKind.Movies)];
+        _f.Server.Latest = _ => Enumerable.Range(0, 16).Select(Movie).ToList();
+        var shell = new ShellViewModel(_f.Context);
+        var home = new HomeViewModel(_f.Context, shell);
+        await home.OnNavigatedToAsync(CancellationToken.None);
+        var view = new HomeView { DataContext = home };
+        Show(view);
+        var bar = view.GetVisualDescendants().OfType<ScrollBar>().First(b => b.Orientation == Orientation.Horizontal);
+        var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+        var before = (bar.Bounds.Height, thumb.Bounds.Height);
+
+        ((IPseudoClasses)bar.Classes).Set(":pointerover", true);
+        bar.SetValue(ScrollBar.AllowAutoHideProperty, false); // what Fluent's expanded state reacts to as well
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(before, (bar.Bounds.Height, thumb.Bounds.Height));
+        Assert.InRange(thumb.Bounds.Height, 1, 6);
     }
 
     [AvaloniaFact]

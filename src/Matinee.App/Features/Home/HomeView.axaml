@@ -9,7 +9,7 @@
       <StackPanel Spacing="32" Margin="40,32,0,40">
         <StackPanel Spacing="12" IsVisible="{Binding HasNextUp}">
           <TextBlock Classes="title" Text="Next Up" />
-          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <ScrollViewer Classes="cardRow" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding NextUp}" Classes="row">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>
@@ -23,7 +23,7 @@
 
         <StackPanel Spacing="12" IsVisible="{Binding HasContinueWatching}">
           <TextBlock Classes="title" Text="Continue Watching" />
-          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <ScrollViewer Classes="cardRow" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding ContinueWatching}" Classes="row">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>
@@ -43,7 +43,7 @@
             <DataTemplate x:DataType="vm:HomeRow">
               <StackPanel Spacing="12">
                 <TextBlock Classes="title" Text="{Binding Title}" />
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <ScrollViewer Classes="cardRow" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                   <ItemsControl ItemsSource="{Binding Items}" Classes="row">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>

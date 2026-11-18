@@ -1,0 +1,23 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- A thin horizontal scroll bar for card rows: a 4-DIP track and thumb that never widen
+       (Fluent's bar expands to full thickness on hover and covered the card titles). -->
+  <ControlTheme x:Key="ThinScrollBar" TargetType="ScrollBar">
+    <Setter Property="Height" Value="4" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{DynamicResource StrokeBrush}" CornerRadius="2">
+          <Track Name="PART_Track"
+                 Orientation="{TemplateBinding Orientation}"
+                 Minimum="{TemplateBinding Minimum}"
+                 Maximum="{TemplateBinding Maximum}"
+                 Value="{TemplateBinding Value, Mode=TwoWay}"
+                 ViewportSize="{TemplateBinding ViewportSize}"
+                 DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
+            <Thumb Name="thumb" Classes="thin" />
+          </Track>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+</ResourceDictionary>
