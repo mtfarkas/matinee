@@ -1,0 +1,68 @@
+using Matinee.Core.Playback;
+
+namespace Matinee.Tests.Fakes;
+
+/// <summary>An in-memory <see cref="IPlayer"/> for tests (shared with the App tests as a linked file). Records what it
+/// was told to do; <see cref="Emit"/>, <see cref="RaiseEnded"/> and <see cref="RaiseFailed"/> play the player's side.</summary>
+public sealed class FakePlayer : IPlayer
+{
+    public PlayerState State { get; set; } = PlayerState.Initial;
+
+    public event Action<PlayerState>? StateChanged;
+    public event Action? Ended;
+    public event Action<string>? Failed;
+
+    public List<PlayerMedia> Loads { get; } = [];
+    public List<TimeSpan> Seeks { get; } = [];
+    public List<TimeSpan> SeeksBy { get; } = [];
+    public int? SelectedAudio { get; private set; }
+    public int? SelectedSubtitle { get; private set; }
+    public int DisposeCount { get; private set; }
+
+    /// <summary>Runs on each load; completes at once by default.</summary>
+    public Func<PlayerMedia, Task> LoadBehaviour { get; set; } = _ => Task.CompletedTask;
+
+    public async Task LoadAsync(PlayerMedia media, CancellationToken ct)
+    {
+        Loads.Add(media);
+        await LoadBehaviour(media);
+        ct.ThrowIfCancellationRequested();
+        SelectedAudio = media.Tracks.AudioIndex;
+        SelectedSubtitle = media.Tracks.SubtitleIndex;
+        State = State with { Position = media.Start, IsPaused = false };
+    }
+
+    public void SetPaused(bool paused) => Emit(State with { IsPaused = paused });
+
+    public void Seek(TimeSpan position)
+    {
+        Seeks.Add(position);
+        State = State with { Position = position };
+    }
+
+    public void SeekBy(TimeSpan delta) => SeeksBy.Add(delta);
+
+    public void SetVolume(int percent) => Emit(State with { Volume = Math.Clamp(percent, 0, 100) });
+
+    public void SetMuted(bool muted) => Emit(State with { IsMuted = muted });
+
+    public void SelectAudio(int? serverIndex) => SelectedAudio = serverIndex;
+
+    public void SelectSubtitle(int? serverIndex) => SelectedSubtitle = serverIndex;
+
+    public void Emit(PlayerState state)
+    {
+        State = state;
+        StateChanged?.Invoke(state);
+    }
+
+    public void RaiseEnded() => Ended?.Invoke();
+
+    public void RaiseFailed(string message) => Failed?.Invoke(message);
+
+    public ValueTask DisposeAsync()
+    {
+        DisposeCount++;
+        return ValueTask.CompletedTask;
+    }
+}

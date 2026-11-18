@@ -1,11 +1,13 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Matinee.App.Features.Player;
 
 namespace Matinee.App.Navigation;
 
 public enum RootScreen { None, Login, Shell }
 
 /// <summary>Implemented by root content that has its own back stack (the shell).</summary>
-public interface IBackNavigable : System.ComponentModel.INotifyPropertyChanged
+public interface IBackNavigable : INotifyPropertyChanged
 {
     /// <summary>Raises PropertyChanged when it changes.</summary>
     bool CanGoBack { get; }
@@ -20,16 +22,28 @@ public interface IClosable
     void Close();
 }
 
-/// <summary>What the main window shows (login or the shell) plus a transient one-line notice.</summary>
+/// <summary>Root content whose current page should reload after playback (resume positions, Next Up changed).</summary>
+public interface IRefreshable
+{
+    void Refresh();
+}
+
+/// <summary>
+/// What the main window shows (login or the shell), the player layer above it while something plays, and a transient
+/// one-line notice. The shell stays in <see cref="Current"/> under the player, so its pages and scroll positions
+/// survive playback.
+/// </summary>
 public sealed partial class RootViewModel(
     Func<string?, ObservableObject> createLogin,
     Func<ObservableObject> createShell,
     TimeProvider time) : ObservableObject
 {
+    public const string AppTitle = "Matinee";
     private static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(4);
     // Captured where the root is created (the UI thread in the app). Without one (plain unit tests) work runs inline.
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private ITimer? _noticeTimer;
+    private bool _refreshAfterPlayer = true;
 
     [ObservableProperty]
     public partial ObservableObject? Current { get; private set; }
@@ -40,32 +54,94 @@ public sealed partial class RootViewModel(
     [ObservableProperty]
     public partial string? Notice { get; private set; }
 
+    /// <summary>Non-null while playing. It stays until the player has fully closed (mpv destroyed), so its video window
+    /// outlives mpv.</summary>
+    [ObservableProperty]
+    public partial PlayerViewModel? Player { get; private set; }
+
+    /// <summary>The title bar's caption: the app name, or what's playing.</summary>
+    [ObservableProperty]
+    public partial string TitleText { get; private set; } = AppTitle;
+
+    [ObservableProperty]
+    public partial bool IsFullscreenPlayback { get; private set; }
+
+    /// <summary>Raised after the player layer has gone.</summary>
+    public event Action? PlayerClosed;
+
     public void ShowLogin(string? message) => Show(RootScreen.Login, createLogin(message));
 
     public void ShowShell() => Show(RootScreen.Shell, createShell());
 
-    /// <summary>Whether the current content can go back (drives the title bar's back button).</summary>
+    /// <summary>Whether back does something (drives the title bar's back button): close the player, or go back a page.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(GoBackCommand))]
     public partial bool CanGoBack { get; private set; }
 
-    public bool TryGoBack() => Current is IBackNavigable back && back.TryGoBack();
+    public bool TryGoBack()
+    {
+        if (Player is { } player)
+        {
+            _ = player.CloseAsync();
+            return true;
+        }
+        return Current is IBackNavigable back && back.TryGoBack();
+    }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand(CanExecute = nameof(CanGoBack))]
     private void GoBack() => TryGoBack();
+
+    /// <summary>Opens the player layer. It goes away by itself when the player closes; a failure shows its notice.</summary>
+    public void ShowPlayer(PlayerViewModel player)
+    {
+        if (Player is not null) return;
+        _refreshAfterPlayer = true;
+        Player = player;
+        player.PropertyChanged += OnPlayerPropertyChanged;
+        player.Failed += ShowNotice;
+        player.Closed += OnPlayerClosed;
+        TitleText = Caption(player);
+        UpdateCanGoBack();
+    }
+
+    private void OnPlayerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender != Player || Player is null) return;
+        if (e.PropertyName is nameof(PlayerViewModel.Title) or nameof(PlayerViewModel.Subtitle)) TitleText = Caption(Player);
+        else if (e.PropertyName == nameof(PlayerViewModel.IsFullscreen)) IsFullscreenPlayback = Player.IsFullscreen;
+    }
+
+    /// <summary>"Show · S2 E5 · The Trial" for an episode, the name for a movie.</summary>
+    private static string Caption(PlayerViewModel player) =>
+        player.Subtitle is { Length: > 0 } subtitle ? $"{player.Title} · {subtitle}" : player.Title;
+
+    private void OnPlayerClosed() => OnUi(() =>
+    {
+        if (Player is not { } player) return;
+        player.PropertyChanged -= OnPlayerPropertyChanged;
+        player.Failed -= ShowNotice;
+        player.Closed -= OnPlayerClosed;
+        Player = null;
+        IsFullscreenPlayback = false;
+        TitleText = AppTitle;
+        UpdateCanGoBack();
+        if (_refreshAfterPlayer) (Current as IRefreshable)?.Refresh();
+        PlayerClosed?.Invoke();
+    });
 
     partial void OnCurrentChanged(ObservableObject? oldValue, ObservableObject? newValue)
     {
         if (oldValue is IBackNavigable oldBack) oldBack.PropertyChanged -= OnContentPropertyChanged;
         if (newValue is IBackNavigable newBack) newBack.PropertyChanged += OnContentPropertyChanged;
-        CanGoBack = newValue is IBackNavigable back && back.CanGoBack;
+        UpdateCanGoBack();
     }
 
-    private void OnContentPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnContentPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(IBackNavigable.CanGoBack) && sender is IBackNavigable back && sender == Current)
-            CanGoBack = back.CanGoBack;
+        if (e.PropertyName == nameof(IBackNavigable.CanGoBack) && sender == Current) UpdateCanGoBack();
     }
+
+    private void UpdateCanGoBack() => CanGoBack = Player is not null || (Current is IBackNavigable back && back.CanGoBack);
 
     /// <summary>A non-blocking message at the bottom of the window that disappears after a few seconds.</summary>
     public void ShowNotice(string message)
@@ -75,9 +151,15 @@ public sealed partial class RootViewModel(
         _noticeTimer = time.CreateTimer(_ => OnUi(() => Notice = null), null, NoticeDuration, Timeout.InfiniteTimeSpan);
     }
 
-    // SessionGuard can trigger this from a background continuation.
+    // SessionGuard can trigger this from a background continuation. A player still open is closed first (it reports
+    // its stop); the screen it covered is going away, so it isn't refreshed.
     private void Show(RootScreen screen, ObservableObject content) => OnUi(() =>
     {
+        if (Player is { } player)
+        {
+            _refreshAfterPlayer = false;
+            _ = player.CloseAsync();
+        }
         (Current as IClosable)?.Close();
         Current = content;
         Screen = screen;

@@ -65,7 +65,6 @@ internal sealed class MainWindow : Window
         _mpv.SetOption("keep-open", "yes");
         _mpv.SetOption("cache", "yes");
         _mpv.SetOption("demuxer-max-bytes", "300MiB");
-        _mpv.SetOption("log-file", Path.Combine(AppContext.BaseDirectory, "mpv.log"));
 
         var (source, header) = ResolveSource();
         _mpv.Initialize();

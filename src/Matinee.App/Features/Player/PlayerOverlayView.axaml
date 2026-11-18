@@ -1,0 +1,224 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:p="using:Matinee.App.Features.Player"
+             xmlns:d="using:Matinee.App.Features.Details"
+             x:Class="Matinee.App.Features.Player.PlayerOverlayView"
+             x:DataType="p:PlayerViewModel"
+             Background="Transparent">
+  <UserControl.Styles>
+    <!-- Flat icon buttons on video: no fill until hovered. Never focusable (Space must not "click" them). -->
+    <Style Selector="Button.player">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}" />
+    </Style>
+    <Style Selector="Button.player:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#26FFFFFF" />
+    </Style>
+    <Style Selector="Button.player Path.icon">
+      <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.accent, Button.plain">
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="Button.episode">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="Button.episode.current">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <!-- The step number inside the seek icons, centred on the arrow's circle (12,12 of the 24x24 icon). -->
+    <Style Selector="TextBlock.seekStep">
+      <Setter Property="FontSize" Value="8" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <!-- Up 1 DIP: the arrowhead weighs the circle's top, so the true centre reads low. -->
+      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.onVideo">
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="Path.spinner">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="StrokeThickness" Value="3" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Style.Animations>
+        <Animation Duration="0:0:1" IterationCount="Infinite">
+          <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="ListBox.tracks">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="MaxHeight" Value="360" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid x:Name="RootGrid" Background="Transparent">
+    <!-- The video area: hovering shows the controls; a double-click toggles fullscreen; a single click does nothing. -->
+    <Border x:Name="VideoArea" Background="Transparent" />
+
+    <!-- Top bar: what's playing, the episode menu, tracks. -->
+    <Grid x:Name="TopBar" VerticalAlignment="Top" ColumnDefinitions="*,Auto" IsVisible="{Binding ControlsVisible}">
+      <Grid.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0" Color="#99000000" />
+          <GradientStop Offset="1" Color="#00000000" />
+        </LinearGradientBrush>
+      </Grid.Background>
+      <StackPanel Grid.Column="0" Margin="28,18,16,32" Spacing="2">
+        <TextBlock Classes="title onVideo" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Classes="caption" Text="{Binding Subtitle}" IsVisible="{Binding Subtitle, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,14" Spacing="4" VerticalAlignment="Top">
+        <Button x:Name="EpisodesButton" Classes="player" ToolTip.Tip="Episodes" IsVisible="{Binding IsEpisode}">
+          <Path Classes="icon" Data="{StaticResource IconEpisodes}" />
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <ScrollViewer MaxHeight="480" Width="340">
+                <ItemsControl ItemsSource="{Binding EpisodeMenu}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="p:SeasonGroup">
+                      <StackPanel Margin="0,0,0,8">
+                        <TextBlock Classes="caption" Text="{Binding Title}" Margin="12,8,12,4" />
+                        <ItemsControl ItemsSource="{Binding Episodes}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="p:EpisodeEntry">
+                              <Button Classes="episode" Classes.current="{Binding IsCurrent}" Click="OnEpisodeClick">
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                              </Button>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button x:Name="TracksButton" Classes="player" ToolTip.Tip="Audio and subtitles">
+          <Path Classes="icon" Data="{StaticResource IconSubtitles}" />
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <Grid ColumnDefinitions="220,220" RowDefinitions="Auto,*">
+                <TextBlock Grid.Column="0" Classes="caption" Text="Audio" Margin="12,8" />
+                <TextBlock Grid.Column="1" Classes="caption" Text="Subtitles" Margin="12,8" />
+                <ListBox Grid.Row="1" Grid.Column="0" Classes="tracks" ItemsSource="{Binding AudioOptions}"
+                         SelectedItem="{Binding SelectedAudio, Mode=TwoWay}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="d:TrackOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <ListBox Grid.Row="1" Grid.Column="1" Classes="tracks" ItemsSource="{Binding SubtitleOptions}"
+                         SelectedItem="{Binding SelectedSubtitle, Mode=TwoWay}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="d:TrackOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Loading and buffering. -->
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsHitTestVisible="False"
+                IsVisible="{Binding IsLoading}">
+      <Path Classes="spinner" Data="{StaticResource IconSpinner}" HorizontalAlignment="Center" />
+    </StackPanel>
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsHitTestVisible="False"
+                IsVisible="{Binding BufferingLabel, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Path Classes="spinner" Data="{StaticResource IconSpinner}" HorizontalAlignment="Center" />
+      <Border Background="#99000000" CornerRadius="{DynamicResource ControlRadius}" Padding="12,6">
+        <TextBlock Classes="onVideo" Text="{Binding BufferingLabel}" />
+      </Border>
+    </StackPanel>
+
+    <!-- Skip intro / credits: shown for the whole segment, even with the controls hidden. -->
+    <Button Classes="accent" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,32,128"
+            IsVisible="{Binding SkipLabel, Converter={x:Static ObjectConverters.IsNotNull}}" Command="{Binding SkipCommand}">
+      <TextBlock Text="{Binding SkipLabel}" />
+    </Button>
+
+    <!-- Bottom bar: seek bar, then the transport and volume. -->
+    <Border x:Name="BottomBar" VerticalAlignment="Bottom" Padding="24,40,24,14" IsVisible="{Binding ControlsVisible}">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0" Color="#00000000" />
+          <GradientStop Offset="1" Color="#99000000" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <StackPanel Spacing="6">
+        <p:SeekBar Value="{Binding Progress}" Buffered="{Binding BufferedUntil}" Marks="{Binding Marks}"
+                   DurationSeconds="{Binding DurationSeconds}" SeekCommand="{Binding SeekToCommand}" />
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto">
+          <Button Grid.Column="0" Classes="player" Command="{Binding TogglePauseCommand}" ToolTip.Tip="Play/pause (Space)">
+            <Panel>
+              <Path Classes="icon" Data="{StaticResource IconPlay}" IsVisible="{Binding IsPaused}" />
+              <Path Classes="icon" Data="{StaticResource IconPause}" IsVisible="{Binding !IsPaused}" />
+            </Panel>
+          </Button>
+          <Button Grid.Column="1" Classes="player" Command="{Binding SeekBackCommand}" ToolTip.Tip="Back (Left)">
+            <Panel>
+              <Path Classes="icon" Data="{StaticResource IconSeekBack}" />
+              <TextBlock Classes="seekStep" Text="{Binding SeekStepLabel}" />
+            </Panel>
+          </Button>
+          <Button Grid.Column="2" Classes="player" Command="{Binding SeekForwardCommand}" ToolTip.Tip="Forward (Right)">
+            <Panel>
+              <Path Classes="icon" Data="{StaticResource IconSeekForward}" />
+              <TextBlock Classes="seekStep" Text="{Binding SeekStepLabel}" />
+            </Panel>
+          </Button>
+          <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0" Spacing="4">
+            <!-- One text, so the position and the duration share a baseline; tabular digits keep it from jittering. -->
+            <TextBlock Classes="onVideo" FontFeatures="+tnum"><Run Text="{Binding PositionLabel}" /><Run Text=" / " Foreground="{DynamicResource TextMutedBrush}" /><Run Text="{Binding DurationLabel}" Foreground="{DynamicResource TextMutedBrush}" /></TextBlock>
+          </StackPanel>
+          <Button Grid.Column="5" Classes="player" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
+            <Panel>
+              <Path Classes="icon" Data="{StaticResource IconVolume}" IsVisible="{Binding !IsMuted}" />
+              <Path Classes="icon" Data="{StaticResource IconMute}" IsVisible="{Binding IsMuted}" />
+            </Panel>
+          </Button>
+          <Slider Grid.Column="6" Width="100" Minimum="0" Maximum="100" Focusable="False" VerticalAlignment="Center"
+                  Value="{Binding Volume, Mode=TwoWay}" Margin="4,0,12,0" />
+          <Button Grid.Column="7" Classes="player" Command="{Binding ToggleFullscreenCommand}" ToolTip.Tip="Fullscreen (F)">
+            <Panel>
+              <Path Classes="icon" Data="{StaticResource IconFullscreen}" IsVisible="{Binding !IsFullscreen}" />
+              <Path Classes="icon" Data="{StaticResource IconExitFullscreen}" IsVisible="{Binding IsFullscreen}" />
+            </Panel>
+          </Button>
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- End screen: up next, with the countdown when autoplay is on. -->
+    <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource SurfaceBrush}"
+            CornerRadius="{DynamicResource CardRadius}" Padding="28,24" MinWidth="360"
+            IsVisible="{Binding UpNextTitle, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="caption" Text="{Binding UpNextLabel}" />
+        <TextBlock Classes="title" Text="{Binding UpNextTitle}" TextTrimming="CharacterEllipsis" MaxWidth="480" />
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+          <Button Classes="accent" Content="Play now" Command="{Binding PlayNextNowCommand}" />
+          <Button Classes="plain" Content="Cancel" Command="{Binding CancelUpNextCommand}" IsVisible="{Binding HasCountdown}" />
+          <Button Classes="plain" Content="Close" Command="{Binding CloseCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

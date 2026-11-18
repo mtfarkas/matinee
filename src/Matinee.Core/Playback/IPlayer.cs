@@ -1,0 +1,80 @@
+namespace Matinee.Core.Playback;
+
+/// <summary>What to play. <see cref="Headers"/> carry the token; <see cref="StreamUri"/> never does.</summary>
+public sealed record PlayerMedia(
+    Uri StreamUri,
+    IReadOnlyDictionary<string, string> Headers,
+    IReadOnlyList<AudioTrack> Audio,
+    IReadOnlyList<SubtitleTrack> Subtitles,
+    TrackSelection Tracks,
+    TimeSpan Start)
+{
+    public static PlayerMedia From(PlayRequest request) => new(
+        request.Source.StreamUri,
+        request.Source.RequestHeaders,
+        request.Source.AudioTracks,
+        request.Source.SubtitleTracks,
+        request.Tracks,
+        request.StartPosition);
+}
+
+/// <summary>
+/// A snapshot of the player. <see cref="Duration"/> is null until known. <see cref="IsBuffering"/> means playback is
+/// stalled waiting for data (mpv <c>paused-for-cache</c>). <see cref="BufferedAhead"/> is how much is cached past the
+/// position, <see cref="BufferedUntil"/> the media time the cache reaches, <see cref="DownloadSpeed"/> bytes per second.
+/// </summary>
+public sealed record PlayerState(
+    TimeSpan Position,
+    TimeSpan? Duration,
+    bool IsPaused,
+    bool IsBuffering,
+    TimeSpan? BufferedAhead,
+    TimeSpan? BufferedUntil,
+    double? DownloadSpeed,
+    int Volume,
+    bool IsMuted)
+{
+    public static PlayerState Initial { get; } = new(TimeSpan.Zero, null, true, false, null, null, null, 100, false);
+}
+
+/// <summary>Loading or playing failed. The message never contains the token.</summary>
+public sealed class PlayerException(string message) : Exception(message);
+
+/// <summary>
+/// A video player (mpv in v1). Track selection is by the server's stream index; the player maps it to its own tracks.
+/// Events are raised on the thread the implementation posts to (the UI thread in the app).
+/// </summary>
+public interface IPlayer : IAsyncDisposable
+{
+    PlayerState State { get; }
+
+    event Action<PlayerState>? StateChanged;
+
+    /// <summary>The end of the file was reached (the player stays on the last frame).</summary>
+    event Action? Ended;
+
+    /// <summary>The stream failed after it had loaded.</summary>
+    event Action<string>? Failed;
+
+    /// <summary>Completes once the file is loaded, the tracks are applied and playback runs. Throws
+    /// <see cref="PlayerException"/> when the file can't be opened.</summary>
+    Task LoadAsync(PlayerMedia media, CancellationToken ct);
+
+    void SetPaused(bool paused);
+
+    /// <summary>Absolute, exact.</summary>
+    void Seek(TimeSpan position);
+
+    /// <summary>Relative, exact.</summary>
+    void SeekBy(TimeSpan delta);
+
+    /// <summary>Clamped to 0–100.</summary>
+    void SetVolume(int percent);
+
+    void SetMuted(bool muted);
+
+    void SelectAudio(int? serverIndex);
+
+    /// <summary>Null turns subtitles off.</summary>
+    void SelectSubtitle(int? serverIndex);
+}

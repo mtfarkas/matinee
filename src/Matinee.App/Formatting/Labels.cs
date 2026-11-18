@@ -6,11 +6,13 @@ namespace Matinee.App.Formatting;
 /// <summary>The short text bits under cards and in meta lines. Missing data drops its part rather than showing "?".</summary>
 public static class Labels
 {
-    /// <summary>"S2 E5 · 22 min left", "S1 E1 · 44 min", "44 min", or "".</summary>
+    /// <summary>For an episode: "S2 E5 · The Trial · 22 min left" (the card's title is the show). For anything else:
+    /// "22 min left" or "1 h 31 min" (the card's title is already the name). Missing parts are dropped.</summary>
     public static string NextUp(MediaItem item)
     {
-        var parts = new List<string>(2);
+        var parts = new List<string>(3);
         if (item is { SeasonNumber: { } season, EpisodeNumber: { } episode }) parts.Add($"S{season} E{episode}");
+        if (item.Kind == MediaItemKind.Episode && !string.IsNullOrWhiteSpace(item.Name)) parts.Add(item.Name);
         if (TimeLeft(item) is { Length: > 0 } time) parts.Add(time);
         return string.Join(" · ", parts);
     }
@@ -46,6 +48,20 @@ public static class Labels
         >= 1_000_000 => (bitsPerSecond.Value / 1_000_000.0).ToString("0.#", CultureInfo.InvariantCulture) + " Mbps",
         _ => $"{bitsPerSecond.Value / 1000} kbps",
     };
+
+    /// <summary>"Buffering · 12 s buffered · 3.4 MB/s" while playback is stalled, null otherwise. A missing part is
+    /// dropped; below 1 MB/s the speed reads "850 kB/s" (decimal units).</summary>
+    public static string? Buffering(bool stalled, TimeSpan? ahead, double? bytesPerSecond)
+    {
+        if (!stalled) return null;
+        var parts = new List<string>(3) { "Buffering" };
+        if (ahead is { } a) parts.Add($"{(int)Math.Round(a.TotalSeconds)} s buffered");
+        if (bytesPerSecond is { } speed and > 0)
+            parts.Add(speed >= 1_000_000
+                ? (speed / 1_000_000).ToString("0.#", CultureInfo.InvariantCulture) + " MB/s"
+                : $"{(int)Math.Round(speed / 1000)} kB/s");
+        return string.Join(" · ", parts);
+    }
 
     /// <summary>Watched fraction for a progress bar, or null when there's no resume point or runtime.</summary>
     public static double? Progress(MediaItem item) =>

@@ -147,4 +147,28 @@ public sealed class LayoutBehaviourTests : IDisposable
         var after = host.GetVisualDescendants().OfType<ScrollViewer>().First();
         Assert.Equal(3000, after.Offset.Y, 1);
     }
+
+    [AvaloniaFact]
+    public void WatchedTickFitsInsideItsBadge()
+    {
+        var shell = new ShellViewModel(_f.Context);
+        var watched = Movie(1) with { Played = true };
+        foreach (Control card in new Control[]
+                 {
+                     new PosterCard { DataContext = new MediaCardViewModel(watched, CardShape.Poster, shell) },
+                     new LandscapeCard { DataContext = new MediaCardViewModel(watched, CardShape.Landscape, shell) },
+                 })
+        {
+            Show(card);
+            var badge = card.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("watched"));
+            var tick = badge.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single();
+
+            // Drawn in the badge's own coordinates: no stretching, and the stroke stays inside the circle.
+            Assert.Equal(Stretch.None, tick.Stretch);
+            var ink = tick.Data!.Bounds.Inflate(tick.StrokeThickness / 2);
+            var radius = badge.Bounds.Width / 2;
+            foreach (var corner in new[] { ink.TopLeft, ink.TopRight, ink.BottomLeft, ink.BottomRight })
+                Assert.True(Point.Distance(corner, new Point(radius, radius)) <= radius, $"{corner} is outside the badge");
+        }
+    }
 }

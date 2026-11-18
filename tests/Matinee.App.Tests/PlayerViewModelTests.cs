@@ -1,0 +1,463 @@
+using Avalonia.Input;
+using Matinee.App.Features.Player;
+using Matinee.Core;
+using Matinee.Core.Playback;
+using Matinee.Core.Settings;
+using Matinee.Core.Tracks;
+using Matinee.Tests.Fakes;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Matinee.App.Tests;
+
+public sealed class PlayerViewModelTests : IDisposable
+{
+    private readonly TempDir _dir = new();
+    private readonly FakeMediaServer _server = new();
+    private readonly FakePlayer _player = new();
+    private readonly FakeTimeProvider _time = new();
+    private readonly TrackMemoryStore _memory;
+    private readonly SettingsStore _settings;
+
+    private static readonly SubtitleTrack Stylized = new(3, "eng", "Stylized", false, false, false, null, "Stylized");
+    private static readonly SubtitleTrack Basic = new(4, "eng", "Basic", false, false, false, null, "Basic");
+
+    private static readonly MediaItem E1 = Ep("ep1", 1, 1);
+    private static readonly MediaItem E2 = Ep("ep2", 1, 2);
+    private static readonly MediaItem S2E1 = Ep("ep3", 2, 1);
+
+    public PlayerViewModelTests()
+    {
+        _memory = new TrackMemoryStore(_dir.Path);
+        _settings = new SettingsStore(_dir.Path);
+        _server.Sources = id => Source(id);
+        _server.Episodes = _ => [E1, E2, S2E1];
+    }
+
+    public void Dispose() => _dir.Dispose();
+
+    private static MediaItem Ep(string id, int season, int episode) =>
+        new(id, $"Episode {episode}", MediaItemKind.Episode, "series-1", "Show", season, episode, TimeSpan.FromMinutes(24), null, false);
+
+    private static MediaItem Movie() =>
+        new("movie", "Film", MediaItemKind.Movie, null, null, null, null, TimeSpan.FromMinutes(90), null, false);
+
+    private static PlaybackSource Source(string id, IReadOnlyList<Chapter>? chapters = null) => new(
+        id, "ms", new Uri($"http://fake/Videos/{id}/stream?static=true"), new Dictionary<string, string>(), null,
+        TimeSpan.FromMinutes(24), [new AudioTrack(1, "jpn", null, true)], [Stylized, Basic], chapters ?? []);
+
+    private PlayerViewModel Vm(MediaItem? item = null, PlaybackSource? source = null)
+    {
+        item ??= E1;
+        var request = new PlayRequest(item, source ?? Source(item.Id), new TrackSelection(1, 3), TimeSpan.Zero);
+        return new PlayerViewModel(
+            request,
+            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
+                _memory, _settings.Load, _time, a => a()),
+            _settings, _time, a => a());
+    }
+
+    private async Task<PlayerViewModel> Started(MediaItem? item = null, PlaybackSource? source = null)
+    {
+        var vm = Vm(item, source);
+        await vm.StartAsync(_player);
+        return vm;
+    }
+
+    private void Emit(Func<PlayerState, PlayerState> change) => _player.Emit(change(_player.State));
+
+    [Fact]
+    public async Task TitleForEpisodeAndMovie()
+    {
+        var episode = await Started();
+        Assert.Equal("Show · S1 E1", episode.Title);
+        Assert.Equal("Episode 1", episode.Subtitle);
+
+        var movie = Vm(Movie());
+        Assert.Equal("Film", movie.Title);
+        Assert.Null(movie.Subtitle);
+    }
+
+    [Fact]
+    public async Task ClockAndProgressFollowPlayerState()
+    {
+        var vm = await Started();
+        Emit(s => s with { Position = TimeSpan.FromMinutes(6), Duration = TimeSpan.FromMinutes(24), BufferedUntil = TimeSpan.FromMinutes(12) });
+
+        Assert.Equal("6:00", vm.PositionLabel);
+        Assert.Equal("24:00", vm.DurationLabel);
+        Assert.Equal(0.25, vm.Progress, 3);
+        Assert.Equal(0.5, vm.BufferedUntil, 3);
+    }
+
+    [Fact]
+    public async Task DurationFallsBackToSourceThenDashes()
+    {
+        var vm = await Started();
+        Assert.Equal("24:00", vm.DurationLabel);
+
+        var noRuntime = Source("ep1") with { Duration = TimeSpan.Zero };
+        var unknown = Vm(source: noRuntime);
+        Assert.Equal("--:--", unknown.DurationLabel);
+    }
+
+    [Fact]
+    public async Task MarksPlaceChaptersAndSegmentsAsFractions()
+    {
+        _server.Segments = _ => [new SkipSegment(SegmentKind.Intro, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(3))];
+        var source = Source("ep1", [new Chapter("Prologue", TimeSpan.Zero), new Chapter("Part A", TimeSpan.FromMinutes(12))]);
+        var vm = await Started(source: source);
+        Emit(s => s with { Duration = TimeSpan.FromMinutes(24) });
+
+        Assert.Contains(new SeekMark(SeekMarkKind.Chapter, 0.5, 0.5), vm.Marks);
+        Assert.Contains(vm.Marks, m => m.Kind == SeekMarkKind.Intro && Math.Abs(m.Start - 1 / 24.0) < 1e-9 && Math.Abs(m.End - 3 / 24.0) < 1e-9);
+        Assert.DoesNotContain(vm.Marks, m => m is { Kind: SeekMarkKind.Chapter, Start: 0 });
+    }
+
+    [Fact]
+    public async Task BufferingLabelShowsOnlyWhileStalled()
+    {
+        var vm = await Started();
+        Emit(s => s with { IsBuffering = false, BufferedAhead = TimeSpan.FromSeconds(12), DownloadSpeed = 3_400_000 });
+        Assert.Null(vm.BufferingLabel);
+
+        Emit(s => s with { IsBuffering = true });
+        Assert.Equal("Buffering · 12 s buffered · 3.4 MB/s", vm.BufferingLabel);
+
+        Emit(s => s with { IsBuffering = false });
+        Assert.Null(vm.BufferingLabel);
+    }
+
+    [Fact]
+    public async Task LoadingUntilFirstLoadCompletes()
+    {
+        var loaded = new TaskCompletionSource();
+        _player.LoadBehaviour = _ => loaded.Task;
+        var vm = Vm();
+        Assert.True(vm.IsLoading);
+
+        var start = vm.StartAsync(_player);
+        Assert.True(vm.IsLoading);
+        loaded.SetResult();
+        await start;
+        Assert.False(vm.IsLoading);
+    }
+
+    [Fact]
+    public async Task ControlsHideAfterThreeSecondsWithoutPointerMovement()
+    {
+        var vm = await Started();
+        vm.OnPointerMoved();
+        Assert.True(vm.ControlsVisible);
+
+        _time.Advance(TimeSpan.FromSeconds(2));
+        vm.OnPointerMoved();
+        _time.Advance(TimeSpan.FromSeconds(2));
+        Assert.True(vm.ControlsVisible);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(vm.ControlsVisible);
+    }
+
+    [Fact]
+    public async Task PointerMovingShowsControlsAndLeavingHidesThem()
+    {
+        var vm = await Started();
+        _time.Advance(TimeSpan.FromSeconds(3));
+        Assert.False(vm.ControlsVisible);
+
+        vm.OnPointerMoved();
+        Assert.True(vm.ControlsVisible);
+        vm.OnPointerExited();
+        Assert.False(vm.ControlsVisible);
+    }
+
+    [Fact]
+    public async Task ControlsStayWhilePausedOrMenuOpenOrPointerOverControls()
+    {
+        var vm = await Started();
+
+        _player.SetPaused(true);
+        _time.Advance(TimeSpan.FromSeconds(5));
+        Assert.True(vm.ControlsVisible);
+        _player.SetPaused(false);
+
+        vm.IsMenuOpen = true;
+        _time.Advance(TimeSpan.FromSeconds(5));
+        Assert.True(vm.ControlsVisible);
+        vm.IsMenuOpen = false;
+
+        vm.IsPointerOverControls = true;
+        _time.Advance(TimeSpan.FromSeconds(5));
+        Assert.True(vm.ControlsVisible);
+
+        vm.IsPointerOverControls = false;
+        _time.Advance(TimeSpan.FromSeconds(3));
+        Assert.False(vm.ControlsVisible);
+    }
+
+    [Fact]
+    public async Task PointerLeavingWhilePausedOrMenuOpenKeepsControls()
+    {
+        var vm = await Started();
+        _player.SetPaused(true);
+        vm.OnPointerExited();
+        Assert.True(vm.ControlsVisible);
+
+        _player.SetPaused(false);
+        vm.OnPointerMoved();
+        vm.IsMenuOpen = true;
+        vm.OnPointerExited();
+        Assert.True(vm.ControlsVisible);
+    }
+
+    [Fact]
+    public async Task PausingShowsControls()
+    {
+        var vm = await Started();
+        _time.Advance(TimeSpan.FromSeconds(3));
+        Assert.False(vm.ControlsVisible);
+
+        vm.HandleKey(Key.Space, KeyModifiers.None);
+
+        Assert.True(_player.State.IsPaused);
+        Assert.True(vm.ControlsVisible);
+    }
+
+    [Fact]
+    public async Task SkipLabelFollowsActiveSegment()
+    {
+        _server.Segments = _ =>
+        [
+            new SkipSegment(SegmentKind.Intro, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(3)),
+            new SkipSegment(SegmentKind.Outro, TimeSpan.FromMinutes(22), TimeSpan.FromMinutes(24)),
+        ];
+        var vm = await Started();
+
+        Emit(s => s with { Position = TimeSpan.FromMinutes(2), Duration = TimeSpan.FromMinutes(24) });
+        Assert.Equal("Skip intro", vm.SkipLabel);
+        Emit(s => s with { Position = TimeSpan.FromMinutes(10) });
+        Assert.Null(vm.SkipLabel);
+        Emit(s => s with { Position = TimeSpan.FromMinutes(23) });
+        Assert.Equal("Skip credits", vm.SkipLabel);
+
+        vm.SkipCommand.Execute(null);
+        Assert.Equal([TimeSpan.FromMinutes(24)], _player.Seeks);
+    }
+
+    [Fact]
+    public async Task SeekButtonsUseConfiguredStep()
+    {
+        await _settings.SaveAsync(AppSettings.Default with { SeekStepSeconds = 30 }, CancellationToken.None);
+        var vm = await Started();
+
+        vm.SeekBackCommand.Execute(null);
+        vm.SeekForwardCommand.Execute(null);
+        vm.HandleKey(Key.Right, KeyModifiers.None);
+
+        Assert.Equal([TimeSpan.FromSeconds(-30), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30)], _player.SeeksBy);
+        Assert.Equal("30", vm.SeekStepLabel);
+    }
+
+    [Fact]
+    public async Task SeekToFractionSeeksIntoDuration()
+    {
+        var vm = await Started();
+        Emit(s => s with { Duration = TimeSpan.FromMinutes(20) });
+
+        vm.SeekToCommand.Execute(0.25);
+
+        Assert.Equal([TimeSpan.FromMinutes(5)], _player.Seeks);
+    }
+
+    [Fact]
+    public async Task VolumeKeysStepByFiveAndClamp()
+    {
+        var vm = await Started();
+        Emit(s => s with { Volume = 98 });
+
+        vm.HandleKey(Key.Up, KeyModifiers.None);
+        Assert.Equal(100, _player.State.Volume);
+        vm.HandleKey(Key.Down, KeyModifiers.None);
+        Assert.Equal(95, _player.State.Volume);
+        Assert.Equal(95, vm.Volume);
+
+        vm.HandleKey(Key.M, KeyModifiers.None);
+        Assert.True(_player.State.IsMuted);
+    }
+
+    [Fact]
+    public async Task StartAppliesSavedVolume()
+    {
+        await _settings.SaveAsync(AppSettings.Default with { Volume = 40 }, CancellationToken.None);
+        await Started();
+        Assert.Equal(40, _player.State.Volume);
+    }
+
+    [Fact]
+    public async Task EscClosesMenuThenLeavesFullscreenThenCloses()
+    {
+        var vm = await Started();
+        var closed = 0;
+        vm.Closed += () => closed++;
+        vm.IsMenuOpen = true;
+        vm.IsFullscreen = true;
+
+        Assert.True(vm.HandleKey(Key.Escape, KeyModifiers.None));
+        Assert.False(vm.IsMenuOpen);
+        Assert.True(vm.IsFullscreen);
+
+        vm.HandleKey(Key.Escape, KeyModifiers.None);
+        Assert.False(vm.IsFullscreen);
+        Assert.Equal(0, closed);
+
+        vm.HandleKey(Key.Escape, KeyModifiers.None);
+        await vm.CloseAsync();
+        Assert.Equal(1, closed);
+    }
+
+    [Fact]
+    public async Task FullscreenKeyAndCommandToggle()
+    {
+        var vm = await Started();
+        vm.HandleKey(Key.F, KeyModifiers.None);
+        Assert.True(vm.IsFullscreen);
+        vm.ToggleFullscreenCommand.Execute(null);
+        Assert.False(vm.IsFullscreen);
+    }
+
+    [Fact]
+    public async Task PickingSubtitleGoesThroughSession()
+    {
+        var vm = await Started();
+        Assert.Equal("Stylized", vm.SelectedSubtitle?.Label);
+
+        vm.SelectedSubtitle = vm.SubtitleOptions.Single(o => o.Subtitle == Basic);
+
+        Assert.Equal(4, _player.SelectedSubtitle);
+        Assert.Equal(new TrackPreference("jpn", SubtitleMode.Full, "eng", "Basic"), _memory.Get("series-1"));
+
+        vm.SelectedSubtitle = vm.SubtitleOptions[0];
+        Assert.Null(_player.SelectedSubtitle);
+    }
+
+    [Fact]
+    public async Task EpisodeMenuGroupsBySeasonAndMarksCurrent()
+    {
+        var vm = await Started();
+
+        Assert.Equal(["Season 1", "Season 2"], vm.EpisodeMenu.Select(g => g.Title));
+        Assert.Equal(["E1 · Episode 1", "E2 · Episode 2"], vm.EpisodeMenu[0].Episodes.Select(e => e.Label));
+        Assert.True(vm.EpisodeMenu[0].Episodes[0].IsCurrent);
+        Assert.False(vm.EpisodeMenu[0].Episodes[1].IsCurrent);
+    }
+
+    [Fact]
+    public async Task PlayingAnEpisodeFromTheMenuSwitches()
+    {
+        var vm = await Started();
+        vm.IsMenuOpen = true;
+
+        await vm.PlayEpisodeCommand.ExecuteAsync(S2E1);
+
+        Assert.False(vm.IsMenuOpen);
+        Assert.Equal("Show · S2 E1", vm.Title);
+        Assert.True(vm.EpisodeMenu[1].Episodes[0].IsCurrent);
+    }
+
+    [Fact]
+    public async Task UpNextLabelCountsDown()
+    {
+        var vm = await Started();
+        Emit(s => s with { Position = TimeSpan.FromMinutes(24), Duration = TimeSpan.FromMinutes(24) });
+        _player.RaiseEnded();
+        await Task.Yield();
+
+        Assert.Equal("S1 E2 · Episode 2", vm.UpNextTitle);
+        Assert.Equal("Up next in 10", vm.UpNextLabel);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        Assert.Equal("Up next in 7", vm.UpNextLabel);
+
+        vm.CancelUpNextCommand.Execute(null);
+        Assert.Equal("Up next", vm.UpNextLabel);
+    }
+
+    [Fact]
+    public async Task CloseSavesVolumeAndDisposesPlayerOnce()
+    {
+        var vm = await Started();
+        Emit(s => s with { Volume = 55 });
+
+        await vm.CloseAsync();
+        await vm.CloseAsync();
+
+        Assert.Equal(1, _player.DisposeCount);
+        Assert.Equal(55, _settings.Load().Volume);
+        Assert.Contains(_server.Calls, c => c.StartsWith(nameof(IMediaServer.ReportPlaybackStoppedAsync), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SessionFinishedRaisesClosed()
+    {
+        var vm = await Started(Movie());
+        var closed = 0;
+        vm.Closed += () => closed++;
+
+        _player.RaiseEnded();
+        await vm.PendingClose!;
+
+        Assert.Equal(1, closed);
+        Assert.Equal(1, _player.DisposeCount);
+    }
+
+    [Fact]
+    public async Task LoadFailureClosesWithMessage()
+    {
+        _player.LoadBehaviour = _ => throw new PlayerException("Couldn't open the stream: loading failed");
+        var vm = Vm();
+        string? failure = null;
+        var closed = 0;
+        vm.Failed += m => failure = m;
+        vm.Closed += () => closed++;
+
+        await vm.StartAsync(_player);
+
+        Assert.Equal("Couldn't open the stream: loading failed", failure);
+        Assert.Equal(1, closed);
+        Assert.Equal(1, _player.DisposeCount);
+    }
+
+    [Fact]
+    public async Task CloseDuringFirstLoadIsQuiet()
+    {
+        var loaded = new TaskCompletionSource();
+        _player.LoadBehaviour = _ => loaded.Task;
+        var vm = Vm();
+        string? failure = null;
+        var closed = 0;
+        vm.Failed += m => failure = m;
+        vm.Closed += () => closed++;
+
+        var start = vm.StartAsync(_player);
+        await vm.CloseAsync();
+        loaded.SetCanceled();
+        await start;
+
+        Assert.Null(failure);
+        Assert.Equal(1, closed);
+        Assert.Equal(1, _player.DisposeCount);
+    }
+
+    [Fact]
+    public async Task CloseSurvivesUnwritableSettings()
+    {
+        var vm = await Started();
+        Emit(s => s with { Volume = 55 });
+        Directory.CreateDirectory(Path.Combine(_dir.Path, "settings.json")); // can't be replaced by a file
+        var closed = 0;
+        vm.Closed += () => closed++;
+
+        await vm.CloseAsync();
+
+        Assert.Equal(1, closed);
+        Assert.Equal(1, _player.DisposeCount);
+    }
+}

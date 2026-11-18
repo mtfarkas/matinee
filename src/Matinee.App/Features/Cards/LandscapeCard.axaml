@@ -15,8 +15,7 @@
                 Data="{Binding PlaceholderIcon, Converter={x:Static fmt:IconConverter.Instance}}" />
           <Image Classes="remote" img:RemoteImage.Source="{Binding Image}" img:RemoteImage.DecodeWidth="320" />
           <Border Classes="watched" IsVisible="{Binding Played}" HorizontalAlignment="Right" VerticalAlignment="Top">
-            <Path Classes="icon" Stroke="{DynamicResource OnAccentBrush}" Data="{StaticResource IconCheck}"
-                  Width="16" Height="16" Stretch="Uniform" />
+            <Path Data="{StaticResource IconWatched}" />
           </Border>
           <Button Classes="playOverlay" Command="{Binding PlayCommand}"
                   HorizontalAlignment="Center" VerticalAlignment="Center">

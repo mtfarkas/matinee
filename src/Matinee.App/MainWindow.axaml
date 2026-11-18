@@ -9,23 +9,30 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="40"
         WindowDecorationsTheme="{StaticResource MatineeWindowDecorations}">
-  <Grid RowDefinitions="40,*">
-    <!-- Custom title bar: back button and app name. Min/max/close come from the decorations theme
-         (Theme/WindowDecorations.axaml). The empty area is the window's drag area (double-click maximizes). -->
-    <Grid x:Name="TitleBar" Grid.Row="0" ColumnDefinitions="Auto,*" Background="{DynamicResource RailBrush}"
-          WindowDecorationProperties.ElementRole="TitleBar">
+  <Grid RowDefinitions="Auto,*">
+    <!-- Custom title bar: back button and caption (the app name, or what's playing). Min/max/close come from the
+         decorations theme (Theme/WindowDecorations.axaml). The empty area is the window's drag area (double-click
+         maximizes). It stays above the video in windowed playback and is hidden in fullscreen playback. -->
+    <Grid x:Name="TitleBar" Grid.Row="0" Height="40" ColumnDefinitions="Auto,*" Background="{DynamicResource RailBrush}"
+          WindowDecorationProperties.ElementRole="TitleBar" IsVisible="{Binding !IsFullscreenPlayback}">
       <Button x:Name="BackButton" Grid.Column="0" Classes="titleBack" ToolTip.Tip="Back (Esc)"
               WindowDecorationProperties.ElementRole="User"
               Command="{Binding GoBackCommand}" IsVisible="{Binding CanGoBack}">
         <Path Classes="icon" Data="{StaticResource IconBack}" />
       </Button>
-      <TextBlock Grid.Column="1" Classes="caption" Text="Matinee" VerticalAlignment="Center" Margin="16,0"
-                 IsHitTestVisible="False" />
+      <TextBlock Grid.Column="1" Classes="caption" Text="{Binding TitleText}" VerticalAlignment="Center" Margin="16,0,160,0"
+                 TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
     </Grid>
 
-    <ContentControl Grid.Row="1" Content="{Binding Current}" />
+    <!-- The shell (or login) stays in the tree under the player, hidden, so its pages keep their state. -->
+    <ContentControl x:Name="ShellHost" Grid.Row="1" Content="{Binding Current}"
+                    IsVisible="{Binding Player, Converter={x:Static ObjectConverters.IsNull}}" />
 
-    <!-- Transient notice line (e.g. "Playback arrives in the next update."). -->
+    <!-- The player: the video window (mpv); its controls are a separate overlay window placed over this area. -->
+    <ContentControl x:Name="PlayerHost" Grid.Row="1" Content="{Binding Player}"
+                    IsVisible="{Binding Player, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <!-- Transient notice line. -->
     <Border Grid.Row="1" Classes="notice"
             IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}"
             HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,32">

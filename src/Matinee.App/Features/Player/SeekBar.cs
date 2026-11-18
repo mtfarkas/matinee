@@ -1,0 +1,139 @@
+using System.Windows.Input;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Matinee.App.Formatting;
+
+namespace Matinee.App.Features.Player;
+
+/// <summary>
+/// The progress bar: track, buffered range, played range, chapter ticks and intro/outro ranges, drawn flat. Dragging
+/// previews the position; the seek happens on release (<see cref="SeekCommand"/> with the fraction 0–1). Hovering shows
+/// the time under the pointer.
+/// </summary>
+public sealed class SeekBar : Control
+{
+    public static readonly StyledProperty<double> ValueProperty = AvaloniaProperty.Register<SeekBar, double>(nameof(Value));
+    public static readonly StyledProperty<double> BufferedProperty = AvaloniaProperty.Register<SeekBar, double>(nameof(Buffered));
+    public static readonly StyledProperty<double> DurationSecondsProperty = AvaloniaProperty.Register<SeekBar, double>(nameof(DurationSeconds));
+    public static readonly StyledProperty<IReadOnlyList<SeekMark>?> MarksProperty =
+        AvaloniaProperty.Register<SeekBar, IReadOnlyList<SeekMark>?>(nameof(Marks));
+    public static readonly StyledProperty<ICommand?> SeekCommandProperty = AvaloniaProperty.Register<SeekBar, ICommand?>(nameof(SeekCommand));
+
+    private const double TrackHeight = 4, HoverTrackHeight = 6, ThumbRadius = 7;
+    private double? _drag;
+    private bool _hover;
+
+    static SeekBar()
+    {
+        AffectsRender<SeekBar>(ValueProperty, BufferedProperty, MarksProperty);
+        FocusableProperty.OverrideDefaultValue<SeekBar>(false);
+        CursorProperty.OverrideDefaultValue<SeekBar>(new Cursor(StandardCursorType.Hand));
+    }
+
+    public double Value { get => GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
+    public double Buffered { get => GetValue(BufferedProperty); set => SetValue(BufferedProperty, value); }
+    public double DurationSeconds { get => GetValue(DurationSecondsProperty); set => SetValue(DurationSecondsProperty, value); }
+    public IReadOnlyList<SeekMark>? Marks { get => GetValue(MarksProperty); set => SetValue(MarksProperty, value); }
+    public ICommand? SeekCommand { get => GetValue(SeekCommandProperty); set => SetValue(SeekCommandProperty, value); }
+
+    protected override Size MeasureOverride(Size availableSize) =>
+        new(double.IsInfinity(availableSize.Width) ? 200 : availableSize.Width, ThumbRadius * 2 + 4);
+
+    private IBrush Brush(string key, IBrush fallback) =>
+        this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush ? brush : fallback;
+
+    public override void Render(DrawingContext context)
+    {
+        var width = Bounds.Width;
+        if (width <= 0) return;
+        var height = _hover || _drag is not null ? HoverTrackHeight : TrackHeight;
+        var top = (Bounds.Height - height) / 2;
+        var accent = Brush("AccentBrush", Brushes.Orange);
+        var played = Math.Clamp(_drag ?? Value, 0, 1);
+
+        context.DrawRectangle(Brush("ProgressTrackBrush", Brushes.DimGray), null, new Rect(0, top, width, height), height / 2, height / 2);
+        var buffered = Math.Clamp(Buffered, 0, 1);
+        if (buffered > 0)
+            context.DrawRectangle(new SolidColorBrush(Colors.White, 0.25), null, new Rect(0, top, width * buffered, height), height / 2, height / 2);
+
+        foreach (var mark in Marks ?? [])
+        {
+            if (mark.Kind == SeekMarkKind.Chapter) continue;
+            var range = new Rect(width * mark.Start, top, Math.Max(2, width * (mark.End - mark.Start)), height);
+            context.DrawRectangle(new SolidColorBrush(((ISolidColorBrush)accent).Color, 0.35), null, range);
+        }
+
+        context.DrawRectangle(accent, null, new Rect(0, top, width * played, height), height / 2, height / 2);
+
+        var tick = new SolidColorBrush(Colors.Black, 0.6);
+        foreach (var mark in Marks ?? [])
+            if (mark.Kind == SeekMarkKind.Chapter)
+                context.DrawRectangle(tick, null, new Rect(width * mark.Start - 1, top, 2, height));
+
+        if (_hover || _drag is not null)
+            context.DrawEllipse(Brush("TextBrush", Brushes.White), null, new Point(width * played, Bounds.Height / 2), ThumbRadius, ThumbRadius);
+    }
+
+    private double FractionAt(PointerEventArgs e) => Bounds.Width <= 0 ? 0 : Math.Clamp(e.GetPosition(this).X / Bounds.Width, 0, 1);
+
+    protected override void OnPointerEntered(PointerEventArgs e)
+    {
+        base.OnPointerEntered(e);
+        _hover = true;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _hover = false;
+        ToolTip.SetIsOpen(this, false);
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        e.Pointer.Capture(this);
+        _drag = FractionAt(e);
+        e.Handled = true;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        var fraction = FractionAt(e);
+        if (_drag is not null)
+        {
+            _drag = fraction;
+            InvalidateVisual();
+        }
+        if (DurationSeconds > 0)
+        {
+            ToolTip.SetTip(this, Labels.Position(TimeSpan.FromSeconds(DurationSeconds * fraction)));
+            ToolTip.SetIsOpen(this, true);
+        }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_drag is not { } fraction) return;
+        _drag = null;
+        e.Pointer.Capture(null);
+        if (SeekCommand?.CanExecute(fraction) == true) SeekCommand.Execute(fraction);
+        e.Handled = true;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _drag = null;
+        InvalidateVisual();
+    }
+}

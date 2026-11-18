@@ -1,0 +1,337 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Matinee.App.Features.Details;
+using Matinee.App.Features.Player;
+using Matinee.App.Features.Shell;
+using Matinee.App.Navigation;
+using Matinee.App.Playback;
+using Matinee.Core;
+using Matinee.Core.Playback;
+using Matinee.Tests.Fakes;
+
+namespace Matinee.App.Tests;
+
+/// <summary>A root with a signed-in shell, a details page open, and a player factory over a <see cref="FakePlayer"/>.</summary>
+public sealed class PlayerFixture : IDisposable
+{
+    private sealed class Login : ObservableObject;
+
+    public ShellFixture Shell { get; } = new();
+    public FakePlayer Player { get; } = new();
+    public RootViewModel Root { get; }
+    public ShellViewModel ShellVm { get; private set; } = null!;
+    public PlayerLauncher Launcher { get; }
+    public Func<nint, IPlayer> PlayerFactory { get; set; }
+
+    public static readonly MediaItem Movie = ShellFixture.Item("movie-1");
+
+    public PlayerFixture()
+    {
+        PlayerFactory = _ => Player;
+        Shell.Server.Details = id => new MediaItemDetails(ShellFixture.Item(id), "Overview.", 2018, [], null,
+            ShellFixture.Source(id) with
+            {
+                SubtitleTracks = [new SubtitleTrack(3, "eng", "English", false, false, false, null)],
+            });
+        Shell.Server.Sources = ShellFixture.Source;
+        Root = new RootViewModel(_ => new Login(), () => ShellVm = new ShellViewModel(Shell.Context), TimeProvider.System);
+        Launcher = new PlayerLauncher(Root, CreatePlayer);
+    }
+
+    public PlayerViewModel CreatePlayer(PlayRequest request) =>
+        new(request, p => new PlaybackSession(p, Shell.Server, Shell.Context.Planner, Shell.Memory, Shell.Settings.Load,
+                TimeProvider.System, a => a()), Shell.Settings, TimeProvider.System, a => a())
+        {
+            PlayerFactory = hwnd => PlayerFactory(hwnd),
+        };
+
+    public async Task<DetailsViewModel> OpenDetailsAsync()
+    {
+        Root.ShowShell();
+        await ShellVm.StartAsync();
+        ShellVm.Open(Movie);
+        var details = Assert.IsType<DetailsViewModel>(ShellVm.Pages.Current);
+        await details.CurrentLoad!;
+        return details;
+    }
+
+    /// <summary>Launches the movie and starts its player (the headless platform never creates the video window).</summary>
+    public async Task<PlayerViewModel> PlayAsync()
+    {
+        await Launcher.LaunchAsync(new PlayRequest(Movie, ShellFixture.Source(Movie.Id), new TrackSelection(1, null), TimeSpan.Zero),
+            CancellationToken.None);
+        var player = Root.Player!;
+        await player.StartWithAsync(0);
+        return player;
+    }
+
+    public void Dispose() => Shell.Dispose();
+}
+
+public sealed class PlayerIntegrationTests : IDisposable
+{
+    private readonly PlayerFixture _f = new();
+
+    public void Dispose() => _f.Dispose();
+
+    private MainWindow Window()
+    {
+        var window = new MainWindow { DataContext = _f.Root };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return window;
+    }
+
+    private static T Named<T>(Window window, string name) where T : Control =>
+        window.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+
+    [AvaloniaFact]
+    public async Task LaunchShowsPlayerAndHidesShellKeepingItsPages()
+    {
+        var details = await _f.OpenDetailsAsync();
+        var window = Window();
+
+        var player = await _f.PlayAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Same(player, _f.Root.Player);
+        Assert.Same(details, _f.ShellVm.Pages.Current);
+        Assert.False(Named<ContentControl>(window, "ShellHost").IsVisible);
+        Assert.True(Named<ContentControl>(window, "PlayerHost").IsVisible);
+        Assert.Equal("movie-1", _f.Root.TitleText);
+        Assert.Single(_f.Player.Loads);
+    }
+
+    [AvaloniaFact]
+    public async Task ClosingPlayerReturnsToSamePageAndRefreshesIt()
+    {
+        var details = await _f.OpenDetailsAsync();
+        var window = Window();
+        var player = await _f.PlayAsync();
+        var detailsCalls = _f.Shell.Server.Calls.Count(c => c.StartsWith("GetItemDetailsAsync", StringComparison.Ordinal));
+
+        await player.CloseAsync();
+        await details.CurrentLoad!;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(_f.Root.Player);
+        Assert.Same(details, _f.ShellVm.Pages.Current);
+        Assert.True(Named<ContentControl>(window, "ShellHost").IsVisible);
+        Assert.Equal("Matinee", _f.Root.TitleText);
+        Assert.Equal(detailsCalls + 1, _f.Shell.Server.Calls.Count(c => c.StartsWith("GetItemDetailsAsync", StringComparison.Ordinal)));
+    }
+
+    [AvaloniaFact]
+    public async Task TitleBarBackButtonClosesPlayer()
+    {
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        await _f.PlayAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        var back = Named<Button>(window, "BackButton");
+        Assert.True(back.IsVisible);
+        back.Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(_f.Root.Player);
+        Assert.Equal(1, _f.Player.DisposeCount);
+    }
+
+    [AvaloniaFact]
+    public async Task SessionExpiryDuringPlaybackClosesPlayerFirst()
+    {
+        await _f.OpenDetailsAsync();
+        await _f.PlayAsync();
+
+        _f.Root.ShowLogin("Your session expired. Sign in again.");
+
+        Assert.Null(_f.Root.Player);
+        Assert.Equal(1, _f.Player.DisposeCount);
+        Assert.Contains(_f.Shell.Server.Calls, c => c.StartsWith(nameof(IMediaServer.ReportPlaybackStoppedAsync), StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public async Task ClosingWindowDuringPlaybackStopsPlaybackFirst()
+    {
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        await _f.PlayAsync();
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(1, _f.Player.DisposeCount);
+        Assert.Contains(_f.Shell.Server.Calls, c => c.StartsWith(nameof(IMediaServer.ReportPlaybackStoppedAsync), StringComparison.Ordinal));
+        Assert.True(closed);
+    }
+
+    [AvaloniaFact]
+    public async Task TitleBarNamesTheEpisodeBeingWatched()
+    {
+        await _f.OpenDetailsAsync();
+        var episode = new MediaItem("ep-7", "The Trial", MediaItemKind.Episode, "s", "Show", 2, 5, TimeSpan.FromMinutes(44), null, false);
+
+        await _f.Launcher.LaunchAsync(new PlayRequest(episode, ShellFixture.Source("ep-7"), new TrackSelection(1, null), TimeSpan.Zero),
+            CancellationToken.None);
+
+        Assert.Equal("Show · S2 E5 · The Trial", _f.Root.TitleText);
+    }
+
+    [AvaloniaFact]
+    public async Task MissingLibMpvShowsNoticeInsteadOfCrashing()
+    {
+        await _f.OpenDetailsAsync();
+        _f.PlayerFactory = _ => throw new DllNotFoundException("libmpv-2.dll");
+
+        await _f.PlayAsync();
+
+        Assert.Null(_f.Root.Player);
+        Assert.Equal("Can't play: libmpv-2.dll is missing or broken.", _f.Root.Notice);
+    }
+
+    [AvaloniaFact]
+    public async Task FailureClosesPlayerWithNotice()
+    {
+        await _f.OpenDetailsAsync();
+        await _f.PlayAsync();
+
+        _f.Player.RaiseFailed("The stream stopped: loading failed");
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(_f.Root.Player);
+        Assert.Equal("Couldn't keep playing movie-1.", _f.Root.Notice);
+    }
+
+    [AvaloniaFact]
+    public async Task FullscreenPlaybackHidesTitleBarAndRestoresWindowState()
+    {
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        var player = await _f.PlayAsync();
+
+        player.IsFullscreen = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(WindowState.FullScreen, window.WindowState);
+        Assert.False(Named<Grid>(window, "TitleBar").IsVisible);
+
+        await player.CloseAsync();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(WindowState.Normal, window.WindowState);
+        Assert.True(Named<Grid>(window, "TitleBar").IsVisible);
+    }
+}
+
+public sealed class KeyRoutingTests : IDisposable
+{
+    private readonly PlayerFixture _f = new();
+
+    public void Dispose() => _f.Dispose();
+
+    private MainWindow Window()
+    {
+        var window = new MainWindow { DataContext = _f.Root };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return window;
+    }
+
+    [AvaloniaFact]
+    public async Task EscClosesComboBoxDropdownWithoutGoingBack()
+    {
+        var details = await _f.OpenDetailsAsync();
+        var window = Window();
+        var combo = window.GetVisualDescendants().OfType<ComboBox>().First();
+        combo.Focus();
+        combo.IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(combo.IsDropDownOpen);
+        Assert.Same(details, _f.ShellVm.Pages.Current);
+    }
+
+    [AvaloniaFact]
+    public async Task EscGoesBackWithNoDropdownOpen()
+    {
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        window.GetVisualDescendants().OfType<ComboBox>().First().Focus();
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.IsNotType<DetailsViewModel>(_f.ShellVm.Pages.Current);
+    }
+
+    [AvaloniaFact]
+    public async Task KeysReachPlayerWhilePlaying()
+    {
+        var details = await _f.OpenDetailsAsync();
+        var window = Window();
+        window.GetVisualDescendants().OfType<ComboBox>().First().Focus();
+        await _f.PlayAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+        Assert.True(_f.Player.State.IsPaused);
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(_f.Root.Player);
+        Assert.Same(details, _f.ShellVm.Pages.Current);
+    }
+
+    [AvaloniaFact]
+    public async Task LaunchingPlayerTakesFocusFromTheShell()
+    {
+        // A text box (or any control) focused in the hidden shell must not keep the keyboard: typed keys would also
+        // reach it as text.
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        var combo = window.GetVisualDescendants().OfType<ComboBox>().First();
+        combo.Focus();
+        Assert.Same(combo, window.FocusManager!.GetFocusedElement());
+
+        await _f.PlayAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        var focused = window.FocusManager!.GetFocusedElement() as Avalonia.Visual;
+        Assert.NotSame(combo, focused);
+        Assert.False(focused is not null && window.GetVisualDescendants().OfType<ContentControl>()
+            .First(c => c.Name == "ShellHost").IsVisualAncestorOf(focused));
+    }
+
+    [AvaloniaFact]
+    public async Task SingleClickOnVideoDoesNotTogglePause()
+    {
+        await _f.OpenDetailsAsync();
+        var player = await _f.PlayAsync();
+        var overlay = new Window { Width = 1280, Height = 720, Content = new PlayerOverlayView { DataContext = player } };
+        overlay.Show();
+        Dispatcher.UIThread.RunJobs();
+        var center = new Avalonia.Point(640, 300);
+
+        overlay.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
+        overlay.MouseUp(center, MouseButton.Left, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(_f.Player.State.IsPaused);
+        Assert.False(player.IsFullscreen);
+
+        overlay.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
+        overlay.MouseUp(center, MouseButton.Left, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(_f.Player.State.IsPaused);
+        Assert.True(player.IsFullscreen);
+    }
+}

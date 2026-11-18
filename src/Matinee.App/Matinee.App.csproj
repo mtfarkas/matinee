@@ -3,11 +3,13 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>Matinee</AssemblyName>
     <RootNamespace>Matinee.App</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- AOT compatibility is a library constraint; the app itself isn't published AOT yet (plan 4). -->
     <IsAotCompatible>false</IsAotCompatible>
+    <!-- LibraryImport-generated Win32 interop (Platform/Windows). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Matinee.Core\Matinee.Core.csproj" />
     <ProjectReference Include="..\Matinee.Jellyfin\Matinee.Jellyfin.csproj" />
+    <ProjectReference Include="..\Matinee.Mpv\Matinee.Mpv.csproj" />
   </ItemGroup>
 
   <ItemGroup>

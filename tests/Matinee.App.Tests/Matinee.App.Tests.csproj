@@ -25,6 +25,7 @@
     <!-- Shared test helpers: linked, not copied. -->
     <Compile Include="..\Matinee.Jellyfin.Tests\StubHttpHandler.cs" Link="Shared\StubHttpHandler.cs" />
     <Compile Include="..\Matinee.Core.Tests\Fakes\FakeMediaServer.cs" Link="Shared\FakeMediaServer.cs" />
+    <Compile Include="..\Matinee.Core.Tests\Fakes\FakePlayer.cs" Link="Shared\FakePlayer.cs" />
   </ItemGroup>
 
   <ItemGroup>

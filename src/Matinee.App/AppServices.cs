@@ -2,17 +2,21 @@ using System.Net;
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Matinee.App.Features.Player;
 using Matinee.App.Features.Login;
 using Matinee.App.Features.Shell;
 using Matinee.App.Images;
 using Matinee.App.Navigation;
 using Matinee.App.Platform.Windows;
 using Matinee.App.Playback;
+using Matinee.Core;
 using Matinee.Core.Account;
 using Matinee.Core.Playback;
 using Matinee.Core.Settings;
 using Matinee.Core.Tracks;
 using Matinee.Jellyfin;
+using Matinee.Mpv;
 
 namespace Matinee.App;
 
@@ -56,7 +60,7 @@ public sealed class AppServices
         Client = new JellyfinClientInfo(System.Environment.MachineName, Accounts.DeviceId, AppVersion);
         Root = new RootViewModel(CreateLogin, CreateShell, env.Time);
         Guard = new SessionGuard(Root, Secrets);
-        Launcher = new PendingPlaybackLauncher(Root);
+        Launcher = new PlayerLauncher(Root, CreatePlayer);
         ImageLoader = new ImageLoader(() => Server, new DiskImageCache(Path.Combine(env.DataDirectory, "images"), Images),
             new DisplayTrackedCache<string, Bitmap>(48L * 1024 * 1024, b => (long)b.PixelSize.Width * b.PixelSize.Height * 4));
         RemoteImage.Loader = ImageLoader;
@@ -150,6 +154,33 @@ public sealed class AppServices
         {
             // The session works for this run; next start just asks to sign in again.
         }
+    }
+
+    /// <summary>mpv target-colorspace-hint. auto passed the plan 3 HDR10 re-check (see the spike verdict).</summary>
+    private const string ColorspaceHint = "auto";
+
+    /// <summary>A player for one request: the session runs over the signed-in server, the series' track memory and the
+    /// settings; the view supplies the video window mpv draws into.</summary>
+    private PlayerViewModel CreatePlayer(PlayRequest request)
+    {
+        var server = Server ?? throw new InvalidOperationException("Playback needs a signed-in session.");
+        var planner = new PlaybackPlanner(server, TrackMemory, () => Settings.Load().DefaultTracks);
+        return new PlayerViewModel(request,
+            player => new PlaybackSession(player, server, planner, TrackMemory, Settings.Load, Time),
+            Settings, Time)
+        {
+            PlayerFactory = CreateMpvPlayer,
+        };
+    }
+
+    private IPlayer CreateMpvPlayer(nint videoWindow)
+    {
+        var settings = Settings.Load();
+        return MpvPlayer.Create(
+            new ChildWindowSurface(videoWindow, ColorspaceHint),
+            new PlayerOptions(settings.HardwareDecoding, settings.SubtitleScale, settings.CacheMiB,
+                Log: line => System.Diagnostics.Debug.WriteLine(line)),
+            action => Dispatcher.UIThread.Post(action));
     }
 
     private ObservableObject CreateShell()
