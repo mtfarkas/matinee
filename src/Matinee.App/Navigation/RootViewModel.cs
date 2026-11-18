@@ -5,8 +5,11 @@ namespace Matinee.App.Navigation;
 public enum RootScreen { None, Login, Shell }
 
 /// <summary>Implemented by root content that has its own back stack (the shell).</summary>
-public interface IBackNavigable
+public interface IBackNavigable : System.ComponentModel.INotifyPropertyChanged
 {
+    /// <summary>Raises PropertyChanged when it changes.</summary>
+    bool CanGoBack { get; }
+
     /// <returns>True when it went back.</returns>
     bool TryGoBack();
 }
@@ -41,7 +44,28 @@ public sealed partial class RootViewModel(
 
     public void ShowShell() => Show(RootScreen.Shell, createShell());
 
+    /// <summary>Whether the current content can go back (drives the title bar's back button).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(GoBackCommand))]
+    public partial bool CanGoBack { get; private set; }
+
     public bool TryGoBack() => Current is IBackNavigable back && back.TryGoBack();
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand(CanExecute = nameof(CanGoBack))]
+    private void GoBack() => TryGoBack();
+
+    partial void OnCurrentChanged(ObservableObject? oldValue, ObservableObject? newValue)
+    {
+        if (oldValue is IBackNavigable oldBack) oldBack.PropertyChanged -= OnContentPropertyChanged;
+        if (newValue is IBackNavigable newBack) newBack.PropertyChanged += OnContentPropertyChanged;
+        CanGoBack = newValue is IBackNavigable back && back.CanGoBack;
+    }
+
+    private void OnContentPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IBackNavigable.CanGoBack) && sender is IBackNavigable back && sender == Current)
+            CanGoBack = back.CanGoBack;
+    }
 
     /// <summary>A non-blocking message at the bottom of the window that disappears after a few seconds.</summary>
     public void ShowNotice(string message)

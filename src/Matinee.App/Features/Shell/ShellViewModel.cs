@@ -51,7 +51,13 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         Search = new RailItem("Search", "IconSearch", () => new SearchViewModel(_context, this));
         SettingsItem = new RailItem("Settings", "IconSettings", () => new AccountViewModel(_context));
         Rail = [Home, Search];
+        Pages.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Navigator.CanGoBack)) OnPropertyChanged(nameof(CanGoBack));
+        };
     }
+
+    public bool CanGoBack => Pages.CanGoBack;
 
     public ObservableCollection<RailItem> Rail { get; }
 

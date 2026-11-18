@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Matinee.App.Navigation;
@@ -109,6 +110,29 @@ public sealed class StartupTests : IDisposable
 
         var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
         Assert.Equal("http://pi.local:8096/", login.ServerAddress);
+    }
+
+    [AvaloniaFact]
+    public async Task TitleBarBackButtonAppearsOnPushedPages()
+    {
+        await new AccountStore(_dir.Path).SaveAsync(
+            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+        var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
+        var window = new MainWindow { DataContext = services.Root };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var back = window.FindControl<Avalonia.Controls.Button>("BackButton")!;
+        Assert.True(window.ExtendClientAreaToDecorationsHint);
+        Assert.False(back.IsVisible);
+
+        var shell = Assert.IsType<Features.Shell.ShellViewModel>(services.Root.Current);
+        shell.Open(new Core.MediaItem("m1", "Film", Core.MediaItemKind.Movie, null, null, null, null, null, null, false));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(back.IsVisible);
+
+        back.Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(back.IsVisible);
     }
 
     [AvaloniaFact]

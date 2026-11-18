@@ -5,12 +5,25 @@
         x:DataType="nav:RootViewModel"
         Title="Matinee"
         Width="1280" Height="800" MinWidth="720" MinHeight="480"
-        Background="{DynamicResource BgBrush}">
-  <Grid>
-    <ContentControl Content="{Binding Current}" />
+        Background="{DynamicResource BgBrush}"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="40">
+  <Grid RowDefinitions="40,*">
+    <!-- Custom title bar: back button and app name; Windows keeps its own min/max/close (Snap layouts work).
+         The empty area drags the window; double-click maximizes. -->
+    <Grid x:Name="TitleBar" Grid.Row="0" ColumnDefinitions="Auto,*" Background="{DynamicResource RailBrush}">
+      <Button x:Name="BackButton" Grid.Column="0" Classes="titleBack" ToolTip.Tip="Back (Esc)"
+              Command="{Binding GoBackCommand}" IsVisible="{Binding CanGoBack}">
+        <Path Classes="icon" Data="{StaticResource IconBack}" />
+      </Button>
+      <TextBlock Grid.Column="1" Classes="caption" Text="Matinee" VerticalAlignment="Center" Margin="16,0"
+                 IsHitTestVisible="False" />
+    </Grid>
+
+    <ContentControl Grid.Row="1" Content="{Binding Current}" />
 
     <!-- Transient notice line (e.g. "Playback arrives in the next update."). -->
-    <Border Classes="notice"
+    <Border Grid.Row="1" Classes="notice"
             IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}"
             HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,32">
       <TextBlock Text="{Binding Notice}" />
