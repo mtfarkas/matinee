@@ -297,7 +297,7 @@ sealed class PerfProbe(AppServices services, MainWindow window) { Task RunAsync(
 ### Task 6: Packaging: icon, notices, publish script
 
 **Files:**
-- Create: `src/Matinee.App/Assets/matinee.ico`, `build/publish.ps1`, `THIRD-PARTY-NOTICES.md`
+- Create: `src/Matinee.App/Assets/matinee.ico`, `build/publish.ps1`, `THIRD-PARTY-NOTICES.md`, `COPYING.GPL.txt` (the GPL text matching the licence found)
 - Modify: `src/Matinee.App/Matinee.App.csproj` (`ApplicationIcon`, `<AvaloniaResource Include="Assets\**" />`, `Version` 0.4.0), `src/Matinee.App/MainWindow.axaml` (`Icon="/Assets/matinee.ico"`), `src/Matinee.Mpv/Matinee.Mpv.csproj` (the libmpv item also gets `CopyToPublishDirectory="PreserveNewest"`), `.gitignore` (`artifacts/` is already ignored; confirm)
 - Test: `tests/Matinee.Mpv.Tests/PublishLayoutTests.cs`
 
@@ -307,25 +307,40 @@ sealed class PerfProbe(AppServices services, MainWindow window) { Task RunAsync(
 **The script (`build/publish.ps1`)** must run in Windows PowerShell 5.1 and in pwsh. It:
 1. Reads the version from `src/Matinee.App/Matinee.App.csproj`.
 2. Runs `dotnet publish src/Matinee.App/Matinee.App.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:DebugType=none -o artifacts/publish/Matinee`.
-3. Copies `LICENSE`, `THIRD-PARTY-NOTICES.md` and `README.md` into the folder.
+3. Copies `LICENSE`, `THIRD-PARTY-NOTICES.md`, `COPYING.GPL.txt` and `README.md` into the folder.
 4. Verifies:
    - `Matinee.exe` and `libmpv-2.dll` exist;
    - `libmpv-2.dll`'s SHA256 equals the pin;
    - there are no `*.pdb` files;
-   - there's no `mpv.log`, `trace.log` or `perf-probe.json`.
+   - there's no `mpv.log`, `trace.log` or `perf-probe.json`;
+   - the libmpv source copy (below) is present in `{MpvDir}\source\`, where `MpvDir` comes from `dotnet msbuild src/Matinee.Mpv -getProperty:MpvDir`. If it's missing: "Keep the libmpv source for this build next to the release: see THIRD-PARTY-NOTICES.md."
+   - the GPL text file named in the notices is in the folder.
 
    Any failure → exit 1 with the reason.
 5. Writes `artifacts/Matinee-{version}-win-x64.zip` (overwriting it) and prints its path and size in MB.
 
+**libmpv's actual licence** (this replaces any assumption; the notices state what was found):
+- **Ask libmpv.** A one-off check (a throwaway program or test run, not committed) creates an `MpvHandle` and prints `GetString("mpv-configuration")` and `GetString("ffmpeg-version")`. mpv builds as GPL unless configured with `-Dgpl=false`. Record whether `gpl` is on.
+- **Read the archive's licence files.** List `lib\mpv\_download\mpv-dev-x86_64-20261111-git-bcde6b93cc.7z` with 7-Zip (`7z l`, then extract any `LICENSE*`/`COPYING*`) if 7-Zip is already installed. Don't install it; if it's missing, ask the user.
+- **The result decides the licence line:** GPL-3.0-or-later if any component found is GPL-3 (or `version3`), or if it can't be determined (the stricter label: GPL-3's duties cover GPL-2's here). GPL-2.0-or-later only if everything found says so.
+- Record the evidence in the notes file (Task 7) and in the commit message.
+
+**The libmpv source copy** (the GPL asks that the corresponding source be available to whoever gets the zip, and shinchiro prunes builds after about a month, so upstream links alone won't last):
+- **Ask the user before downloading.** Then fetch the mpv source at commit `bcde6b93cc` (GitHub's tarball of that commit) and shinchiro's `mpv-winbuild-cmake` at tag `20261111` (the build scripts, which pin the bundled libraries' versions).
+- Store both in `lib\mpv\source\` (git-ignored with `lib/`) with a `SHA256SUMS.txt`. They're kept alongside releases, not committed.
+
 **`THIRD-PARTY-NOTICES.md`** covers:
-- **libmpv:** GPL-2.0-or-later as built by shinchiro mpv-winbuild-cmake, release `20261111`; the mpv source is commit `bcde6b93cc`, at `https://github.com/mpv-player/mpv` and the release page. It also states that this zip, because it carries libmpv, is distributed under the GPL's terms.
+- **libmpv:** the licence found above, as built by shinchiro mpv-winbuild-cmake, release `20261111`, mpv commit `bcde6b93cc`.
+  - Where the source is: upstream (`https://github.com/mpv-player/mpv`, `https://github.com/shinchiro/mpv-winbuild-cmake`), plus a written offer to provide the kept copy on request, for at least three years, from the contact in the README.
+  - That this zip, because it carries libmpv, is distributed under that GPL's terms; that Matinee's own source stays MIT; and that you may replace `libmpv-2.dll` with your own build.
+  - The full GPL text ships as `COPYING.GPL.txt` in the zip.
 - **Avalonia, CommunityToolkit.Mvvm, SkiaSharp, HarfBuzzSharp:** MIT, each with its copyright line and license link.
 
 **The icon:** 16, 24, 32, 48, 64 and 256 px PNG frames packed into one `.ico`, drawn from code once (a throwaway program in the scratchpad, as in plan 3's render checks) and committed. The design is a 256-px rounded square (radius 56) in `#F0B44C`, with a centred play triangle in `#111318` (vertices at 38 %, 30 %; 38 %, 70 %; 72 %, 50 %).
 
 - [ ] **Step 1: Write the failing test** `PublishLayoutTests.PublishOutputCarriesPinnedLibmpv` (Review Focus 4). It runs `dotnet publish src/Matinee.Mpv/Matinee.Mpv.csproj -c Release -o <temp>` (a library publish is enough to prove the item flows to publish output) and asserts `libmpv-2.dll` is there with the pinned hash. Mark it `[Trait("Category", "Publish")]` because it takes a few seconds.
 - [ ] **Step 2: Run** `dotnet test tests/Matinee.Mpv.Tests --filter PublishOutputCarriesPinnedLibmpv`. Expected: FAIL (the DLL is missing from the publish output).
-- [ ] **Step 3: Implement** the csproj changes, the icon, the notices and the script.
+- [ ] **Step 3: Implement.** Determine libmpv's licence and keep the source copy (asking before the download), then the csproj changes, the icon, the notices and the script. `publish.ps1` also copies `COPYING.GPL.txt`.
 - [ ] **Step 4: Run** `dotnet test Matinee.slnx` (PASS), then `powershell -File build/publish.ps1`. Expected: it prints `artifacts/Matinee-0.4.0-win-x64.zip` and a size. Then unzip it to a temp folder outside the repo and start `Matinee.exe` from there: it opens, the window and taskbar show the icon, and a video plays.
 - [ ] **Step 5: Commit** `build: portable self-contained package with icon and third-party notices`
 
