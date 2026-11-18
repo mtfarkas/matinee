@@ -17,6 +17,12 @@ public sealed class PlayerOverlayWindow : Window
         Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(1, 0, 0, 0));
         Content = new PlayerOverlayView();
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        // The overlay never activates itself (WS_EX_NOACTIVATE) and the empty video area takes no focus, so a click on
+        // the video from another app would leave the keyboard there. Bring the app forward instead.
+        AddHandler(PointerPressedEvent, (_, _) =>
+        {
+            if (Owner is Window { IsActive: false } owner && !IsActive) owner.Activate();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         PointerExited += (_, _) => (DataContext as PlayerViewModel)?.OnPointerExited();
     }
 

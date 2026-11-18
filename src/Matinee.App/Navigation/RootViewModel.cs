@@ -100,16 +100,20 @@ public sealed partial class RootViewModel(
         player.PropertyChanged += OnPlayerPropertyChanged;
         player.Failed += ShowNotice;
         player.Closed += OnPlayerClosed;
-        TitleText = player.Title;
+        TitleText = Caption(player);
         UpdateCanGoBack();
     }
 
     private void OnPlayerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (sender != Player || Player is null) return;
-        if (e.PropertyName == nameof(PlayerViewModel.Title)) TitleText = Player.Title;
+        if (e.PropertyName is nameof(PlayerViewModel.Title) or nameof(PlayerViewModel.Subtitle)) TitleText = Caption(Player);
         else if (e.PropertyName == nameof(PlayerViewModel.IsFullscreen)) IsFullscreenPlayback = Player.IsFullscreen;
     }
+
+    /// <summary>"Show · S2 E5 · The Trial" for an episode, the name for a movie.</summary>
+    private static string Caption(PlayerViewModel player) =>
+        player.Subtitle is { Length: > 0 } subtitle ? $"{player.Title} · {subtitle}" : player.Title;
 
     private void OnPlayerClosed() => OnUi(() =>
     {

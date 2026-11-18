@@ -10,20 +10,23 @@ public class LabelsTests
             runtimeMin is { } r ? TimeSpan.FromMinutes(r) : null, resumeMin is { } p ? TimeSpan.FromMinutes(p) : null, false);
 
     [Fact]
-    public void NextUpShowsSeasonEpisodeAndTimeLeft() => Assert.Equal("S2 E5 · 22 min left", Labels.NextUp(Ep(2, 5, 44, 22)));
+    public void NextUpShowsSeasonEpisodeAndTimeLeft() => Assert.Equal("S2 E5 · The Trial · 22 min left", Labels.NextUp(Ep(2, 5, 44, 22)));
 
     [Fact]
-    public void NextUpRoundsMinutesLeftUp() => Assert.Equal("S2 E5 · 1 min left", Labels.NextUp(Ep(2, 5, 44, 43.5)));
+    public void NextUpRoundsMinutesLeftUp() => Assert.Equal("S2 E5 · The Trial · 1 min left", Labels.NextUp(Ep(2, 5, 44, 43.5)));
 
     [Fact]
-    public void NextUpWithoutResumeShowsRuntime() => Assert.Equal("S1 E1 · 44 min", Labels.NextUp(Ep(1, 1, 44, null)));
+    public void NextUpWithoutResumeShowsRuntime() => Assert.Equal("S1 E1 · The Trial · 44 min", Labels.NextUp(Ep(1, 1, 44, null)));
 
     [Fact]
     public void NextUpLabelHandlesMissingNumbersAndRuntime()
     {
-        Assert.Equal("44 min", Labels.NextUp(Ep(null, 5, 44, null)));
-        Assert.Equal("S2 E5", Labels.NextUp(Ep(2, 5, null, 10)));
-        Assert.Equal("", Labels.NextUp(Ep(null, null, null, null)));
+        Assert.Equal("The Trial · 44 min", Labels.NextUp(Ep(null, 5, 44, null)));
+        Assert.Equal("S2 E5 · The Trial", Labels.NextUp(Ep(2, 5, null, 10)));
+        Assert.Equal("The Trial", Labels.NextUp(Ep(null, null, null, null)));
+        // A movie's card already shows its name as the title.
+        var movie = new MediaItem("m", "Film", MediaItemKind.Movie, null, null, null, null, TimeSpan.FromMinutes(90), TimeSpan.FromMinutes(30), false);
+        Assert.Equal("60 min left", Labels.NextUp(movie));
     }
 
     [Fact]

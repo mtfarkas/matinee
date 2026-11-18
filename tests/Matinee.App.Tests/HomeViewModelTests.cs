@@ -140,7 +140,7 @@ public sealed class HomeViewModelTests : IDisposable
         var card = (await Loaded()).NextUp[0];
 
         Assert.Equal("Show", card.Title);
-        Assert.Equal("S1 E1 · 22 min left", card.Subtitle);
+        Assert.Equal("S1 E1 · ep-1 · 22 min left", card.Subtitle);
         Assert.Equal(0.5, card.Progress);
     }
 

@@ -6,11 +6,13 @@ namespace Matinee.App.Formatting;
 /// <summary>The short text bits under cards and in meta lines. Missing data drops its part rather than showing "?".</summary>
 public static class Labels
 {
-    /// <summary>"S2 E5 · 22 min left", "S1 E1 · 44 min", "44 min", or "".</summary>
+    /// <summary>For an episode: "S2 E5 · The Trial · 22 min left" (the card's title is the show). For anything else:
+    /// "22 min left" or "1 h 31 min" (the card's title is already the name). Missing parts are dropped.</summary>
     public static string NextUp(MediaItem item)
     {
-        var parts = new List<string>(2);
+        var parts = new List<string>(3);
         if (item is { SeasonNumber: { } season, EpisodeNumber: { } episode }) parts.Add($"S{season} E{episode}");
+        if (item.Kind == MediaItemKind.Episode && !string.IsNullOrWhiteSpace(item.Name)) parts.Add(item.Name);
         if (TimeLeft(item) is { Length: > 0 } time) parts.Add(time);
         return string.Join(" · ", parts);
     }

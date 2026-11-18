@@ -175,6 +175,18 @@ public sealed class PlayerIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task TitleBarNamesTheEpisodeBeingWatched()
+    {
+        await _f.OpenDetailsAsync();
+        var episode = new MediaItem("ep-7", "The Trial", MediaItemKind.Episode, "s", "Show", 2, 5, TimeSpan.FromMinutes(44), null, false);
+
+        await _f.Launcher.LaunchAsync(new PlayRequest(episode, ShellFixture.Source("ep-7"), new TrackSelection(1, null), TimeSpan.Zero),
+            CancellationToken.None);
+
+        Assert.Equal("Show · S2 E5 · The Trial", _f.Root.TitleText);
+    }
+
+    [AvaloniaFact]
     public async Task MissingLibMpvShowsNoticeInsteadOfCrashing()
     {
         await _f.OpenDetailsAsync();
@@ -278,6 +290,26 @@ public sealed class KeyRoutingTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.Null(_f.Root.Player);
         Assert.Same(details, _f.ShellVm.Pages.Current);
+    }
+
+    [AvaloniaFact]
+    public async Task LaunchingPlayerTakesFocusFromTheShell()
+    {
+        // A text box (or any control) focused in the hidden shell must not keep the keyboard: typed keys would also
+        // reach it as text.
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        var combo = window.GetVisualDescendants().OfType<ComboBox>().First();
+        combo.Focus();
+        Assert.Same(combo, window.FocusManager!.GetFocusedElement());
+
+        await _f.PlayAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        var focused = window.FocusManager!.GetFocusedElement() as Avalonia.Visual;
+        Assert.NotSame(combo, focused);
+        Assert.False(focused is not null && window.GetVisualDescendants().OfType<ContentControl>()
+            .First(c => c.Name == "ShellHost").IsVisualAncestorOf(focused));
     }
 
     [AvaloniaFact]
