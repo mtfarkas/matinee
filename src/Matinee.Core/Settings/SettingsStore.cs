@@ -35,7 +35,10 @@ public sealed class SettingsStore(string dataDirectory)
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var updated = change(Load());
+            // A file that exists but can't be read right now throws here: better to drop this change than to write
+            // the defaults over every other setting.
+            var current = AtomicJsonFile.ReadStrict(FilePath, SettingsJsonContext.Default.SettingsFile)?.ToSettings() ?? AppSettings.Default;
+            var updated = change(current);
             await WriteAsync(updated, ct).ConfigureAwait(false);
             return updated;
         }

@@ -121,4 +121,35 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(90, settings.Volume); // ten decrements from 100: none lost
         Assert.True(settings.AutoplayNext); // toggled 10 times from true
     }
+
+    [Fact]
+    public async Task UpdateAbandonsWhenTheFileCantBeRead()
+    {
+        var store = new SettingsStore(_dir);
+        await store.SaveAsync(AppSettings.Default with { SeekStepSeconds = 30, AutoplayNext = false }, CancellationToken.None);
+        var path = Path.Combine(_dir, "settings.json");
+
+        // Another process holds the file: reads fail (sharing violation), a replace would still work.
+        await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Delete))
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => store.UpdateAsync(s => s with { Volume = 40 }, CancellationToken.None));
+        }
+
+        var settings = store.Load();
+        Assert.Equal(30, settings.SeekStepSeconds);
+        Assert.False(settings.AutoplayNext);
+        Assert.Equal(100, settings.Volume);
+    }
+
+    [Fact]
+    public async Task UpdateOnAMissingOrCorruptFileStartsFromDefaults()
+    {
+        var store = new SettingsStore(_dir);
+        await store.UpdateAsync(s => s with { Volume = 40 }, CancellationToken.None);
+        Assert.Equal(40, store.Load().Volume);
+
+        await File.WriteAllTextAsync(Path.Combine(_dir, "settings.json"), "{not json");
+        await store.UpdateAsync(s => s with { Volume = 30 }, CancellationToken.None);
+        Assert.Equal(30, store.Load().Volume);
+    }
 }
