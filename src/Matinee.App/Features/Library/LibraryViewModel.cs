@@ -38,6 +38,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     private readonly Dictionary<int, SlotViewModel> _slots = [];
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private int _columns;
+    private double _width = DefaultWidth; // last width the view reported; it reports before the data arrives
 
     public LibraryViewModel(MediaLibrary library, ShellContext context, ShellViewModel shell) : base(context)
     {
@@ -45,6 +46,33 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         _shell = shell;
         Items = new PagedItemSource((start, count, ct) => Server.GetLibraryItemsAsync(library.Id, start, count, ct), time: context.Time);
         Items.RangeLoaded += (start, count) => OnUi(() => Fill(start, count));
+        Items.PageFailed += OnPageFailed;
+    }
+
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
+
+    /// <summary>A 401 goes to login (once, via the guard). Anything else: after the retry delay, ask again for the
+    /// page's slots that are on screen, so a blip heals itself instead of leaving grey placeholders.</summary>
+    private void OnPageFailed(int page, Exception error)
+    {
+        if (error is Jellyfin.AuthExpiredException)
+        {
+            _ = Context.Guard.RunAsync(() => Task.FromException(error));
+            return;
+        }
+        ITimer? timer = null;
+        timer = Context.Time.CreateTimer(_ =>
+        {
+            timer?.Dispose();
+            OnUi(() => Refill(page));
+        }, null, RetryDelay, Timeout.InfiniteTimeSpan);
+    }
+
+    private void Refill(int page)
+    {
+        if (Lifetime.IsCancellationRequested) return;
+        foreach (var slot in _slots.Values.Where(s => s.Card is null && s.Index / Items.PageSize == page).ToList())
+            if (Items.Get(slot.Index) is { } item) slot.Card = Card(item);
     }
 
     public MediaLibrary Library { get; }
@@ -61,14 +89,21 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         await Items.InitializeAsync(ct);
         IsEmpty = Items.Count == 0;
         _columns = 0;
-        OnViewportWidthChanged(DefaultWidth);
+        Reflow();
     }
 
     /// <summary>Re-flows rows when the number of columns changes.</summary>
     public void OnViewportWidthChanged(double width)
     {
-        var columns = GridRows.Columns(width, CardWidth, Gap);
-        if (columns == _columns || Items.Count == 0 && Rows.Count == 0 && _columns != 0) return;
+        _width = width;
+        Reflow();
+    }
+
+    private void Reflow()
+    {
+        if (Items.Count == 0) return;
+        var columns = GridRows.Columns(_width, CardWidth, Gap);
+        if (columns == _columns) return;
         _columns = columns;
         Rows.Clear();
         foreach (var row in GridRows.Build(Items.Count, columns)) Rows.Add(new GridRowViewModel(row, this));

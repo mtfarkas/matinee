@@ -7,11 +7,14 @@ namespace Matinee.App.Navigation;
 /// Wraps server calls. An expired or revoked token (401, <see cref="AuthExpiredException"/>) deletes the stored token
 /// and sends the user to login exactly once, however many calls fail together. Other exceptions pass through.
 /// The (non-secret) account file stays, so login can offer the same server again.
+/// One guard per session: once the session ends it is <see cref="Retire"/>d, so a late 401 from a request of the old
+/// session can never sign out the next one.
 /// </summary>
 public sealed class SessionGuard(RootViewModel root, ISecretStore secrets)
 {
     public const string ExpiredMessage = "Your session expired. Sign in again.";
     private int _expired;
+    private volatile bool _retired;
 
     public async Task RunAsync(Func<Task> action)
     {
@@ -21,12 +24,12 @@ public sealed class SessionGuard(RootViewModel root, ISecretStore secrets)
         }
         catch (AuthExpiredException)
         {
-            if (Interlocked.Exchange(ref _expired, 1) == 1) return;
+            if (_retired || Interlocked.Exchange(ref _expired, 1) == 1) return;
             secrets.DeleteToken();
             root.ShowLogin(ExpiredMessage);
         }
     }
 
-    /// <summary>After a new sign-in, so a later expiry is handled again.</summary>
-    public void Reset() => Interlocked.Exchange(ref _expired, 0);
+    /// <summary>The session this guard protects has ended; its late failures are ignored.</summary>
+    public void Retire() => _retired = true;
 }

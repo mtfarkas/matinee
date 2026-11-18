@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Matinee.Core;
 
@@ -9,6 +10,7 @@ namespace Matinee.App.Images;
 /// Attached properties that load a server image into an <see cref="Image"/>:
 /// <c>&lt;Image img:RemoteImage.Source="{Binding Poster}" img:RemoteImage.DecodeWidth="150" Classes="remote" /&gt;</c>.
 /// A change of either property cancels the previous load (a recycled grid cell never shows the old item's art).
+/// The image holds its bitmap only while it's in the visual tree, so the cache can dispose bitmaps nothing shows.
 /// A null source leaves the image empty, so the card's placeholder behind it shows.
 /// </summary>
 public static class RemoteImage
@@ -21,6 +23,12 @@ public static class RemoteImage
 
     private static readonly AttachedProperty<CancellationTokenSource?> LoadProperty =
         AvaloniaProperty.RegisterAttached<Image, CancellationTokenSource?>("Load", typeof(RemoteImage));
+
+    private static readonly AttachedProperty<Bitmap?> ShownProperty =
+        AvaloniaProperty.RegisterAttached<Image, Bitmap?>("Shown", typeof(RemoteImage));
+
+    private static readonly AttachedProperty<bool> HookedProperty =
+        AvaloniaProperty.RegisterAttached<Image, bool>("Hooked", typeof(RemoteImage));
 
     static RemoteImage()
     {
@@ -38,18 +46,15 @@ public static class RemoteImage
 
     private static void Refresh(Image image)
     {
-        image.GetValue(LoadProperty)?.Cancel();
-        image.SetValue(LoadProperty, null);
-        image.Source = null;
+        Hook(image);
+        Clear(image);
+        // Not on screen yet: load when attached (the render scaling is only known then).
+        if (GetSource(image) is not { } source || Loader is not { } loader || TopLevel.GetTopLevel(image) is not { } top) return;
+        var bucket = ImageSizes.Bucket(GetDecodeWidth(image), top.RenderScaling);
 
-        if (GetSource(image) is not { } source || Loader is not { } loader) return;
-        var scaling = TopLevel.GetTopLevel(image)?.RenderScaling ?? 1.0;
-        var bucket = ImageSizes.Bucket(GetDecodeWidth(image), scaling);
-
-        if (loader.TryGetCached(source, bucket, out var cached))
+        if (loader.TryAcquireCached(source, bucket, out var cached))
         {
-            image.Opacity = 1;
-            image.Source = cached;
+            Show(image, cached);
             return;
         }
 
@@ -63,17 +68,44 @@ public static class RemoteImage
     {
         try
         {
-            var bitmap = await loader.LoadAsync(source, bucket, cts.Token).ConfigureAwait(false);
+            var bitmap = await loader.AcquireAsync(source, bucket, cts.Token).ConfigureAwait(false);
             if (bitmap is null) return;
             Dispatcher.UIThread.Post(() =>
             {
-                if (cts.IsCancellationRequested || GetSource(image) != source) return;
-                image.Source = bitmap;
-                image.Opacity = 1; // fades in via the Image.remote transition
+                if (cts.IsCancellationRequested || GetSource(image) != source) loader.Release(bitmap);
+                else Show(image, bitmap);
             });
         }
         catch (OperationCanceledException)
         {
         }
+    }
+
+    private static void Show(Image image, Bitmap bitmap)
+    {
+        image.SetValue(ShownProperty, bitmap);
+        image.Source = bitmap;
+        image.Opacity = 1; // fades in via the Image.remote transition when the load started at 0
+    }
+
+    /// <summary>Cancels any load and gives the displayed bitmap back to the cache.</summary>
+    private static void Clear(Image image)
+    {
+        image.GetValue(LoadProperty)?.Cancel();
+        image.SetValue(LoadProperty, null);
+        image.Source = null;
+        if (image.GetValue(ShownProperty) is { } shown)
+        {
+            image.SetValue(ShownProperty, null);
+            Loader?.Release(shown);
+        }
+    }
+
+    private static void Hook(Image image)
+    {
+        if (image.GetValue(HookedProperty)) return;
+        image.SetValue(HookedProperty, true);
+        image.AttachedToVisualTree += (_, _) => Refresh(image);
+        image.DetachedFromVisualTree += (_, _) => Clear(image);
     }
 }

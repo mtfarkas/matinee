@@ -34,6 +34,13 @@ public sealed class Navigator : ObservableObject
         Changed();
     }
 
+    /// <summary>Closes every page (the shell is going away).</summary>
+    public void Clear()
+    {
+        while (_stack.Count > 0) _stack.Pop().Close();
+        Changed();
+    }
+
     /// <summary>Clears the stack and shows <paramref name="root"/> (rail clicks).</summary>
     public void Reset(PageViewModel root)
     {

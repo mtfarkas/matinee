@@ -103,6 +103,25 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task HomeRetryAfterOutageFillsTheRail()
+    {
+        _f.Server.Throws["GetLibrariesAsync"] = new HttpRequestException("Pi asleep");
+        _f.Server.Libraries = [new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies)];
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+        var home = Assert.IsType<HomeViewModel>(shell.Pages.Current);
+        await home.CurrentLoad!;
+        Assert.Equal(["Home", "Search"], shell.Rail.Select(r => r.Label));
+
+        _f.Server.Throws.Clear();
+        await home.RetryCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Home", "Movies", "Search"], shell.Rail.Select(r => r.Label));
+        await home.RetryCommand.ExecuteAsync(null);
+        Assert.Equal(3, shell.Rail.Count); // filled once
+    }
+
+    [Fact]
     public async Task LibraryLoadFailureKeepsHomeAndSearch()
     {
         _f.Server.Throws["GetLibrariesAsync"] = new HttpRequestException("down");

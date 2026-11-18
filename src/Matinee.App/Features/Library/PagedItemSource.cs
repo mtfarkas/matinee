@@ -22,11 +22,13 @@ public sealed class PagedItemSource(
 
     public int Count { get; private set; }
 
+    public int PageSize => pageSize;
+
     /// <summary>(start index, count) of a page that just arrived. Raised on the fetch's thread.</summary>
     public event Action<int, int>? RangeLoaded;
 
-    /// <summary>The page index that failed. Raised on the fetch's thread.</summary>
-    public event Action<int>? PageFailed;
+    /// <summary>(page index, error) of a page that failed. Raised on the fetch's thread.</summary>
+    public event Action<int, Exception>? PageFailed;
 
     /// <summary>Loads the first page and the total count. Later page loads use <paramref name="ct"/> too.</summary>
     public async Task InitializeAsync(CancellationToken ct)
@@ -70,14 +72,14 @@ public sealed class PagedItemSource(
             }
             RangeLoaded?.Invoke(page * pageSize, result.Items.Count);
         }
-        catch (Exception) when (!_ct.IsCancellationRequested)
+        catch (Exception e) when (!_ct.IsCancellationRequested)
         {
             lock (_gate)
             {
                 _failedAt[page] = _time.GetUtcNow();
                 _loading.Remove(page);
             }
-            PageFailed?.Invoke(page);
+            PageFailed?.Invoke(page, e);
         }
         catch (OperationCanceledException)
         {

@@ -59,6 +59,48 @@ public sealed class StartupTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task SignInStillWorksWhenTokenCannotBeStored()
+    {
+        var http = new StubHttpHandler();
+        var services = Create(new FailingSecretStore(), http);
+        var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
+        http.EnqueueOk("""{"ServerName":"Pi","Version":"10.10.3"}""").EnqueueOk("false")
+            .EnqueueOk("""{"User":{"Id":"user-1","Name":"mate"},"AccessToken":"tok-abc"}""");
+
+        login.ServerAddress = "pi.local:8096";
+        await login.ConnectCommand.ExecuteAsync(null);
+        login.Username = "mate";
+        await login.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal(RootScreen.Shell, services.Root.Screen);
+        Assert.NotNull(services.Server); // works for this run; next start asks to sign in again
+    }
+
+    [AvaloniaFact]
+    public async Task SignOutStillSignsOutWhenTokenDeleteFails()
+    {
+        await new AccountStore(_dir.Path).SaveAsync(
+            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+        var http = new StubHttpHandler().Enqueue(System.Net.HttpStatusCode.NoContent);
+        var services = Create(new FailingSecretStore("tok-abc"), http);
+
+        await services.SignOutAsync();
+
+        Assert.Equal(RootScreen.Login, services.Root.Screen);
+        Assert.Null(services.Server);
+    }
+
+    [AvaloniaFact]
+    public void UnhandledErrorsBecomeANotice()
+    {
+        var services = Create(new InMemorySecretStore(), new StubHttpHandler());
+
+        services.HandleUnhandled(new InvalidOperationException("boom"));
+
+        Assert.Equal("Something went wrong.", services.Root.Notice);
+    }
+
+    [AvaloniaFact]
     public async Task ExpiredSessionPrefillsLastServer()
     {
         await new AccountStore(_dir.Path).SaveAsync(

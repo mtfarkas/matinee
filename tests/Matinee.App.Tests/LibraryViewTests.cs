@@ -16,6 +16,67 @@ public sealed class LibraryViewTests : IDisposable
 
     private static MediaItem Item(int i) => new($"m{i}", $"Movie {i}", MediaItemKind.Movie, null, null, null, null, null, null, false);
 
+    [Fact]
+    public async Task WidthReportedBeforeLoadIsUsedAfterLoad()
+    {
+        // The view reports its size as soon as it appears, before the first page has arrived (real app order).
+        _f.Server.LibraryPage = (_, start, count) =>
+            new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 1000 - start)).Select(Item).ToList(), 1000);
+        var vm = new LibraryViewModel(new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
+
+        vm.OnViewportWidthChanged(1840); // maximized 1920 px window minus rail and margins: 11 columns
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+
+        Assert.Equal(11, vm.Rows[0].Row.Count);
+        Assert.Equal(91, vm.Rows.Count);
+    }
+
+    [Fact]
+    public async Task FailedPageRefillsVisibleSlotsAfterRetryDelay()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var failSecondPage = true;
+        _f.Server.LibraryPage = (_, start, count) =>
+        {
+            if (start == 100 && failSecondPage) throw new HttpRequestException("blip");
+            return new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 1000 - start)).Select(Item).ToList(), 1000);
+        };
+        var vm = new LibraryViewModel(new MediaLibrary("lib", "Movies", LibraryKind.Movies), _f.Context with { Time = time }, new ShellViewModel(_f.Context));
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        var failed = new TaskCompletionSource();
+        vm.Items.PageFailed += (_, _) => failed.TrySetResult();
+
+        var row = vm.Rows.First(r => r.Row.Start <= 100 && 100 < r.Row.Start + r.Row.Count);
+        var slot = row.Slots.First(s => s.Index >= 100); // realizing the row asks for page 1, which fails
+        await failed.Task;
+        Assert.Null(slot.Card);
+
+        failSecondPage = false;
+        var loaded = new TaskCompletionSource();
+        vm.Items.RangeLoaded += (_, _) => loaded.TrySetResult();
+        time.Advance(TimeSpan.FromSeconds(2));
+        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.NotNull(slot.Card);
+    }
+
+    [Fact]
+    public async Task AuthExpiredOnPageFetchGoesToLogin()
+    {
+        _f.Server.LibraryPage = (_, start, count) => start == 100
+            ? throw new Jellyfin.AuthExpiredException()
+            : new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 1000 - start)).Select(Item).ToList(), 1000);
+        var vm = new LibraryViewModel(new MediaLibrary("lib", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        var failed = new TaskCompletionSource();
+        vm.Items.PageFailed += (_, _) => failed.TrySetResult();
+
+        _ = vm.Rows.First(r => r.Row.Start <= 100 && 100 < r.Row.Start + r.Row.Count).Slots;
+        await failed.Task;
+
+        Assert.Equal(1, _f.Root.LoginShown);
+    }
+
     [AvaloniaFact]
     public async Task GridRealizesOnlyVisibleRows()
     {

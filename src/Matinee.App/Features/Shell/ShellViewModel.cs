@@ -35,11 +35,14 @@ public sealed class PlaceholderPageViewModel(string title) : PageViewModel
 /// The signed-in frame: the rail (Home, one entry per library, Search; Settings pinned at the bottom) and the page
 /// stack. Nothing touches the network until <see cref="StartAsync"/>, which the view calls once it's on screen.
 /// </summary>
-public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, ICardActions
+public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, ICardActions, IClosable
 {
     private readonly ShellContext _context;
+
+    internal ShellContext Context => _context;
     private Task<IReadOnlyList<MediaLibrary>>? _libraries;
     private bool _started;
+    private bool _railFilled;
 
     public ShellViewModel(ShellContext context)
     {
@@ -85,24 +88,39 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         Selected = Home;
         try
         {
-            var libraries = await GetLibrariesAsync(CancellationToken.None);
-            var index = 1;
-            foreach (var library in libraries) Rail.Insert(index++, LibraryItem(library));
+            await GetLibrariesAsync(CancellationToken.None);
         }
-        catch (Exception e) when (ServerPageViewModel.Unreachable(e))
+        catch (Exception)
         {
-            // Home shows the error and Retry; the rail keeps Home and Search.
+            // Home shows the error (or the guard sends the user to login); the rail keeps Home and Search
+            // until a later fetch (Home's Retry) succeeds.
         }
     }
 
-    /// <summary>The server's libraries, fetched once and shared by the rail and Home. A failed fetch is retried next call.</summary>
+    /// <summary>The server's libraries, fetched once and shared by the rail and Home. A failed fetch is retried on
+    /// the next call; the first successful one also fills the rail.</summary>
     public Task<IReadOnlyList<MediaLibrary>> GetLibrariesAsync(CancellationToken ct)
     {
         var cached = _libraries;
         if (cached is null || cached.IsFaulted || cached.IsCanceled)
-            _libraries = cached = _context.Server.GetLibrariesAsync(CancellationToken.None);
+            _libraries = cached = FetchLibrariesAsync();
         return cached.WaitAsync(ct);
     }
+
+    private async Task<IReadOnlyList<MediaLibrary>> FetchLibrariesAsync()
+    {
+        var libraries = await _context.Server.GetLibrariesAsync(CancellationToken.None); // resumes on the UI thread
+        if (!_railFilled)
+        {
+            _railFilled = true;
+            var index = Rail.IndexOf(Search);
+            foreach (var library in libraries) Rail.Insert(index++, LibraryItem(library));
+        }
+        return libraries;
+    }
+
+    /// <summary>The shell is replaced (sign-out, expiry): stop all page work tied to this session.</summary>
+    public void Close() => Pages.Clear();
 
     public bool TryGoBack()
     {
@@ -130,6 +148,14 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         catch (Exception e) when (ServerPageViewModel.Unreachable(e))
         {
             _context.Notify($"Can't reach {_context.ServerName}.");
+        }
+        catch (InvalidDataException)
+        {
+            _context.Notify("This item has no playable file.");
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            _context.Notify("Couldn't start playback: the server sent an unexpected reply.");
         }
     });
 

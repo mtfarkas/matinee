@@ -155,6 +155,19 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task PlayWithoutPlayableFileShowsNotice()
+    {
+        _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, seriesId: "s")];
+        var home = await Loaded();
+        _f.Server.Throws["GetPlaybackSourceAsync"] = new InvalidDataException("Item ep-1 has no media sources.");
+
+        await home.NextUp[0].PlayCommand.ExecuteAsync(null);
+
+        Assert.Equal(["This item has no playable file."], _f.Notices);
+        Assert.Empty(_f.Launcher.Requests);
+    }
+
+    [Fact]
     public async Task PlayWhenUnreachableShowsNotice()
     {
         _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, seriesId: "s")];

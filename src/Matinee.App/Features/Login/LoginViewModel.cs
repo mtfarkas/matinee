@@ -112,9 +112,13 @@ public sealed partial class LoginViewModel : ObservableObject
         {
             ErrorMessage = "Wrong username or password.";
         }
-        catch (HttpRequestException)
+        catch (Exception e) when (Unreachable(e))
         {
             ErrorMessage = $"Can't reach {_server.ServerName}.";
+        }
+        catch (Exception e) when (UnexpectedReply(e))
+        {
+            ErrorMessage = "Sign-in failed: the server sent an unexpected reply.";
         }
     });
 
@@ -133,9 +137,13 @@ public sealed partial class LoginViewModel : ObservableObject
         {
             ErrorMessage = "Quick Connect is turned off on this server.";
         }
-        catch (HttpRequestException)
+        catch (Exception e) when (Unreachable(e))
         {
             ErrorMessage = $"Can't reach {_server.ServerName}.";
+        }
+        catch (Exception e) when (UnexpectedReply(e))
+        {
+            ErrorMessage = "Quick Connect failed: the server sent an unexpected reply.";
         }
     });
 
@@ -185,6 +193,12 @@ public sealed partial class LoginViewModel : ObservableObject
             IsBusy = false;
         }
     }
+
+    // HttpClient reports its timeout as a TaskCanceledException.
+    private static bool Unreachable(Exception e) => e is HttpRequestException or TaskCanceledException or TimeoutException;
+
+    // A proxy's HTML page, a truncated body, a reply missing fields.
+    private static bool UnexpectedReply(Exception e) => e is System.Text.Json.JsonException or InvalidDataException;
 
     private void OnUi(Action action)
     {

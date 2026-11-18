@@ -98,6 +98,43 @@ public class LoginViewModelTests
     }
 
     [Fact]
+    public async Task SignInTimeoutShowsUnreachableMessage()
+    {
+        var vm = await AtCredentials();
+        _http.EnqueueException(new TaskCanceledException("HttpClient.Timeout of 15 seconds elapsed"));
+        vm.Username = "mate";
+
+        await vm.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal("Can't reach Pi.", vm.ErrorMessage);
+        Assert.Empty(_signedIn);
+    }
+
+    [Fact]
+    public async Task SignInUnexpectedReplyShowsMessage()
+    {
+        var vm = await AtCredentials();
+        _http.EnqueueOk("<html>proxy login page</html>");
+        vm.Username = "mate";
+
+        await vm.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal("Sign-in failed: the server sent an unexpected reply.", vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task QuickConnectTimeoutShowsUnreachableMessage()
+    {
+        var vm = await AtCredentials();
+        _http.EnqueueException(new TaskCanceledException("timeout"));
+
+        await vm.StartQuickConnectCommand.ExecuteAsync(null);
+
+        Assert.Equal("Can't reach Pi.", vm.ErrorMessage);
+        Assert.Equal(LoginStep.Credentials, vm.Step);
+    }
+
+    [Fact]
     public async Task SuccessfulLoginRaisesSignedInOnce()
     {
         var vm = await AtCredentials();

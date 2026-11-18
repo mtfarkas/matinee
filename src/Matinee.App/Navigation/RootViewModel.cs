@@ -11,6 +11,12 @@ public interface IBackNavigable
     bool TryGoBack();
 }
 
+/// <summary>Root content that holds work to stop when it's replaced (the shell's pages).</summary>
+public interface IClosable
+{
+    void Close();
+}
+
 /// <summary>What the main window shows (login or the shell) plus a transient one-line notice.</summary>
 public sealed partial class RootViewModel(
     Func<string?, ObservableObject> createLogin,
@@ -48,6 +54,7 @@ public sealed partial class RootViewModel(
     // SessionGuard can trigger this from a background continuation.
     private void Show(RootScreen screen, ObservableObject content) => OnUi(() =>
     {
+        (Current as IClosable)?.Close();
         Current = content;
         Screen = screen;
     });

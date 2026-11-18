@@ -26,6 +26,8 @@ public abstract partial class PageViewModel : ObservableObject
     /// <summary>Cancelled when the page leaves the stack.</summary>
     protected CancellationToken Lifetime => _lifetime.Token;
 
+    internal bool IsClosed => _lifetime.IsCancellationRequested;
+
     /// <summary>The most recent load, so tests (and callers) can await it.</summary>
     internal Task? CurrentLoad { get; private set; }
 

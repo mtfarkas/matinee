@@ -13,6 +13,14 @@ public sealed class InMemorySecretStore(string? token = null) : ISecretStore
     public void DeleteToken() => Token = null;
 }
 
+/// <summary>An <see cref="ISecretStore"/> whose writes and deletes fail (DPAPI or disk trouble).</summary>
+public sealed class FailingSecretStore(string? token = null) : ISecretStore
+{
+    public string? ReadToken() => token;
+    public void WriteToken(string value) => throw new System.Security.Cryptography.CryptographicException("DPAPI failed");
+    public void DeleteToken() => throw new IOException("token.bin is locked");
+}
+
 /// <summary>A temp data directory, deleted on dispose.</summary>
 public sealed class TempDir : IDisposable
 {

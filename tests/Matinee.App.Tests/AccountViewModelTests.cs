@@ -52,6 +52,34 @@ public sealed class AccountViewModelTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task LateAuthExpiryFromOldSessionDoesNotSignOutNewOne()
+    {
+        var (services, account) = await SignedIn();
+        var oldShell = Assert.IsType<ShellViewModel>(services.Root.Current);
+        oldShell.Selected = oldShell.Search; // a page with work tied to the old session
+        var oldPage = oldShell.Pages.Current!;
+        _http.Enqueue(System.Net.HttpStatusCode.NoContent); // logout
+
+        await account.SignOutCommand.ExecuteAsync(null);
+        Assert.True(oldPage.IsClosed); // the old shell's pages were closed
+
+        var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
+        _http.EnqueueOk("""{"ServerName":"Pi","Version":"10.10.3"}""").EnqueueOk("false")
+            .EnqueueOk("""{"User":{"Id":"user-1","Name":"mate"},"AccessToken":"tok-new"}""");
+        login.ServerAddress = "pi.local:8096";
+        await login.ConnectCommand.ExecuteAsync(null);
+        login.Username = "mate";
+        await login.SignInCommand.ExecuteAsync(null);
+        Assert.Equal(RootScreen.Shell, services.Root.Screen);
+
+        // A slow request from the old shell finally comes back 401.
+        await oldShell.Context.Guard.RunAsync(() => throw new Jellyfin.AuthExpiredException());
+
+        Assert.Equal("tok-new", _secrets.Token);
+        Assert.Equal(RootScreen.Shell, services.Root.Screen);
+    }
+
+    [AvaloniaFact]
     public async Task SignOutStillSignsOutWhenServerUnreachable()
     {
         var (services, account) = await SignedIn();

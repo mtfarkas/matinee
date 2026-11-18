@@ -58,7 +58,7 @@ public sealed class AppServices
         Guard = new SessionGuard(Root, Secrets);
         Launcher = new PendingPlaybackLauncher(Root);
         ImageLoader = new ImageLoader(() => Server, new DiskImageCache(Path.Combine(env.DataDirectory, "images"), Images),
-            new LruCache<string, Bitmap>(48L * 1024 * 1024, b => (long)b.PixelSize.Width * b.PixelSize.Height * 4, disposeEvicted: false));
+            new DisplayTrackedCache<string, Bitmap>(48L * 1024 * 1024, b => (long)b.PixelSize.Width * b.PixelSize.Height * 4));
         RemoteImage.Loader = ImageLoader;
     }
 
@@ -73,7 +73,8 @@ public sealed class AppServices
     public HttpClient Api { get; }
     public HttpClient Images { get; }
     public JellyfinClientInfo Client { get; }
-    public SessionGuard Guard { get; }
+    /// <summary>The current session's guard (a new one per session).</summary>
+    public SessionGuard Guard { get; private set; }
     public IPlaybackLauncher Launcher { get; }
     public TimeProvider Time => Environment.Time;
 
@@ -111,7 +112,8 @@ public sealed class AppServices
         Account = account;
         Session = session;
         Server = new JellyfinServer(Api, session, Client);
-        Guard.Reset();
+        Guard.Retire();
+        Guard = new SessionGuard(Root, Secrets);
     }
 
     private static string AppVersion =>
@@ -130,7 +132,14 @@ public sealed class AppServices
     private async void OnSignedIn(JellyfinSession session, PublicServerInfo server)
     {
         var account = new SavedAccount(server.ServerUri, server.ServerName, session.UserId, session.UserName ?? "");
-        Secrets.WriteToken(session.AccessToken);
+        try
+        {
+            Secrets.WriteToken(session.AccessToken);
+        }
+        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            // Signed in for this run; the next start asks to sign in again.
+        }
         UseSession(account, session);
         Root.ShowShell();
         try
@@ -160,6 +169,9 @@ public sealed class AppServices
             SignOutAsync));
     }
 
+    /// <summary>Last-resort handler for anything a command didn't catch: tell the user instead of crashing.</summary>
+    public void HandleUnhandled(Exception error) => Root.ShowNotice("Something went wrong.");
+
     /// <summary>Revokes the token on the server (best effort, at most a few seconds), forgets the account and token,
     /// and returns to login. Works offline. The device id is kept.</summary>
     public async Task SignOutAsync()
@@ -176,8 +188,16 @@ public sealed class AppServices
                 // The server didn't answer in time; the token is forgotten locally anyway.
             }
         }
-        Secrets.DeleteToken();
-        Accounts.Delete();
+        try
+        {
+            Secrets.DeleteToken();
+            Accounts.Delete();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Signed out for this run regardless; a leftover file is tried again next sign-out.
+        }
+        Guard.Retire();
         Account = null;
         Session = null;
         Server = null;

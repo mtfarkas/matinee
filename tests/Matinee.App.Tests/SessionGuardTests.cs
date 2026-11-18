@@ -38,16 +38,17 @@ public class SessionGuardTests
     }
 
     [Fact]
-    public async Task ResetAllowsTheNextExpiryToBeHandled()
+    public async Task RetiredGuardIgnoresAuthExpiry()
     {
         var probe = new RootProbe();
-        var guard = new SessionGuard(probe.Root, new InMemorySecretStore("tok-abc"));
+        var secrets = new InMemorySecretStore("tok-new");
+        var guard = new SessionGuard(probe.Root, secrets);
 
-        await guard.RunAsync(() => throw new AuthExpiredException());
-        guard.Reset();
+        guard.Retire();
         await guard.RunAsync(() => throw new AuthExpiredException());
 
-        Assert.Equal(2, probe.LoginShown);
+        Assert.Equal(0, probe.LoginShown);
+        Assert.Equal("tok-new", secrets.Token);
     }
 
     [Fact]

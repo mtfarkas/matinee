@@ -70,7 +70,7 @@ public class PagedItemSourceTests
         var source = new PagedItemSource(Fetch(start => start == 100 && fail ? Task.FromException(new HttpRequestException("down")) : Task.CompletedTask), 100, _time);
         await source.InitializeAsync(CancellationToken.None);
         var failed = new TaskCompletionSource();
-        source.PageFailed += _ => failed.TrySetResult();
+        source.PageFailed += (_, _) => failed.TrySetResult();
 
         source.Get(100);
         await failed.Task;
