@@ -4,6 +4,7 @@
         x:Class="Matinee.App.MainWindow"
         x:DataType="nav:RootViewModel"
         Title="Matinee"
+        Icon="/Assets/matinee.ico"
         Width="1280" Height="800" MinWidth="720" MinHeight="480"
         Background="{DynamicResource BgBrush}"
         ExtendClientAreaToDecorationsHint="True"
