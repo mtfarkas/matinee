@@ -22,7 +22,10 @@
 - Plans 1 and 2. Plan 1 deferred minor #1 (zero duration) and plan 2's Esc-in-ComboBox minor belong here.
 - `docs/superpowers/notes/2026-11-17-plan2-feedback.md`.
 
-**Decided by the user for this plan (2026-11-18):** in windowed playback the 40-DIP title bar stays visible above the video (back button, title, caption buttons). Fullscreen hides it, and the video fills the screen.
+**Decided by the user for this plan (2026-11-18):**
+- In windowed playback the 40-DIP title bar stays visible above the video (back button, title, caption buttons). Fullscreen hides it, and the video fills the screen.
+- The controls show on hover: the pointer moving over the video shows them, and the pointer leaving the video hides them.
+- A single click on the video never pauses or resumes. Only the play/pause button and the keys (Space, K, media key) do. A double-click toggles fullscreen.
 
 ## Calls made in this plan (reviewable, not the user's)
 
@@ -32,8 +35,7 @@
 - **Start sequence:** mpv loads paused, the planned tracks are applied on `file-loaded`, then mpv unpauses. That avoids a moment of the wrong audio track.
 - **Seeking:** exact seeks (`absolute+exact`, `relative+exact`). The progress bar seeks on release.
 - **Autoplay:** the countdown is 10 s and starts at end of file, on the end screen. Autoplay off with a next episode → the end screen offers "Play next" without a countdown. Nothing next (a movie, the last episode) → the player closes itself. The next episode and episode-menu picks play with `ResumeChoice.Resume`.
-- **Mouse:** a single click on the video only shows the controls (it doesn't pause); a double-click toggles fullscreen.
-- **Auto-hide:** the controls hide after 3 s without pointer movement, but never while paused, while a menu is open, or while the pointer is over the control bar. The cursor hides with them. The skip button stays visible for its segment's whole length regardless.
+- **Auto-hide:** while the pointer rests over the video, the controls hide after 3 s without movement, but never while paused, while a menu is open, or while the pointer is over the control bar. The cursor hides with them. The skip button stays visible for its segment's whole length regardless.
 - **New settings, without a UI (plan 4 builds the settings page):** seek step, autoplay, hardware decoding, subtitle scale, cache size, and the last volume.
 - **Reporting failures** never interrupt playback. A stream that fails (a revoked token included) closes the player with a notice, and the refreshed page then meets the session guard as usual.
 
@@ -568,7 +570,8 @@ sealed partial class PlayerViewModel : ObservableObject {
   // Commands: TogglePause, SeekBack, SeekForward, SeekTo(double fraction), ToggleMute, SetVolume(int),
   //           ToggleFullscreen, Skip, PlayEpisode(MediaItem), PlayNextNow, CancelUpNext, Close
   bool HandleKey(Key key, KeyModifiers modifiers);   // true when handled
-  void OnPointerMoved();
+  void OnPointerMoved();                      // shows the controls (hover)
+  void OnPointerExited();                     // the pointer left the video area
   Task CloseAsync();                           // session.StopAsync, save Volume to settings, dispose the player; once
   event Action? Closed;                        // after CloseAsync, also on session Finished
   event Action<string>? Failed;                // after CloseAsync, on session Failed
@@ -597,7 +600,8 @@ static string? Buffering(bool stalled, TimeSpan? ahead, double? bytesPerSecond);
 - **Track pickers** use `TrackOption` exactly as the details page does ("Off" first). A selection calls `session.SelectAudio` or `session.SelectSubtitle`.
 - **Labels:** `PositionLabel` and `DurationLabel` use `Labels.Position`; the duration falls back to `Source.Duration`, and then to "--:--".
 - **Marks:** chapters (excluding a chapter at 0) as `Chapter` marks, and segments as `Intro` or `Outro` ranges, all divided by the duration. Empty while the duration is unknown.
-- **Auto-hide:** `OnPointerMoved` shows the controls and restarts a 3 s `time` timer. On expiry they hide unless paused, `IsMenuOpen` or `IsPointerOverControls`. Pausing shows them.
+- **Hover and auto-hide:** `OnPointerMoved` shows the controls and restarts a 3 s `time` timer. On expiry they hide unless paused, `IsMenuOpen` or `IsPointerOverControls`. `OnPointerExited` hides them at once under the same exceptions. Pausing shows them.
+- **Clicks:** nothing in the view model reacts to a single click on the video; there's no click command to bind.
 - **Loading:** `IsLoading` is true from construction until the first load completes, and again while switching episodes.
 
 - [ ] **Step 1: Write failing tests:**
@@ -609,6 +613,8 @@ static string? Buffering(bool stalled, TimeSpan? ahead, double? bytesPerSecond);
     - `MarksPlaceChaptersAndSegmentsAsFractions`
     - `BufferingLabelShowsOnlyWhileStalled` (Review Focus 1)
     - `ControlsHideAfterThreeSecondsWithoutPointerMovement`
+    - `PointerMovingShowsControlsAndLeavingHidesThem`
+    - `PointerLeavingWhilePausedOrMenuOpenKeepsControls`
     - `ControlsStayWhilePausedOrMenuOpenOrPointerOverControls`
     - `SkipLabelFollowsActiveSegment`
     - `SeekButtonsUseConfiguredStep`: `SeekStepSeconds = 30` → `SeekBy(±30 s)` and the label "30".
@@ -673,7 +679,8 @@ sealed class PlayerLauncher(RootViewModel root, Func<PlayRequest, PlayerViewMode
   - **Skip button:** bottom-right, above the bar, while `SkipLabel` is non-null, even when the controls are hidden.
   - **End screen:** when `UpNextTitle` is non-null: "Up next", the title, `UpNextLabel`, a "Play now" button in `Accent`, and "Cancel".
   - Every button is `Focusable="False"`, so Space never "clicks" a focused button and toggles pause a second time.
-  - The pointer moving anywhere calls `OnPointerMoved`; pointer-over on the bars sets `IsPointerOverControls`. The cursor is `None` while the controls are hidden. A double-click on the empty area toggles fullscreen.
+  - The pointer moving anywhere over the overlay calls `OnPointerMoved`; `PointerExited` on the overlay window calls `OnPointerExited`; pointer-over on the bars sets `IsPointerOverControls`. The cursor is `None` while the controls are hidden.
+  - A single click on the empty video area does nothing (it only moves the pointer, which shows the controls). A double-click there toggles fullscreen.
 - **Key routing:** `MainWindow` and `PlayerOverlayWindow` both send `KeyDown` to one handler.
   - While `Root.Player` is non-null → `Player.HandleKey`.
   - Otherwise, the plan 2 behaviour, with Esc moved to the **bubble** route so an open `ComboBox` dropdown or flyout consumes it first (plan 2 minor). Alt+Left and mouse XButton1 stay on the tunnel route.
@@ -687,6 +694,7 @@ sealed class PlayerLauncher(RootViewModel root, Func<PlayRequest, PlayerViewMode
     - `SessionExpiryDuringPlaybackClosesPlayerFirst` (Review Focus 4): `ShowLogin` while playing → `FakePlayer.DisposeCount == 1` and a Stopped report.
     - `ClosingWindowDuringPlaybackStopsPlaybackFirst` (Review Focus 4)
     - `MissingLibMpvShowsNoticeInsteadOfCrashing`: the factory throws `DllNotFoundException`.
+    - `SingleClickOnVideoDoesNotTogglePause`: a pointer press and release on the overlay's empty area → `FakePlayer` not paused; a double-click → `IsFullscreen`.
 
     The headless platform has no native control host, so `ChildCreated` never fires. These tests call `vm.StartAsync(fakePlayer)` themselves.
   - `KeyRoutingTests`:
