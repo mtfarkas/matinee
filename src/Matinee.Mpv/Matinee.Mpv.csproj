@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Matinee.Mpv</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- libmpv pin: shinchiro mpv-winbuild-cmake 20261111, mpv-dev-x86_64-20261111-git-bcde6b93cc.7z. -->
+    <MpvDllSha256>88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b</MpvDllSha256>
+    <MpvDir Condition="'$(MpvDir)' == '' and '$(MATINEE_MPV_DIR)' != ''">$(MATINEE_MPV_DIR)</MpvDir>
+    <MpvDir Condition="'$(MpvDir)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'lib\mpv\libmpv-2.dll'))\lib\mpv</MpvDir>
+    <MpvDll>$([System.IO.Path]::Combine($(MpvDir), 'libmpv-2.dll'))</MpvDll>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Matinee.Mpv.Tests" />
+  </ItemGroup>
+
+  <!-- Copied to every project that references this one (the app and the tests). -->
+  <ItemGroup>
+    <None Include="$(MpvDll)" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" Condition="Exists('$(MpvDll)')" />
+  </ItemGroup>
+
+  <Target Name="CheckLibMpv" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(MpvDll)')"
+           Text="libmpv-2.dll not found. Put the pinned build (shinchiro mpv-winbuild-cmake 20261111, mpv-dev-x86_64) in lib\mpv\ or set MATINEE_MPV_DIR. See README." />
+    <GetFileHash Files="$(MpvDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_MpvDllActualSha256" />
+    </GetFileHash>
+    <Error Condition="'$(_MpvDllActualSha256.ToLowerInvariant())' != '$(MpvDllSha256.ToLowerInvariant())'"
+           Text="libmpv-2.dll at $(MpvDll) has sha256 $(_MpvDllActualSha256.ToLowerInvariant()), expected the pinned $(MpvDllSha256)." />
+  </Target>
+</Project>
