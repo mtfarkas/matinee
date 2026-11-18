@@ -65,8 +65,8 @@ public sealed class DetailsViewModelTests : IDisposable
         vm.SelectedSubtitle = vm.SubtitleOptions.Single(o => o.Subtitle == EngForced);
         await vm.PendingSave!;
 
-        Assert.Equal(new TrackPreference("jpn", SubtitleMode.ForcedOnly, "eng"), _f.Memory.Get("series-1"));
-        Assert.Equal(new TrackPreference("jpn", SubtitleMode.ForcedOnly, "eng"), new Core.Tracks.TrackMemoryStore(_f.DataDirectory).Get("series-1"));
+        Assert.Equal(new TrackPreference("jpn", SubtitleMode.ForcedOnly, "eng", "English Signs"), _f.Memory.Get("series-1"));
+        Assert.Equal(new TrackPreference("jpn", SubtitleMode.ForcedOnly, "eng", "English Signs"), new Core.Tracks.TrackMemoryStore(_f.DataDirectory).Get("series-1"));
     }
 
     [Fact]

@@ -51,6 +51,16 @@ public class JellyfinServerPlaybackTests
     }
 
     [Fact]
+    public async Task SubtitleStreamTitleIsKeptForTrackMemory()
+    {
+        var (source, _) = await LoadSource();
+
+        Assert.Equal("Full Subs [Group]", source.SubtitleTracks[0].StreamTitle);
+        Assert.Equal("Full Subs [Group] - English - SUBRIP", source.SubtitleTracks[0].Title);
+        Assert.Null(source.SubtitleTracks[1].StreamTitle);
+    }
+
+    [Fact]
     public async Task ExternalSubtitleWithoutDeliveryUrlIsBuiltFromIds()
     {
         var (source, _) = await LoadSource();

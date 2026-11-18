@@ -102,6 +102,20 @@ public sealed class TrackMemoryStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task SubtitleTitleRoundTripsAndOldFilesLoadWithoutIt()
+    {
+        var withTitle = new TrackPreference("eng", SubtitleMode.Full, "eng", "Basic Subtitles [iKaos]");
+        var store = new TrackMemoryStore(_dir);
+        store.Set("series-1", withTitle);
+        await store.SaveAsync(CancellationToken.None);
+        Assert.Equal(withTitle, new TrackMemoryStore(_dir).Get("series-1"));
+
+        // A file written before titles were remembered.
+        await File.WriteAllTextAsync(FilePath, """{"series-2":{"AudioLanguage":"eng","SubtitleMode":"Full","SubtitleLanguage":"eng"}}""");
+        Assert.Equal(new TrackPreference("eng", SubtitleMode.Full, "eng"), new TrackMemoryStore(_dir).Get("series-2"));
+    }
+
+    [Fact]
     public async Task CreatesDataDirectoryIfMissing()
     {
         var nested = Path.Combine(_dir, "does", "not", "exist");

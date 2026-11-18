@@ -129,6 +129,60 @@ public class TrackSelectorTests
         Assert.Equal(2, pickedAsDefault.AudioIndex);
     }
 
+    private static SubtitleTrack Named(int index, string lang, string streamTitle, bool forced = false) =>
+        new(index, lang, $"{streamTitle} - display", false, forced, false, null, streamTitle);
+
+    private static readonly SubtitleTrack[] Fansubs =
+    [
+        Named(3, "eng", "Stylized Subtitles [NeoGohan]"),
+        Named(4, "eng", "Signs/Songs [Ploffy]", forced: true),
+        Named(5, "eng", "Basic Subtitles [iKaos]"),
+        Named(6, "und", "English Dubtitles [Hikari]"),
+        Named(7, "jpn", "JP Subtitles [butler]"),
+    ];
+
+    [Fact]
+    public void RememberedSubtitleTitleWinsWithinLanguage()
+    {
+        var remembered = new TrackPreference(null, SubtitleMode.Full, "eng", "Basic Subtitles [iKaos]");
+
+        Assert.Equal(5, TrackSelector.Select([], Fansubs, remembered, Pref(null)).SubtitleIndex);
+    }
+
+    [Fact]
+    public void TitleMatchIsCaseAndSpaceInsensitive()
+    {
+        var remembered = new TrackPreference(null, SubtitleMode.Full, "eng", "  basic subtitles [ikaos] ");
+
+        Assert.Equal(5, TrackSelector.Select([], Fansubs, remembered, Pref(null)).SubtitleIndex);
+    }
+
+    [Fact]
+    public void RememberedTitleFindsTrackWithoutLanguageTag()
+    {
+        var remembered = new TrackPreference(null, SubtitleMode.Full, null, "English Dubtitles [Hikari]");
+
+        Assert.Equal(6, TrackSelector.Select([], Fansubs, remembered, Pref(null)).SubtitleIndex);
+    }
+
+    [Fact]
+    public void UnknownTitleFallsBackToLanguageRules()
+    {
+        var remembered = new TrackPreference(null, SubtitleMode.Full, "eng", "Some Other Group");
+
+        Assert.Equal(3, TrackSelector.Select([], Fansubs, remembered, Pref(null)).SubtitleIndex);
+    }
+
+    [Fact]
+    public void TitleNeverOverridesTheMode()
+    {
+        var forcedOnly = new TrackPreference(null, SubtitleMode.ForcedOnly, "eng", "Basic Subtitles [iKaos]");
+        var off = new TrackPreference(null, SubtitleMode.Off, "eng", "Basic Subtitles [iKaos]");
+
+        Assert.Equal(4, TrackSelector.Select([], Fansubs, forcedOnly, Pref(null)).SubtitleIndex);
+        Assert.Null(TrackSelector.Select([], Fansubs, off, Pref(null)).SubtitleIndex);
+    }
+
     [Fact]
     public void NullPreferenceLanguageDoesNotMatchUndeterminedTracks()
     {

@@ -88,6 +88,7 @@ The user picked **A**. Learning Rust was "a nice bonus", and cross-platform matt
 ### Remembering tracks
 - Stored **per series**, as **audio language + subtitle mode + subtitle language**. Subtitle mode is one of off, forced only, or full.
 - Stored by language, not by track index, because track order varies between episodes.
+- Also stored: the picked subtitle track's title tag (approved by the user on 2026-11-18). It breaks ties between subtitle tracks of the same language and mode, e.g. several full English fansubs, and finds a remembered track that has no language tag. When no track has that title, language + mode apply as before. Still never by index.
 - **Updated** whenever the user changes tracks, either on the details page or mid-playback.
 - **Fallback** when an episode doesn't have the remembered language: the global default languages from settings, then the file's default track.
 - **Movies** use the global defaults. A choice made for one movie isn't remembered beyond that playback.

@@ -15,7 +15,9 @@ public static class TrackSelector
         var audioLanguages = Languages(remembered?.AudioLanguage, defaults.AudioLanguage);
         var subtitleLanguages = Languages(remembered?.SubtitleLanguage, defaults.SubtitleLanguage);
         var mode = remembered?.SubtitleMode ?? defaults.SubtitleMode;
-        return new TrackSelection(SelectAudio(audio, audioLanguages), SelectSubtitle(subs, mode, subtitleLanguages));
+        return new TrackSelection(
+            SelectAudio(audio, audioLanguages),
+            SelectSubtitle(subs, mode, subtitleLanguages, remembered?.SubtitleTitle));
     }
 
     private static int? SelectAudio(IReadOnlyList<AudioTrack> audio, IEnumerable<string> languages)
@@ -29,10 +31,23 @@ public static class TrackSelector
         return (audio.FirstOrDefault(t => t.IsDefault) ?? audio[0]).Index;
     }
 
-    private static int? SelectSubtitle(IReadOnlyList<SubtitleTrack> subs, SubtitleMode mode, IEnumerable<string> languages)
+    private static int? SelectSubtitle(IReadOnlyList<SubtitleTrack> subs, SubtitleMode mode, IEnumerable<string> languages, string? title)
     {
         if (mode == SubtitleMode.Off) return null;
-        foreach (var language in languages)
+        var languageList = languages.ToList();
+
+        // The remembered track by title: first within the preferred languages, then among tracks with no language tag.
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            var eligible = mode == SubtitleMode.ForcedOnly ? subs.Where(t => t.IsForced).ToList() : subs.ToList();
+            foreach (var language in languageList.Append(LanguageCodes.Undetermined))
+            {
+                var named = eligible.FirstOrDefault(t => t.Language == language && SameTitle(t, title));
+                if (named is not null) return named.Index;
+            }
+        }
+
+        foreach (var language in languageList)
         {
             var inLanguage = subs.Where(t => t.Language == language).ToList();
             var match = mode == SubtitleMode.ForcedOnly
@@ -42,6 +57,9 @@ public static class TrackSelector
         }
         return null; // the file's default subtitle is never auto-selected
     }
+
+    private static bool SameTitle(SubtitleTrack track, string title) =>
+        string.Equals((track.StreamTitle ?? track.Title)?.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Preference languages in fallback order, normalized. A missing preference is skipped, never "und".</summary>
     private static IEnumerable<string> Languages(params string?[] preferences) =>

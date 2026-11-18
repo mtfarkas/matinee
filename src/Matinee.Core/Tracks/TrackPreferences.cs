@@ -10,11 +10,14 @@ public static class TrackPreferences
         var audioLanguage = audio is null ? previous?.AudioLanguage : Known(audio.Language);
         return subtitle switch
         {
-            null => new TrackPreference(audioLanguage, SubtitleMode.Off, previous?.SubtitleLanguage),
-            { IsForced: true } => new TrackPreference(audioLanguage, SubtitleMode.ForcedOnly, Known(subtitle.Language)),
-            _ => new TrackPreference(audioLanguage, SubtitleMode.Full, Known(subtitle.Language)),
+            null => new TrackPreference(audioLanguage, SubtitleMode.Off, previous?.SubtitleLanguage, previous?.SubtitleTitle),
+            { IsForced: true } => new TrackPreference(audioLanguage, SubtitleMode.ForcedOnly, Known(subtitle.Language), TitleOf(subtitle)),
+            _ => new TrackPreference(audioLanguage, SubtitleMode.Full, Known(subtitle.Language), TitleOf(subtitle)),
         };
     }
+
+    // The raw title tag is stable across episodes; the display label can change ("- Default").
+    private static string? TitleOf(SubtitleTrack track) => track.StreamTitle ?? track.Title;
 
     private static string? Known(string language)
     {

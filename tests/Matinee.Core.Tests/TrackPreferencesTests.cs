@@ -26,6 +26,26 @@ public class TrackPreferencesTests
         Assert.Equal(new TrackPreference("ger", SubtitleMode.Full, "eng"), TrackPreferences.FromPick(null, EngFull, Previous));
 
     [Fact]
+    public void FromPickStoresTheSubtitleStreamTitle()
+    {
+        var basic = new SubtitleTrack(5, "eng", "Basic Subtitles [iKaos] - English - SUBRIP", false, false, false, null, "Basic Subtitles [iKaos]");
+
+        Assert.Equal(new TrackPreference("jpn", SubtitleMode.Full, "eng", "Basic Subtitles [iKaos]"), TrackPreferences.FromPick(Jpn, basic, null));
+    }
+
+    [Fact]
+    public void FromPickFallsBackToDisplayTitleWhenNoStreamTitle() =>
+        Assert.Equal("English", TrackPreferences.FromPick(Jpn, EngFull with { Title = "English" }, null).SubtitleTitle);
+
+    [Fact]
+    public void FromPickOffKeepsThePreviousTitle()
+    {
+        var previous = new TrackPreference("jpn", SubtitleMode.Full, "eng", "Basic Subtitles [iKaos]");
+
+        Assert.Equal("Basic Subtitles [iKaos]", TrackPreferences.FromPick(Jpn, null, previous).SubtitleTitle);
+    }
+
+    [Fact]
     public void FromPickUndeterminedLanguageStoredAsNull()
     {
         var undAudio = new AudioTrack(1, "und", null, true);

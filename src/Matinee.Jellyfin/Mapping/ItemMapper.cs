@@ -107,7 +107,7 @@ internal static class ItemMapper
             .Where(s => s.Type == "Subtitle")
             .Select(s => new SubtitleTrack(s.Index, LanguageCodes.Normalize(s.Language), s.DisplayTitle ?? s.Title,
                 s.IsDefault, s.IsForced, s.IsExternal,
-                s.IsExternal ? ExternalSubtitleUri(server, itemId, sourceId, s) : null))
+                s.IsExternal ? ExternalSubtitleUri(server, itemId, sourceId, s) : null, s.Title))
             .ToList();
         var chapters = (dto.Chapters ?? [])
             .Select(c => new Chapter(c.Name, TimeSpan.FromTicks(c.StartPositionTicks)))
