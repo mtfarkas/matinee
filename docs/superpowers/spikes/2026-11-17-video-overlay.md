@@ -58,3 +58,16 @@ Date: 2026-11-17 · Plan 1, Task 1 · Code: `spikes/VideoOverlaySpike/` (throwaw
 ## Fallback
 
 The render API fallback (`mpv_render_context_create` with OpenGL into an `OpenGlControlBase`) wasn't tried. Every move/resize, fullscreen and DPI item passes with the child-window + overlay design, once the workarounds above are in place.
+
+## Plan 3 re-check (2026-11-18)
+
+Run by the user on the spike after the resize fix (fix 1), with the debug `log-file` option removed first.
+
+| Item | Result | Notes |
+|---|---|---|
+| Two monitors with different DPI | PASS | Dragging across the boundary, maximize and restore, and fullscreen on each monitor: the overlay matched the window. |
+| HDR10 content looks right | PASS | Windows HDR on, a real HDR10 file, with `target-colorspace-hint=auto`. No need for `yes`. |
+
+**Chosen value:** `target-colorspace-hint=auto` (the app's `ChildWindowSurface`).
+
+The real app also passed maximize: with the 40-DIP title bar kept above the video, the overlay stays below the title bar (the off-screen margin of a maximized window is skipped).

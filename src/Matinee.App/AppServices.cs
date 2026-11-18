@@ -156,7 +156,7 @@ public sealed class AppServices
         }
     }
 
-    /// <summary>mpv target-colorspace-hint. Plan 3 task 1 (the DPI/HDR re-check) settles the value; auto until then.</summary>
+    /// <summary>mpv target-colorspace-hint. auto passed the plan 3 HDR10 re-check (see the spike verdict).</summary>
     private const string ColorspaceHint = "auto";
 
     /// <summary>A player for one request: the session runs over the signed-in server, the series' track memory and the
