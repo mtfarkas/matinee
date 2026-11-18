@@ -47,6 +47,20 @@ public static class Labels
         _ => $"{bitsPerSecond.Value / 1000} kbps",
     };
 
+    /// <summary>"Buffering · 12 s buffered · 3.4 MB/s" while playback is stalled, null otherwise. A missing part is
+    /// dropped; below 1 MB/s the speed reads "850 kB/s" (decimal units).</summary>
+    public static string? Buffering(bool stalled, TimeSpan? ahead, double? bytesPerSecond)
+    {
+        if (!stalled) return null;
+        var parts = new List<string>(3) { "Buffering" };
+        if (ahead is { } a) parts.Add($"{(int)Math.Round(a.TotalSeconds)} s buffered");
+        if (bytesPerSecond is { } speed and > 0)
+            parts.Add(speed >= 1_000_000
+                ? (speed / 1_000_000).ToString("0.#", CultureInfo.InvariantCulture) + " MB/s"
+                : $"{(int)Math.Round(speed / 1000)} kB/s");
+        return string.Join(" · ", parts);
+    }
+
     /// <summary>Watched fraction for a progress bar, or null when there's no resume point or runtime.</summary>
     public static double? Progress(MediaItem item) =>
         item is { ResumePosition: { } resume, Runtime: { } runtime } && resume > TimeSpan.Zero && runtime > TimeSpan.Zero

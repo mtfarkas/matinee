@@ -52,4 +52,13 @@ public class LabelsTests
         Assert.Null(Labels.Progress(Ep(1, 1, null, 10)));
         Assert.Equal(1.0, Labels.Progress(Ep(1, 1, 44, 60)));
     }
+
+    [Fact]
+    public void BufferingLabel()
+    {
+        Assert.Equal("Buffering · 12 s buffered · 3.4 MB/s", Labels.Buffering(true, TimeSpan.FromSeconds(12.4), 3_400_000));
+        Assert.Equal("Buffering · 850 kB/s", Labels.Buffering(true, null, 850_000));
+        Assert.Equal("Buffering", Labels.Buffering(true, null, null));
+        Assert.Null(Labels.Buffering(false, TimeSpan.FromSeconds(12), 3_400_000));
+    }
 }
