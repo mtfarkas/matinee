@@ -134,6 +134,10 @@ public sealed partial class PlayerViewModel : ObservableObject
             await (PendingClose = CloseCoreAsync(e.Message));
             return;
         }
+        catch (Exception e) when (_close is not null && e is OperationCanceledException or ObjectDisposedException)
+        {
+            return; // closed while the first file was loading
+        }
         IsLoading = false;
         OnStateChanged(player.State);
         OnSessionChanged();
@@ -269,7 +273,7 @@ public sealed partial class PlayerViewModel : ObservableObject
             var settings = _settings.Load();
             if (settings.Volume != volume) await _settings.SaveAsync(settings with { Volume = volume }, CancellationToken.None);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Next time starts at the old volume.
         }

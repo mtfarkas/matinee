@@ -36,6 +36,10 @@ public sealed class PlaybackSession
     private ITimer? _countdown;
     private bool _switching;
     private bool _ended;
+    // Work that awaited something re-checks these afterwards: after StopAsync nothing new starts, and a switch to
+    // another item makes anything still running for the old one (the end-of-file handling) stand down.
+    private bool _stopped;
+    private int _generation;
 
     public PlaybackSession(IPlayer player, IMediaServer server, PlaybackPlanner planner, TrackMemoryStore memory,
         Func<AppSettings> settings, TimeProvider time, Action<Action>? post = null)
@@ -231,14 +235,18 @@ public sealed class PlaybackSession
         }
     }
 
+    private bool Superseded(int generation) => _stopped || generation != _generation;
+
     private async Task OnEndedAsync()
     {
-        if (_switching || _ended || _reporter is null) return;
+        if (_stopped || _switching || _ended || _reporter is null) return;
         _ended = true;
+        var generation = _generation;
         var duration = _player.State.Duration ?? Current.Source.Duration;
         await _reporter.StopAsync(Snapshot() with { Position = duration });
 
         var episodes = _episodes is null ? [] : await _episodes;
+        if (Superseded(generation)) return;
         var next = NextEpisodeResolver.Next(episodes, Current.Item.Id);
         if (next is null)
         {
@@ -253,6 +261,7 @@ public sealed class PlaybackSession
 
     private void OnCountdownTick()
     {
+        if (_stopped) return;
         if (Next is not { CountdownLeft: { } left } next || _countdown is null) return;
         left -= Tick;
         Next = next with { CountdownLeft = left };
@@ -264,7 +273,10 @@ public sealed class PlaybackSession
 
     private async Task OnFailedAsync()
     {
+        if (_stopped) return;
+        var generation = _generation;
         if (_reporter is not null) await _reporter.StopAsync();
+        if (Superseded(generation)) return;
         Failed?.Invoke($"Couldn't keep playing {Current.Item.Name}.");
     }
 
@@ -284,8 +296,9 @@ public sealed class PlaybackSession
     /// resume position, and plays it. Concurrent calls load once. Failures raise <see cref="Failed"/>.</summary>
     public async Task PlayEpisodeAsync(MediaItem episode, CancellationToken ct)
     {
-        if (_switching) return;
+        if (_switching || _stopped) return;
         _switching = true;
+        _generation++;
         try
         {
             StopCountdown();
@@ -302,16 +315,21 @@ public sealed class PlaybackSession
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                Failed?.Invoke("Couldn't start the next episode.");
+                if (!_stopped) Failed?.Invoke("Couldn't start the next episode.");
                 return;
             }
+            if (_stopped) return; // closed while planning: the player may already be gone
             try
             {
                 await StartAsync(request, ct);
             }
             catch (PlayerException e)
             {
-                Failed?.Invoke(e.Message);
+                if (!_stopped) Failed?.Invoke(e.Message);
+            }
+            catch (Exception e) when (_stopped && e is OperationCanceledException or ObjectDisposedException)
+            {
+                // Closed while loading.
             }
         }
         finally
@@ -334,7 +352,9 @@ public sealed class PlaybackSession
     /// <summary>Reports Stopped once and stops the countdown. Doesn't dispose the player.</summary>
     public Task StopAsync()
     {
+        _stopped = true;
         StopCountdown();
+        Next = null;
         return _reporter?.StopAsync() ?? Task.CompletedTask;
     }
 }

@@ -85,8 +85,15 @@ public partial class MainWindow : Window
 
     private async Task ClosePlayerThenWindowAsync(Features.Player.PlayerViewModel player)
     {
-        await player.CloseAsync();
-        _closeAfterPlayer = true;
-        Dispatcher.UIThread.Post(Close);
+        try
+        {
+            await player.CloseAsync();
+        }
+        finally
+        {
+            // Whatever happened while stopping, the next close goes through.
+            _closeAfterPlayer = true;
+            Dispatcher.UIThread.Post(Close);
+        }
     }
 }

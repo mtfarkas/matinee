@@ -424,4 +424,40 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Equal(1, closed);
         Assert.Equal(1, _player.DisposeCount);
     }
+
+    [Fact]
+    public async Task CloseDuringFirstLoadIsQuiet()
+    {
+        var loaded = new TaskCompletionSource();
+        _player.LoadBehaviour = _ => loaded.Task;
+        var vm = Vm();
+        string? failure = null;
+        var closed = 0;
+        vm.Failed += m => failure = m;
+        vm.Closed += () => closed++;
+
+        var start = vm.StartAsync(_player);
+        await vm.CloseAsync();
+        loaded.SetCanceled();
+        await start;
+
+        Assert.Null(failure);
+        Assert.Equal(1, closed);
+        Assert.Equal(1, _player.DisposeCount);
+    }
+
+    [Fact]
+    public async Task CloseSurvivesUnwritableSettings()
+    {
+        var vm = await Started();
+        Emit(s => s with { Volume = 55 });
+        Directory.CreateDirectory(Path.Combine(_dir.Path, "settings.json")); // can't be replaced by a file
+        var closed = 0;
+        vm.Closed += () => closed++;
+
+        await vm.CloseAsync();
+
+        Assert.Equal(1, closed);
+        Assert.Equal(1, _player.DisposeCount);
+    }
 }

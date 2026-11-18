@@ -214,4 +214,94 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
         await EndOfFile(session);
         Assert.Equal(1, finished);
     }
+
+    [Fact]
+    public async Task CloseDuringEpisodeSwitchLoadsNothing()
+    {
+        var session = await Play(E1);
+        var plan = new TaskCompletionSource();
+        Server.BeforeCall = (member, _) => member == nameof(IMediaServer.GetPlaybackSourceAsync) ? plan.Task : Task.CompletedTask;
+        string? failure = null;
+        session.Failed += m => failure = m;
+
+        var switching = session.PlayEpisodeAsync(E2, CancellationToken.None);
+        await session.StopAsync();
+        plan.SetResult();
+        await switching;
+
+        Assert.Single(Player.Loads);
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public async Task CloseDuringSwitchLoadIsQuiet()
+    {
+        var session = await Play(E1);
+        var load = new TaskCompletionSource();
+        Player.LoadBehaviour = _ => load.Task;
+        string? failure = null;
+        session.Failed += m => failure = m;
+
+        var switching = session.PlayEpisodeAsync(E2, CancellationToken.None);
+        await session.StopAsync();
+        load.SetCanceled();
+        await switching;
+
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public async Task StopDuringEndOfFileReportCancelsUpNext()
+    {
+        var session = await Play(E1);
+        var stopped = new TaskCompletionSource();
+        Server.BeforeCall = (member, _) => member == Stopped ? stopped.Task : Task.CompletedTask;
+
+        At(TimeSpan.FromMinutes(24), TimeSpan.FromMinutes(24));
+        Player.RaiseEnded();
+        var stop = session.StopAsync();
+        stopped.SetResult();
+        await session.PendingEnd!;
+        await stop;
+
+        Assert.Null(session.Next);
+        Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Single(Player.Loads);
+    }
+
+    [Fact]
+    public async Task EpisodePickDuringEndOfFileReportDoesNotArmCountdown()
+    {
+        var session = await Play(E1);
+        var stopped = new TaskCompletionSource();
+        Server.BeforeCall = (member, _) => member == Stopped ? stopped.Task : Task.CompletedTask;
+
+        At(TimeSpan.FromMinutes(24), TimeSpan.FromMinutes(24));
+        Player.RaiseEnded();
+        var pick = session.PlayEpisodeAsync(E3, CancellationToken.None);
+        Server.BeforeCall = null;
+        stopped.SetResult();
+        await session.PendingEnd!;
+        await pick;
+
+        Assert.Equal("ep3", session.Current.Item.Id);
+        Assert.Null(session.Next);
+        Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Equal(2, Player.Loads.Count);
+        Assert.Equal("ep3", session.Current.Item.Id);
+    }
+
+    [Fact]
+    public async Task FailureAfterStopRaisesNothing()
+    {
+        var session = await Play(E1);
+        string? failure = null;
+        session.Failed += m => failure = m;
+        await session.StopAsync();
+
+        Player.RaiseFailed("The stream stopped before the end.");
+        await session.PendingEnd!;
+
+        Assert.Null(failure);
+    }
 }
