@@ -166,6 +166,41 @@ public class TrackSelectorTests
     }
 
     [Fact]
+    public void TitleMatchIgnoresBracketedCreditsThatChangePerEpisode()
+    {
+        // Real titles from the user's library: the credits in brackets differ between episodes.
+        SubtitleTrack[] later =
+        [
+            Named(3, "eng", "Stylized subtitles"),
+            Named(4, "eng", "Basic subtitles"),
+            Named(5, "eng", "English Dubtitles [Hikari/Ghosty64]"),
+        ];
+        var dub = new TrackPreference(null, SubtitleMode.Full, "eng", "English Dubtitles [Hikari/Mario2109]");
+        var basic = new TrackPreference(null, SubtitleMode.Full, "eng", "Basic Subtitles [iKaos]");
+
+        Assert.Equal(5, TrackSelector.Select([], later, dub, Pref(null)).SubtitleIndex);
+        Assert.Equal(4, TrackSelector.Select([], later, basic, Pref(null)).SubtitleIndex);
+    }
+
+    [Fact]
+    public void ExactTitleBeatsALooseMatch()
+    {
+        SubtitleTrack[] both = [Named(3, "eng", "Basic subtitles"), Named(4, "eng", "Basic Subtitles [iKaos]")];
+        var remembered = new TrackPreference(null, SubtitleMode.Full, "eng", "Basic Subtitles [iKaos]");
+
+        Assert.Equal(4, TrackSelector.Select([], both, remembered, Pref(null)).SubtitleIndex);
+    }
+
+    [Fact]
+    public void TitleThatIsOnlyCreditsDoesNotMatchEverything()
+    {
+        SubtitleTrack[] tracks = [Named(3, "eng", "[GroupA]"), Named(4, "eng", "[GroupB]")];
+        var remembered = new TrackPreference(null, SubtitleMode.Full, "eng", "[GroupB]");
+
+        Assert.Equal(4, TrackSelector.Select([], tracks, remembered, Pref(null)).SubtitleIndex);
+    }
+
+    [Fact]
     public void UnknownTitleFallsBackToLanguageRules()
     {
         var remembered = new TrackPreference(null, SubtitleMode.Full, "eng", "Some Other Group");

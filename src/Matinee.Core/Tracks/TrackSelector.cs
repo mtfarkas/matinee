@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Matinee.Core.Tracks;
 
 /// <summary>
@@ -36,14 +38,26 @@ public static class TrackSelector
         if (mode == SubtitleMode.Off) return null;
         var languageList = languages.ToList();
 
-        // The remembered track by title: first within the preferred languages, then among tracks with no language tag.
+        // The remembered track by title: first within the preferred languages, then among tracks with no language
+        // tag. An exact title wins; otherwise the title without its bracketed credits (fansub credits change per
+        // episode: "English Dubtitles [Hikari/Mario2109]" vs "[Hikari/Ghosty64]"; "Basic Subtitles [iKaos]" vs
+        // "Basic subtitles").
         if (!string.IsNullOrWhiteSpace(title))
         {
             var eligible = mode == SubtitleMode.ForcedOnly ? subs.Where(t => t.IsForced).ToList() : subs.ToList();
-            foreach (var language in languageList.Append(LanguageCodes.Undetermined))
+            var looseTitle = WithoutCredits(title);
+            var searchLanguages = languageList.Append(LanguageCodes.Undetermined).ToList();
+            foreach (var matches in new Func<SubtitleTrack, bool>[]
+                     {
+                         t => string.Equals(TitleOf(t)?.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase),
+                         t => looseTitle.Length > 0 && WithoutCredits(TitleOf(t)) == looseTitle,
+                     })
             {
-                var named = eligible.FirstOrDefault(t => t.Language == language && SameTitle(t, title));
-                if (named is not null) return named.Index;
+                foreach (var language in searchLanguages)
+                {
+                    var named = eligible.FirstOrDefault(t => t.Language == language && matches(t));
+                    if (named is not null) return named.Index;
+                }
             }
         }
 
@@ -58,8 +72,15 @@ public static class TrackSelector
         return null; // the file's default subtitle is never auto-selected
     }
 
-    private static bool SameTitle(SubtitleTrack track, string title) =>
-        string.Equals((track.StreamTitle ?? track.Title)?.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase);
+    private static string? TitleOf(SubtitleTrack track) => track.StreamTitle ?? track.Title;
+
+    /// <summary>"English Dubtitles [Hikari/Mario2109]" → "english dubtitles": bracketed parts removed, spaces
+    /// collapsed, lower case. Empty when the title is nothing but credits.</summary>
+    private static string WithoutCredits(string? title) =>
+        string.IsNullOrWhiteSpace(title)
+            ? ""
+            : string.Join(' ', Regex.Replace(title, @"\[[^\]]*\]|\([^)]*\)|\{[^}]*\}", " ")
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
 
     /// <summary>Preference languages in fallback order, normalized. A missing preference is skipped, never "und".</summary>
     private static IEnumerable<string> Languages(params string?[] preferences) =>
