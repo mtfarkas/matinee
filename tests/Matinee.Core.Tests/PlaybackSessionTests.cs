@@ -49,7 +49,7 @@ public abstract class PlaybackSessionTestBase : IDisposable
 
     protected PlaybackPlanner Planner() => new(Server, Memory, () => Settings.DefaultTracks);
 
-    protected PlaybackSession Session() => new(Player, Server, Planner(), Memory, () => Settings, Time);
+    protected PlaybackSession Session() => new(Player, Server, Planner(), Memory, () => Settings, Time, a => a());
 
     protected static PlayRequest Request(MediaItem item, PlaybackSource? source = null, TrackSelection? tracks = null, TimeSpan start = default) =>
         new(item, source ?? Source(item.Id), tracks ?? new TrackSelection(1, 3), start);

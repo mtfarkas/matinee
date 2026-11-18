@@ -1,0 +1,217 @@
+using Matinee.Core.Playback;
+using Matinee.Core.Tracks;
+
+namespace Matinee.Core.Tests;
+
+public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
+{
+    private static readonly MediaItem E1 = Episode("ep1", 1, 1);
+    private static readonly MediaItem E2 = Episode("ep2", 1, 2);
+    private static readonly MediaItem E3 = Episode("ep3", 2, 1);
+
+    public PlaybackSessionEpisodeTests() => Server.Episodes = _ => [E3, E1, E2];
+
+    private async Task<PlaybackSession> Play(MediaItem item)
+    {
+        var session = Session();
+        await session.StartAsync(Request(item), CancellationToken.None);
+        return session;
+    }
+
+    private async Task EndOfFile(PlaybackSession session)
+    {
+        At(TimeSpan.FromMinutes(24), TimeSpan.FromMinutes(24));
+        Player.RaiseEnded();
+        await session.PendingEnd!;
+    }
+
+    private IReadOnlyList<string> ReportCalls() =>
+        Server.Calls.Where(c => c.StartsWith("ReportPlayback", StringComparison.Ordinal) && !c.StartsWith(Progress, StringComparison.Ordinal)).ToList();
+
+    [Fact]
+    public async Task EpisodesFetchedOncePerSession()
+    {
+        var session = await Play(E1);
+        await session.PlayEpisodeAsync(E2, CancellationToken.None);
+
+        Assert.Equal(1, Count(nameof(IMediaServer.GetEpisodesAsync)));
+        Assert.Equal([E3, E1, E2], session.Episodes);
+    }
+
+    [Fact]
+    public async Task MovieHasNoEpisodes()
+    {
+        var session = await Play(Movie());
+        Assert.Empty(session.Episodes);
+        Assert.Equal(0, Count(nameof(IMediaServer.GetEpisodesAsync)));
+    }
+
+    [Fact]
+    public async Task EndReportsStoppedAtDuration()
+    {
+        var session = await Play(E1);
+        await EndOfFile(session);
+
+        Assert.Equal(1, Count(Stopped));
+        Assert.Equal(TimeSpan.FromMinutes(24), Server.Reports.Last(r => r.ItemId == "ep1").Position);
+    }
+
+    [Fact]
+    public async Task EndOfEpisodeOffersNextWithTenSecondCountdown()
+    {
+        var session = await Play(E1);
+        await EndOfFile(session);
+
+        Assert.Equal(new PlaybackSession.UpNext(E2, TimeSpan.FromSeconds(10)), session.Next);
+        Time.Advance(TimeSpan.FromSeconds(3));
+        Assert.Equal(TimeSpan.FromSeconds(7), session.Next?.CountdownLeft);
+    }
+
+    [Fact]
+    public async Task CountdownExpiryPlaysNextWithUpdatedMemory()
+    {
+        var session = await Play(E1);
+        session.SelectSubtitle(Basic);
+        await EndOfFile(session);
+
+        Time.Advance(TimeSpan.FromSeconds(10));
+        await session.PendingSwitch!;
+
+        Assert.Equal("ep2", session.Current.Item.Id);
+        Assert.Equal(new TrackSelection(1, 4), Player.Loads[^1].Tracks);
+        Assert.Null(session.Next);
+    }
+
+    [Fact]
+    public async Task AutoplayOffOffersNextWithoutCountdown()
+    {
+        Settings = Settings with { AutoplayNext = false };
+        var session = await Play(E1);
+        await EndOfFile(session);
+
+        Assert.Equal(new PlaybackSession.UpNext(E2, null), session.Next);
+        Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Single(Player.Loads);
+    }
+
+    [Fact]
+    public async Task LastEpisodeEndRaisesFinished()
+    {
+        var session = await Play(E3);
+        var finished = 0;
+        session.Finished += () => finished++;
+
+        await EndOfFile(session);
+
+        Assert.Equal(1, finished);
+        Assert.Null(session.Next);
+    }
+
+    [Fact]
+    public async Task MovieEndRaisesFinished()
+    {
+        var session = await Play(Movie());
+        var finished = 0;
+        session.Finished += () => finished++;
+
+        await EndOfFile(session);
+
+        Assert.Equal(1, finished);
+    }
+
+    [Fact]
+    public async Task CancelUpNextStopsCountdown()
+    {
+        var session = await Play(E1);
+        await EndOfFile(session);
+
+        session.CancelUpNext();
+        Time.Advance(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(new PlaybackSession.UpNext(E2, null), session.Next);
+        Assert.Single(Player.Loads);
+    }
+
+    [Fact]
+    public async Task PlayNextNowAndCountdownTogetherLoadNextOnce()
+    {
+        var session = await Play(E1);
+        await EndOfFile(session);
+        var loaded = new TaskCompletionSource();
+        Player.LoadBehaviour = _ => loaded.Task;
+
+        var now = session.PlayNextNowAsync();
+        var again = session.PlayNextNowAsync();
+        Time.Advance(TimeSpan.FromSeconds(10));
+        loaded.SetResult();
+        await Task.WhenAll(now, again);
+
+        Assert.Equal(2, Player.Loads.Count);
+        Assert.Equal("ep2", Player.Loads[^1].StreamUri.Segments[2].TrimEnd('/'));
+    }
+
+    [Fact]
+    public async Task EpisodeJumpReportsStopOnceThenStartsTheOther()
+    {
+        var session = await Play(E1);
+
+        await session.PlayEpisodeAsync(E3, CancellationToken.None);
+
+        Assert.Equal([$"{Playing}(ep1)", $"{Stopped}(ep1)", $"{Playing}(ep3)"], ReportCalls());
+        Assert.Equal("ep3", session.Current.Item.Id);
+    }
+
+    [Fact]
+    public async Task PlayerFailureReportsStopAndRaisesFailed()
+    {
+        var session = await Play(E1);
+        string? failure = null;
+        session.Failed += m => failure = m;
+
+        Player.RaiseFailed("The stream stopped: loading failed");
+        await session.PendingEnd!;
+
+        Assert.Equal("Couldn't keep playing Episode 1.", failure);
+        Assert.Equal(1, Count(Stopped));
+    }
+
+    [Fact]
+    public async Task LoadFailureWhenSwitchingRaisesFailed()
+    {
+        var session = await Play(E1);
+        string? failure = null;
+        session.Failed += m => failure = m;
+        Player.LoadBehaviour = _ => throw new PlayerException("Couldn't open the stream: loading failed");
+
+        await session.PlayEpisodeAsync(E2, CancellationToken.None);
+
+        Assert.Equal("Couldn't open the stream: loading failed", failure);
+    }
+
+    [Fact]
+    public async Task PlanningFailureWhenSwitchingRaisesFailed()
+    {
+        var session = await Play(E1);
+        string? failure = null;
+        session.Failed += m => failure = m;
+        Server.Throws[nameof(IMediaServer.GetPlaybackSourceAsync)] = new HttpRequestException("down");
+
+        await session.PlayEpisodeAsync(E2, CancellationToken.None);
+
+        Assert.Equal("Couldn't start the next episode.", failure);
+    }
+
+    [Fact]
+    public async Task EpisodeListFailureMeansNoAutoplayButPlaybackContinues()
+    {
+        Server.Throws[nameof(IMediaServer.GetEpisodesAsync)] = new HttpRequestException("down");
+        var session = await Play(E1);
+        var finished = 0;
+        session.Finished += () => finished++;
+
+        Assert.Empty(session.Episodes);
+        Assert.Equal(1, Count(Playing));
+        await EndOfFile(session);
+        Assert.Equal(1, finished);
+    }
+}
