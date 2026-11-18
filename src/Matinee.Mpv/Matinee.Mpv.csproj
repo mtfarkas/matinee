@@ -13,6 +13,10 @@
     <InternalsVisibleTo Include="Matinee.Mpv.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Matinee.Core\Matinee.Core.csproj" />
+  </ItemGroup>
+
   <!-- Copied to every project that references this one (the app and the tests). -->
   <ItemGroup>
     <None Include="$(MpvDll)" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" Condition="Exists('$(MpvDll)')" />
