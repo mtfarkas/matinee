@@ -172,7 +172,7 @@ public sealed class PlaybackSession
         var duration = state.Duration ?? (Current.Source.Duration > TimeSpan.Zero ? Current.Source.Duration : (TimeSpan?)null);
         if (duration is null) return;
         _segmentsResolved = true;
-        Segments = SegmentDetector.Resolve(_serverSegments, Current.Source.Chapters, duration.Value, ChapterKeywords.Default);
+        Segments = SegmentDetector.Resolve(_serverSegments, Current.Source.Chapters, duration.Value, _settings().ChapterKeywords);
         Changed?.Invoke();
     }
 

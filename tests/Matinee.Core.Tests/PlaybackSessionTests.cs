@@ -268,4 +268,18 @@ public sealed class PlaybackSessionTests : PlaybackSessionTestBase
         Assert.Equal(1, Count(Stopped));
         Assert.Equal(TimeSpan.FromMinutes(7), Server.Reports[^1].Position);
     }
+
+    [Fact]
+    public async Task SegmentsUseConfiguredKeywords()
+    {
+        var source = Source("ep1", chapters: [new Chapter("Prologue", TimeSpan.Zero), new Chapter("Part A", TimeSpan.FromSeconds(60))]);
+        var withDefaults = Session();
+        await withDefaults.StartAsync(Request(Episode(), source), CancellationToken.None);
+        Assert.Empty(withDefaults.Segments);
+
+        Settings = Settings with { IntroKeywords = ["prologue"] };
+        var configured = Session();
+        await configured.StartAsync(Request(Episode(), source), CancellationToken.None);
+        Assert.Equal([new SkipSegment(SegmentKind.Intro, TimeSpan.Zero, TimeSpan.FromSeconds(60))], configured.Segments);
+    }
 }

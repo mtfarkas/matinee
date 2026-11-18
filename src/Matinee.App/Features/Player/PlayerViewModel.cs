@@ -270,8 +270,9 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         try
         {
-            var settings = _settings.Load();
-            if (settings.Volume != volume) await _settings.SaveAsync(settings with { Volume = volume }, CancellationToken.None);
+            // Only the volume changes: a setting changed elsewhere meanwhile is kept.
+            if (_settings.Load().Volume != volume)
+                await _settings.UpdateAsync(s => s with { Volume = volume }, CancellationToken.None);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
