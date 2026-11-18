@@ -25,6 +25,12 @@ public sealed class LocalMediaServer : IDisposable
 
     public void Add(string path, byte[] body, string contentType) => _files[path] = (body, contentType);
 
+    private readonly ConcurrentDictionary<string, long> _truncate = new();
+
+    /// <summary>Every response for <paramref name="path"/> announces the full length but the connection drops after
+    /// <paramref name="bytes"/> bytes of the file: a stream that dies mid-play.</summary>
+    public void TruncateAfter(string path, long bytes) => _truncate[path] = bytes;
+
     public sealed record Request(string Path, IReadOnlyDictionary<string, string> Headers);
 
     private async Task AcceptLoopAsync()
@@ -95,6 +101,11 @@ public sealed class LocalMediaServer : IDisposable
         var length = file.Body.Length - start;
         var head = $"HTTP/1.1 {status}\r\nContent-Type: {file.ContentType}\r\nContent-Length: {length}\r\nAccept-Ranges: bytes\r\n{extra}\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
+        if (_truncate.TryGetValue(key, out var cut))
+        {
+            if (cut > start) await stream.WriteAsync(file.Body.AsMemory((int)start, (int)(cut - start)));
+            throw new IOException("truncated"); // closes the connection
+        }
         await stream.WriteAsync(file.Body.AsMemory((int)start));
     }
 

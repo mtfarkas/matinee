@@ -123,6 +123,66 @@ public sealed class MpvPlayerTests : IDisposable
     }
 
     [Fact]
+    public async Task StreamThatDiesMidFileFailsInsteadOfEnding()
+    {
+        // A 60 s file whose connection always drops after ~1 s of audio (8 kHz, 16-bit mono = 16 000 bytes/s).
+        _server.Add("/Videos/v2/stream", TestMedia.Wav(60), "audio/wav");
+        _server.TruncateAfter("/Videos/v2/stream", 44 + 16_000);
+        await using var player = CreatePlayer();
+        var ended = 0;
+        string? failure = null;
+        player.Ended += () => Interlocked.Increment(ref ended);
+        player.Failed += m => failure = m;
+
+        await player.LoadAsync(Media(stream: _server.Url("/Videos/v2/stream?static=true")), CancellationToken.None).WaitAsync(Timeout);
+
+        await Eventually(() => failure is not null || Volatile.Read(ref ended) > 0, "Failed or Ended");
+        Assert.Equal(0, Volatile.Read(ref ended));
+        Assert.DoesNotContain(Token, failure);
+    }
+
+    [Fact]
+    public async Task NewLoadResetsPositionAndDuration()
+    {
+        await using var player = CreatePlayer();
+        await player.LoadAsync(Media(TimeSpan.FromSeconds(3)), CancellationToken.None).WaitAsync(Timeout);
+        await Eventually(() => player.State.Duration is not null && player.State.Position >= TimeSpan.FromSeconds(3), "first file");
+
+        var second = player.LoadAsync(Media(TimeSpan.FromSeconds(1)), CancellationToken.None);
+
+        Assert.Null(player.State.Duration);
+        Assert.Equal(TimeSpan.FromSeconds(1), player.State.Position);
+        await second.WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task LastOfQuickSeeksWhilePausedReachesSubscribers()
+    {
+        await using var player = CreatePlayer();
+        PlayerState? last = null;
+        player.StateChanged += s => last = s;
+        await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
+        player.SetPaused(true);
+        await Eventually(() => last is { IsPaused: true }, "paused");
+        await Task.Delay(400);
+
+        player.Seek(TimeSpan.FromSeconds(2));
+        await Task.Delay(50);
+        player.Seek(TimeSpan.FromSeconds(4));
+        await Task.Delay(800);
+
+        Assert.InRange(last!.Position.TotalSeconds, 3.8, 4.2);
+    }
+
+    [Fact]
+    public async Task LoadAfterDisposeThrows()
+    {
+        var player = CreatePlayer();
+        await player.DisposeAsync();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => player.LoadAsync(Media(), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task UnreachableStreamFailsWithoutToken()
     {
         await using var player = CreatePlayer();

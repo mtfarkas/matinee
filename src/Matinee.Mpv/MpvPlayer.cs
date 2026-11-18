@@ -117,6 +117,7 @@ public sealed class MpvPlayer : IPlayer
 
     public async Task LoadAsync(PlayerMedia media, CancellationToken ct)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         var load = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
@@ -127,6 +128,13 @@ public sealed class MpvPlayer : IPlayer
             _endedRaised = false;
             _tracks = [];
         }
+        // A new file: nothing of the previous one's position, duration or cache carries over (volume and mute do).
+        var previous = State;
+        Volatile.Write(ref _state, previous with
+        {
+            Position = media.Start, Duration = null, IsBuffering = false,
+            BufferedAhead = null, BufferedUntil = null, DownloadSpeed = null,
+        });
 
         _mpv.Command("change-list", "http-header-fields", "clr", "");
         foreach (var (name, value) in media.Headers)
@@ -307,6 +315,12 @@ public sealed class MpvPlayer : IPlayer
         SchedulePost(positionOnly: prop is Prop.TimePos or Prop.CacheDuration or Prop.CacheTime or Prop.CacheSpeed);
     }
 
+    /// <summary>How far before the end an end of file still counts as the real end.</summary>
+    private static readonly TimeSpan EndTolerance = TimeSpan.FromSeconds(5);
+
+    /// <summary>mpv reports a connection that dropped mid-file as an ordinary end of file (it plays out the cache, then
+    /// eof-reached). Only an end of file at the end of the duration is <see cref="Ended"/>; earlier, it's
+    /// <see cref="Failed"/> (otherwise the item would be reported watched and the next episode would start).</summary>
     private void RaiseEndedOnce()
     {
         lock (_gate)
@@ -314,7 +328,11 @@ public sealed class MpvPlayer : IPlayer
             if (!_loaded || _endedRaised) return;
             _endedRaised = true;
         }
-        _post(() => Ended?.Invoke());
+        var state = State;
+        if (state.Duration is { } duration && state.Position < duration - EndTolerance)
+            _post(() => Failed?.Invoke("The stream stopped before the end."));
+        else
+            _post(() => Ended?.Invoke());
     }
 
     /// <summary>At most one post in flight; the posted action reads the latest snapshot. Position-only changes (every
