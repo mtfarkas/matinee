@@ -149,7 +149,11 @@ public sealed class StartupTests : IDisposable
         Assert.NotNull(theme);
         var template = theme.Setters.OfType<Avalonia.Styling.Setter>()
             .Single(s => s.Property == Avalonia.Controls.Chrome.WindowDrawnDecorations.TemplateProperty).Value;
-        var overlay = ((Avalonia.Controls.Chrome.IWindowDrawnDecorationsTemplate)template!).Build().Result.Overlay!;
+        var built = ((Avalonia.Controls.Chrome.IWindowDrawnDecorationsTemplate)template!).Build();
+        var overlay = built.Result.Overlay!;
+        // WindowDrawnDecorations wires the clicks of these named parts (the element roles alone do nothing).
+        foreach (var part in new[] { "PART_MinimizeButton", "PART_MaximizeButton", "PART_CloseButton" })
+            Assert.IsType<Button>(built.NameScope.Find(part));
         var parts = new[] { overlay }.Concat(overlay.GetLogicalDescendants()).OfType<Control>().ToList();
         Assert.Equal(
             [Avalonia.Input.WindowDecorationsElementRole.MinimizeButton, Avalonia.Input.WindowDecorationsElementRole.MaximizeButton, Avalonia.Input.WindowDecorationsElementRole.CloseButton],

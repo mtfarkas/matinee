@@ -1,9 +1,15 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- A thin horizontal scroll bar for card rows: a 4-DIP track and thumb that never widen
-       (Fluent's bar expands to full thickness on hover and covered the card titles). -->
+  <!-- Matinee's scroll bar, used by every ScrollViewer: a 4-DIP track and thumb that never widen
+       (Fluent's bar expands to full thickness on hover, covering card titles and content). -->
   <ControlTheme x:Key="ThinScrollBar" TargetType="ScrollBar">
-    <Setter Property="Height" Value="4" />
+    <Style Selector="^:horizontal">
+      <Setter Property="Height" Value="4" />
+    </Style>
+    <Style Selector="^:vertical">
+      <Setter Property="Width" Value="4" />
+      <Setter Property="Margin" Value="0,4,3,4" />
+    </Style>
     <Setter Property="Template">
       <ControlTemplate>
         <Border Background="{DynamicResource StrokeBrush}" CornerRadius="2">

@@ -95,6 +95,30 @@ public sealed class LayoutBehaviourTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task PageScrollBarsAreThinAndDoNotThicken()
+    {
+        _f.Server.Episodes = _ => Enumerable.Range(1, 120).Select(Episode).ToList();
+        var shell = new ShellViewModel(_f.Context);
+        var season = new SeasonViewModel(
+            new MediaItem("season-1", "Season 1", MediaItemKind.Season, "s", "Show", 1, null, null, null, false),
+            _f.Context, shell, ct => _f.Server.GetEpisodesAsync("s", ct));
+        await season.OnNavigatedToAsync(CancellationToken.None);
+        var view = new SeasonView { DataContext = season };
+        Show(view);
+        var bar = view.GetVisualDescendants().OfType<ScrollBar>().First(b => b.Orientation == Orientation.Vertical && b.IsVisible);
+        var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+        var before = (bar.Bounds.Width, thumb.Bounds.Width);
+
+        ((IPseudoClasses)bar.Classes).Set(":pointerover", true);
+        bar.SetValue(ScrollBar.AllowAutoHideProperty, false);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(before, (bar.Bounds.Width, thumb.Bounds.Width));
+        Assert.InRange(thumb.Bounds.Width, 1, 6);
+        Assert.True(thumb.Bounds.Height > 10); // a real thumb, not collapsed
+    }
+
+    [AvaloniaFact]
     public async Task GoingBackToASeasonKeepsItsScrollPosition()
     {
         _f.Server.Episodes = _ => Enumerable.Range(1, 120).Select(Episode).ToList();
