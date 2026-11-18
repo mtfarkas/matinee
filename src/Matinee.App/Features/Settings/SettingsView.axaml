@@ -1,0 +1,166 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Matinee.App.Features.Settings"
+             xmlns:fmt="using:Matinee.App.Formatting"
+             xmlns:core="using:Matinee.Core"
+             x:Class="Matinee.App.Features.Settings.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.settingsCard">
+      <Setter Property="Padding" Value="24" />
+      <Setter Property="CornerRadius" Value="{DynamicResource CardRadius}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    </Style>
+    <!-- Controls sit on a Surface card, so they need the next step up to show their edges. -->
+    <Style Selector="Border.settingsCard ComboBox, Border.settingsCard Button, Border.settingsCard TextBox">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+    </Style>
+    <!-- One setting per row: label (and caption) on the left, the control on the right. -->
+    <Style Selector="Grid.settingRow">
+      <Setter Property="MinHeight" Value="40" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer>
+    <StackPanel Margin="40,32" Spacing="20" MaxWidth="640" HorizontalAlignment="Left">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="display" Text="Settings" />
+        <TextBlock Classes="caption" Text="Changes apply from the next video." />
+      </StackPanel>
+
+      <!-- Playback -->
+      <Border Classes="settingsCard">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="title" Text="Playback" />
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Seek step" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Width="140" ItemsSource="{Binding SeekStepChoices}" SelectedItem="{Binding SeekStepSeconds}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding StringFormat='{}{0} s'}" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Play the next episode automatically" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoplayNext}" OnContent="" OffContent="" />
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="Hardware decoding" />
+              <TextBlock Classes="caption" Text="Turn off if video shows glitches." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding HardwareDecoding}" OnContent="" OffContent="" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Languages -->
+      <Border Classes="settingsCard">
+        <StackPanel Spacing="12">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="title" Text="Languages" />
+            <TextBlock Classes="caption" Text="Used for movies, and for a show until you pick tracks for it." />
+          </StackPanel>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Audio" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Width="240" ItemsSource="{Binding AudioLanguages}" SelectedItem="{Binding AudioLanguage}" />
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Subtitles" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Width="240" ItemsSource="{Binding SubtitleModes}" SelectedItem="{Binding SubtitleMode}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="core:SubtitleMode">
+                  <TextBlock Text="{Binding Converter={x:Static fmt:Labels.SubtitleModeLabel}}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Subtitle language" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Width="240" ItemsSource="{Binding SubtitleLanguages}" SelectedItem="{Binding SubtitleLanguage}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Subtitles -->
+      <Border Classes="settingsCard">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="title" Text="Subtitles" />
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Size" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+              <Slider Width="200" Minimum="50" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True"
+                      Value="{Binding SubtitleSizePercent}" VerticalAlignment="Center" />
+              <TextBlock Width="48" Text="{Binding SubtitleSizePercent, StringFormat='{}{0} %'}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Network -->
+      <Border Classes="settingsCard">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="title" Text="Network" />
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="Cache" />
+              <TextBlock Classes="caption" Text="More helps remote playback; uses memory while a video plays." />
+            </StackPanel>
+            <ComboBox Grid.Column="1" Width="140" ItemsSource="{Binding CacheChoices}" SelectedItem="{Binding CacheMiB}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding StringFormat='{}{0} MB'}" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Skip intro and credits -->
+      <Border Classes="settingsCard">
+        <StackPanel Spacing="12">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="title" Text="Skip intro and credits" />
+            <TextBlock Classes="caption" TextWrapping="Wrap"
+                       Text="When the server has no intro markers, chapters with these names get a skip button. Separate names with commas." />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Intro chapters" />
+            <TextBox x:Name="IntroBox" Text="{Binding IntroKeywordsText}">
+              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding CommitKeywordsCommand}" /></TextBox.KeyBindings>
+            </TextBox>
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Credits chapters" />
+            <TextBox x:Name="OutroBox" Text="{Binding OutroKeywordsText}">
+              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding CommitKeywordsCommand}" /></TextBox.KeyBindings>
+            </TextBox>
+          </StackPanel>
+          <Button HorizontalAlignment="Left" Content="Reset to defaults" Command="{Binding ResetKeywordsCommand}" />
+        </StackPanel>
+      </Border>
+
+      <!-- Account -->
+      <Border Classes="settingsCard">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="title" Text="Account" />
+          <StackPanel Spacing="2">
+            <TextBlock Text="{Binding UserName, StringFormat='Signed in as {0}'}" />
+            <TextBlock Classes="muted" Text="{Binding ServerName}" />
+            <TextBlock Classes="caption" Text="{Binding ServerAddress}" />
+          </StackPanel>
+          <Button HorizontalAlignment="Left" Content="Sign out" Command="{Binding SignOutCommand}" />
+        </StackPanel>
+      </Border>
+
+      <!-- About -->
+      <Border Classes="settingsCard">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="title" Text="About" />
+          <TextBlock Text="{Binding VersionLabel}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap"
+                     Text="Plays video through libmpv (GPL). See THIRD-PARTY-NOTICES.md next to Matinee.exe." />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

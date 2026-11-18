@@ -89,12 +89,8 @@ internal sealed class SettingsFile
                 SettingsLimits.MinSubtitleScale, SettingsLimits.MaxSubtitleScale),
             CacheMiB = Math.Clamp(CacheMiB ?? d.CacheMiB, SettingsLimits.MinCacheMiB, SettingsLimits.MaxCacheMiB),
             Volume = Math.Clamp(Volume ?? d.Volume, 0, 100),
-            IntroKeywords = IntroKeywords is null ? d.IntroKeywords : Keywords(IntroKeywords),
-            OutroKeywords = OutroKeywords is null ? d.OutroKeywords : Keywords(OutroKeywords),
+            IntroKeywords = IntroKeywords is null ? d.IntroKeywords : Segments.ChapterKeywords.Normalize(IntroKeywords),
+            OutroKeywords = OutroKeywords is null ? d.OutroKeywords : Segments.ChapterKeywords.Normalize(OutroKeywords),
         };
     }
-
-    /// <summary>Trimmed, lowercased, no empty entries, no duplicates. An empty list stays empty: "none".</summary>
-    public static IReadOnlyList<string> Keywords(IEnumerable<string?> entries) =>
-        entries.Select(e => e?.Trim().ToLowerInvariant() ?? "").Where(e => e.Length > 0).Distinct().ToList();
 }

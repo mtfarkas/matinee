@@ -1,0 +1,161 @@
+using System.Reflection;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Matinee.App.Features.Shell;
+using Matinee.App.Formatting;
+using Matinee.App.Navigation;
+using Matinee.Core;
+using Matinee.Core.Segments;
+using Matinee.Core.Settings;
+
+namespace Matinee.App.Features.Settings;
+
+/// <summary>
+/// Settings: playback, default languages, subtitles, network cache, skip-intro chapter names, the account, About.
+/// Each change is saved at once and only that setting is written (<see cref="SettingsStore.UpdateAsync"/>), so a
+/// value the player saved meanwhile (the volume) survives. The player reads settings when a video starts.
+/// </summary>
+public sealed partial class SettingsViewModel(ShellContext context) : PageViewModel
+{
+    private static readonly int[] SeekSteps = [5, 10, 15, 30, 60];
+    private static readonly int[] CacheSizes = [150, 300, 500, 1000];
+    private static readonly LanguageOption FileDefault = new(null, "File default");
+    private static readonly LanguageOption NoLanguage = new(null, "None");
+
+    private bool _loading;
+
+    [ObservableProperty] public partial IReadOnlyList<int> SeekStepChoices { get; private set; } = SeekSteps;
+    [ObservableProperty] public partial int SeekStepSeconds { get; set; }
+    [ObservableProperty] public partial bool AutoplayNext { get; set; }
+    [ObservableProperty] public partial bool HardwareDecoding { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<LanguageOption> AudioLanguages { get; private set; } = [];
+    [ObservableProperty] public partial LanguageOption? AudioLanguage { get; set; }
+    [ObservableProperty] public partial SubtitleMode SubtitleMode { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<LanguageOption> SubtitleLanguages { get; private set; } = [];
+    [ObservableProperty] public partial LanguageOption? SubtitleLanguage { get; set; }
+    [ObservableProperty] public partial int SubtitleSizePercent { get; set; } = 100;
+    [ObservableProperty] public partial IReadOnlyList<int> CacheChoices { get; private set; } = CacheSizes;
+    [ObservableProperty] public partial int CacheMiB { get; set; }
+    [ObservableProperty] public partial string IntroKeywordsText { get; set; } = "";
+    [ObservableProperty] public partial string OutroKeywordsText { get; set; } = "";
+
+    public IReadOnlyList<SubtitleMode> SubtitleModes { get; } = [SubtitleMode.Off, SubtitleMode.ForcedOnly, SubtitleMode.Full];
+
+    public string ServerName => context.Account?.ServerName ?? context.ServerName;
+    public string UserName => context.Account?.UserName ?? "";
+    public string ServerAddress => context.Account?.ServerAddress ?? "";
+
+    public string VersionLabel { get; } = "Matinee " + (typeof(SettingsViewModel).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "");
+
+    /// <summary>The last save started by a change (tests await it).</summary>
+    internal Task? PendingSave { get; private set; }
+
+    public override Task OnNavigatedToAsync(CancellationToken ct)
+    {
+        var s = context.Settings.Load();
+        _loading = true;
+        try
+        {
+            SeekStepChoices = WithValue(SeekSteps, s.SeekStepSeconds);
+            SeekStepSeconds = s.SeekStepSeconds;
+            AutoplayNext = s.AutoplayNext;
+            HardwareDecoding = s.HardwareDecoding;
+            AudioLanguages = Languages(FileDefault, s.DefaultTracks.AudioLanguage);
+            AudioLanguage = Pick(AudioLanguages, s.DefaultTracks.AudioLanguage);
+            SubtitleMode = s.DefaultTracks.SubtitleMode;
+            SubtitleLanguages = Languages(NoLanguage, s.DefaultTracks.SubtitleLanguage);
+            SubtitleLanguage = Pick(SubtitleLanguages, s.DefaultTracks.SubtitleLanguage);
+            SubtitleSizePercent = (int)Math.Round(s.SubtitleScale * 100);
+            CacheChoices = WithValue(CacheSizes, s.CacheMiB);
+            CacheMiB = s.CacheMiB;
+            IntroKeywordsText = string.Join(", ", s.IntroKeywords);
+            OutroKeywordsText = string.Join(", ", s.OutroKeywords);
+        }
+        finally
+        {
+            _loading = false;
+        }
+        return Task.CompletedTask;
+    }
+
+    private static IReadOnlyList<int> WithValue(int[] choices, int value) =>
+        choices.Contains(value) ? choices : [.. choices.Append(value).Order()];
+
+    /// <summary>The "none" entry, then the stored language if it isn't a known one, then every known language.</summary>
+    private static IReadOnlyList<LanguageOption> Languages(LanguageOption none, string? stored)
+    {
+        var list = new List<LanguageOption> { none };
+        if (stored is { Length: > 0 } && LanguageNames.For(stored) is var option && !LanguageNames.All.Contains(option))
+            list.Add(option);
+        list.AddRange(LanguageNames.All);
+        return list;
+    }
+
+    private static LanguageOption Pick(IReadOnlyList<LanguageOption> options, string? stored) =>
+        stored is { Length: > 0 } ? options.First(o => o.Code == LanguageCodes.Normalize(stored)) : options[0];
+
+    partial void OnSeekStepSecondsChanged(int value) => Save(s => s with { SeekStepSeconds = value });
+    partial void OnAutoplayNextChanged(bool value) => Save(s => s with { AutoplayNext = value });
+    partial void OnHardwareDecodingChanged(bool value) => Save(s => s with { HardwareDecoding = value });
+    partial void OnCacheMiBChanged(int value) => Save(s => s with { CacheMiB = value });
+    partial void OnSubtitleSizePercentChanged(int value) => Save(s => s with { SubtitleScale = value / 100.0 });
+
+    partial void OnAudioLanguageChanged(LanguageOption? value)
+    {
+        if (value is not null) Save(s => s with { DefaultTracks = s.DefaultTracks with { AudioLanguage = value.Code } });
+    }
+
+    partial void OnSubtitleModeChanged(SubtitleMode value) =>
+        Save(s => s with { DefaultTracks = s.DefaultTracks with { SubtitleMode = value } });
+
+    partial void OnSubtitleLanguageChanged(LanguageOption? value)
+    {
+        if (value is not null) Save(s => s with { DefaultTracks = s.DefaultTracks with { SubtitleLanguage = value.Code } });
+    }
+
+    /// <summary>Applies the two keyword fields (on leaving the field, or Enter).</summary>
+    [RelayCommand]
+    public void CommitKeywords()
+    {
+        var intro = ChapterKeywords.Normalize(IntroKeywordsText.Split(','));
+        var outro = ChapterKeywords.Normalize(OutroKeywordsText.Split(','));
+        ShowKeywords(intro, outro);
+        Save(s => s with { IntroKeywords = intro, OutroKeywords = outro });
+    }
+
+    [RelayCommand]
+    private void ResetKeywords()
+    {
+        ShowKeywords(ChapterKeywords.Default.Intro, ChapterKeywords.Default.Outro);
+        Save(s => s with { IntroKeywords = ChapterKeywords.Default.Intro, OutroKeywords = ChapterKeywords.Default.Outro });
+    }
+
+    private void ShowKeywords(IReadOnlyList<string> intro, IReadOnlyList<string> outro)
+    {
+        IntroKeywordsText = string.Join(", ", intro);
+        OutroKeywordsText = string.Join(", ", outro);
+    }
+
+    private void Save(Func<AppSettings, AppSettings> change)
+    {
+        if (_loading) return;
+        PendingSave = SaveQuietlyAsync(change);
+    }
+
+    private async Task SaveQuietlyAsync(Func<AppSettings, AppSettings> change)
+    {
+        try
+        {
+            await context.Settings.UpdateAsync(change, CancellationToken.None);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            context.Notify("Couldn't save the setting.");
+        }
+    }
+
+    /// <summary>Revokes the token on the server (best effort), forgets the account and token, back to login.</summary>
+    [RelayCommand]
+    private Task SignOutAsync() => context.SignOutAsync?.Invoke() ?? Task.CompletedTask;
+}

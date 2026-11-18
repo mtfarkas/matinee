@@ -6,6 +6,10 @@ public sealed record ChapterKeywords(IReadOnlyList<string> Intro, IReadOnlyList<
     public static ChapterKeywords Default { get; } = new(
         ["intro", "opening", "op"],
         ["outro", "ending", "ed", "credits", "end credits"]);
+
+    /// <summary>Trimmed, lowercased, no empty entries, no duplicates. An empty list stays empty: "none".</summary>
+    public static IReadOnlyList<string> Normalize(IEnumerable<string?> entries) =>
+        entries.Select(e => e?.Trim().ToLowerInvariant() ?? "").Where(e => e.Length > 0).Distinct().ToList();
 }
 
 /// <summary>
