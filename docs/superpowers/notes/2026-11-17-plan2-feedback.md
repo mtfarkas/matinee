@@ -14,7 +14,7 @@ Found by the user against the real server. Work on these later; nothing here is 
 
 ## UX changes
 
-2. **A custom title bar** instead of the native window frame. This interacts with the video overlay window from the plan 1 spike (WM_NCACTIVATE handling, fullscreen), so plan it together with plan 3's player window.
+2. **A custom title bar** instead of the native window frame. This interacts with the video overlay window from the plan 1 spike (WM_NCACTIVATE handling, fullscreen), so plan it together with plan 3's player window. **Plan 3:** the player keeps this title bar above the video in windowed playback (user decision, 2026-11-18) and hides it in fullscreen; the overlay window sits below it. Still to check by hand: the activation handling with the drawn caption buttons, and fullscreen with them.
 3. **A visible back button** on pushed pages (series, season, details). Esc, mouse back and Alt+Left work, but there's no visual cue.
 4. **Search results for episodes** show only the show's title, so the user can't tell what matched. Show the episode name (and "S1 E2") on episode results, at least.
 
@@ -37,7 +37,7 @@ The fix pass hasn't started. Each fix gets a failing test first. The executor's 
 6. **Evicted bitmaps aren't disposed** (`disposeEvicted: false`), and native Skia memory may grow without bound while scrolling. Measure in a Release build. If needed, dispose evicted bitmaps nothing displays, or add GC memory pressure.
 
 **Minor (deferred unless cheap):**
-- Esc navigates back while a ComboBox dropdown is open.
+- **Done in plan 3:** Esc navigates back while a ComboBox dropdown is open (Esc now goes back on the bubble route; `KeyRoutingTests`).
 - `IsLoading` isn't shown anywhere, so slow loads look like hangs.
 - `DiskImageCache` race edge cases.
 - `RemoteImage` reads DPI scaling before the image is attached, so posters can come out blurry at 125–150 %.

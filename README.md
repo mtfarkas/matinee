@@ -6,8 +6,8 @@ direct-plays through mpv and never asks the server to transcode.
 Matinee is for people whose server can't, or shouldn't, transcode (a Raspberry Pi, say). It aims for an
 Infuse-like experience: quick to open, light on resources, and out of the way while you watch.
 
-> **Status: early development.** Signing in and browsing work. Playback (mpv) is the next milestone, so for now
-> pressing Play only says so. Windows 10/11 x64 first.
+> **Status: early development.** Signing in, browsing and playback work. A settings page, a performance pass and
+> packaging come next. Windows 10/11 x64 first.
 
 ## Features
 
@@ -22,11 +22,33 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
   from episode to episode, and never by track number.
 - Images are requested resized and cached on disk and in memory (with a bounded memory budget), at most four
   downloads at a time, so a modest server isn't flooded.
+- **Playback through libmpv**, always direct play: mpv's own GPU renderer (D3D11) with hardware decoding, and
+  Matinee's controls drawn in an overlay window above the video. The controls show when you move the pointer over
+  the video and hide when it rests or leaves.
+  - Pause and resume, seek by a step (10 s by default), a progress bar with chapter and intro/credits marks,
+    volume and mute, fullscreen.
+  - Switch audio and subtitles while playing; for a series the choice is remembered, as on the details page.
+  - "Skip intro" / "Skip credits" from Jellyfin's media segments, or from chapter names.
+  - A season and episode menu, and autoplay of the next episode after a 10 s countdown.
+  - Playback start, progress, pause and stop are reported to the server, so resume points and watched marks match
+    the web app.
+  - While stalled, a buffering line shows how much is buffered and the download speed.
 
 **Planned:**
-- Playback through libmpv: hardware decoding, HDR, overlay controls, skip intro/credits, autoplay next, and
-  progress sync with the server.
 - A settings page, a performance pass, and packaging.
+
+## Player keys
+
+| Key | Action |
+|---|---|
+| Space, K, media play/pause | Pause / resume |
+| Left / Right | Seek back / forward by the step |
+| Up / Down | Volume up / down |
+| M | Mute |
+| F, F11, double-click | Fullscreen |
+| Esc | Close a menu, then leave fullscreen, then stop playback |
+
+A single click on the video never pauses.
 
 ## Requirements
 
@@ -41,27 +63,36 @@ dotnet build Matinee.slnx
 dotnet run --project src/Matinee.App
 ```
 
-Run the tests (Core, the Jellyfin client, and the app's view models plus headless UI tests):
+Run the tests (Core, the Jellyfin client, the mpv wrapper against the real libmpv, and the app's view models plus
+headless UI tests):
 
 ```bash
 dotnet test Matinee.slnx
 ```
 
-Matinee keeps its local data in `%LOCALAPPDATA%\Matinee`: settings, the account (without the token), per-show track
-memory, the token encrypted with DPAPI, and the image cache.
+Matinee keeps its local data in `%LOCALAPPDATA%\Matinee`: settings (including the player's seek step, autoplay,
+hardware decoding, subtitle size, cache size and last volume), the account (without the token), per-show track
+memory, the token encrypted with DPAPI, and the image cache. mpv never writes a log file.
 
 ### libmpv
 
-libmpv isn't in this repository. The video overlay spike under `spikes/` expects a `libmpv-2.dll` in `lib/mpv/`
-(git-ignored). The pinned build is the `mpv-dev-x86_64` asset from
-[shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake/releases), release `20261111`.
+libmpv isn't in this repository, and the build never downloads it. Get the pinned build: the
+`mpv-dev-x86_64-20261111-git-bcde6b93cc.7z` asset from
+[shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake/releases), release `20261111`, and
+put its `libmpv-2.dll` in `lib/mpv/` (git-ignored).
+
+The build looks for the DLL in `%MATINEE_MPV_DIR%` when that's set, otherwise in the nearest `lib\mpv\` at or above
+the project folder (so git worktrees use the main checkout's copy). It stops with an error when the DLL is missing,
+or when its sha256 isn't the pinned
+`88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b`, and copies it next to the app and the tests.
 
 ## Project layout
 
 | Path | What it is |
 |---|---|
-| `src/Matinee.Core` | Models, track selection and memory, skip-segment detection, next-episode logic, settings. No UI or platform code. |
+| `src/Matinee.Core` | Models, track selection and memory, skip-segment detection, next-episode logic, playback session and reporting, settings. No UI or platform code. |
 | `src/Matinee.Jellyfin` | The Jellyfin API client, behind an `IMediaServer` interface so other servers can be added later. |
+| `src/Matinee.Mpv` | The libmpv binding and the mpv player (video surface, header auth, track mapping). |
 | `src/Matinee.App` | The Avalonia app. |
 | `tests/` | xUnit tests for each project. |
 | `spikes/VideoOverlaySpike` | A throwaway proof of the mpv video and overlay window approach. |
@@ -72,7 +103,8 @@ The design is in [docs/superpowers/specs/2026-11-17-matinee-design.md](docs/supe
 ## Privacy
 
 Matinee talks only to the server you sign in to. The access token is sent only in the `Authorization` header, never
-in a URL, and it's never written to logs.
+in a URL, and it's never written to logs. mpv gets it the same way, as an HTTP header, and its log lines are
+redacted.
 
 ## License
 
