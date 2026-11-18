@@ -89,7 +89,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(1, settings.SeekStepSeconds);
         Assert.Equal(32, settings.CacheMiB);
-        Assert.Equal(3.0, settings.SubtitleScale);
+        Assert.Equal(2.0, settings.SubtitleScale);
         Assert.Equal(100, settings.Volume);
     }
 

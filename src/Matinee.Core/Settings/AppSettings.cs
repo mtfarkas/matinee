@@ -57,5 +57,5 @@ public static class SettingsLimits
 {
     public const int MinSeekStep = 1, MaxSeekStep = 600;
     public const int MinCacheMiB = 32, MaxCacheMiB = 4096;
-    public const double MinSubtitleScale = 0.5, MaxSubtitleScale = 3.0;
+    public const double MinSubtitleScale = 0.5, MaxSubtitleScale = 2.0; // the Settings slider's range (50–200 %)
 }

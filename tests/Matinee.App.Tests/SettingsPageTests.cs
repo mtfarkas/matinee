@@ -175,4 +175,33 @@ public sealed class SettingsPageTests : IDisposable
         Assert.Equal(new LanguageOption("hun", "Hungarian"), LanguageNames.For("hu"));
         Assert.Equal(LanguageNames.All.OrderBy(l => l.Label, StringComparer.CurrentCulture).ToList(), LanguageNames.All);
     }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task OpeningAndLeavingThePageWritesNothing()
+    {
+        // The view's controls (ComboBoxes, the slider) must not write back coerced or stale values on attach or detach.
+        await _f.Settings.SaveAsync(AppSettings.Default with
+        {
+            SeekStepSeconds = 20,
+            CacheMiB = 32,
+            SubtitleScale = 2.5,
+            DefaultTracks = new TrackPreference("qaa", SubtitleMode.Full, "hun"),
+        }, CancellationToken.None);
+        var before = await File.ReadAllBytesAsync(SettingsFile);
+        var page = await Loaded();
+
+        var window = new Avalonia.Controls.Window { Width = 800, Height = 1400, Content = new SettingsView { DataContext = page } };
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.Content = null;
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        if (page.PendingSave is { } save) await save;
+
+        Assert.Equal(before, await File.ReadAllBytesAsync(SettingsFile));
+        Assert.Equal(20, page.SeekStepSeconds);
+        Assert.Equal(32, page.CacheMiB);
+        Assert.Equal("qaa", page.AudioLanguage?.Code);
+        Assert.Equal("hun", page.SubtitleLanguage?.Code);
+    }
 }
