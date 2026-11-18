@@ -42,7 +42,9 @@ public sealed class OverlayLink : IDisposable
         overlay.ShowInTaskbar = false;
         overlay.ShowActivated = false;   // Show(owner) would otherwise activate the overlay
         overlay.CanResize = false;
-        overlay.Background ??= new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); // 1/255 alpha: still hit-tested
+        // 1/255 alpha: invisible but still hit-tested. Assigned outright: the theme already gives every Window an opaque
+        // background, which would cover the video.
+        overlay.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
 
         _mainHook = MainWndProc;
         _overlayHook = OverlayWndProc;

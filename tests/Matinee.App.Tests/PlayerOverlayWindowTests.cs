@@ -56,4 +56,18 @@ public class PlayerOverlayWindowTests
         Assert.False(overlay.IsVisible);
         Assert.False(main.IsVisible);
     }
+
+    [AvaloniaFact]
+    public void OverlayIsSeeThroughSoTheVideoShows()
+    {
+        // The theme gives every Window an opaque background; the overlay must override it (1/255 alpha: invisible,
+        // but still hit-tested), or it covers the video with a solid colour.
+        var overlay = new PlayerOverlayWindow();
+        overlay.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var brush = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(overlay.Background);
+        Assert.True(brush.Color.A <= 1, $"overlay background alpha is {brush.Color.A}");
+        overlay.Close();
+    }
 }

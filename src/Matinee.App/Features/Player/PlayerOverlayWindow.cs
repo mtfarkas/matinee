@@ -13,6 +13,8 @@ public sealed class PlayerOverlayWindow : Window
     public PlayerOverlayWindow()
     {
         Title = "Matinee";
+        // See-through (1/255 alpha, still hit-tested): the theme's opaque window background would hide the video.
+        Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(1, 0, 0, 0));
         Content = new PlayerOverlayView();
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         PointerExited += (_, _) => (DataContext as PlayerViewModel)?.OnPointerExited();
