@@ -54,6 +54,13 @@ internal static partial class Win32
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     public static partial nint SendMessage(nint hwnd, uint msg, nint wParam, nint lParam);
 
+    [LibraryImport("user32.dll")]
+    public static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetForegroundWindow(nint hwnd);
+
     [LibraryImport("kernel32.dll")]
     public static partial nint GetModuleHandleW(nint name);
 }

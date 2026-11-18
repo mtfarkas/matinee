@@ -179,4 +179,31 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Equal(["Can't reach Pi."], _f.Notices);
         Assert.Empty(_f.Launcher.Requests);
     }
+
+    [Fact]
+    public async Task ContinueWatchingLeavesOutWhatNextUpShows()
+    {
+        // Jellyfin lists a partly watched episode in both; showing it twice reads as a mistake.
+        var episode = ShellFixture.Item("ep-1", MediaItemKind.Episode, TimeSpan.FromMinutes(22), "s");
+        var movie = ShellFixture.Item("movie-1", MediaItemKind.Movie, TimeSpan.FromMinutes(10));
+        _f.Server.NextUp = [episode];
+        _f.Server.Resume = [episode, movie];
+
+        var home = await Loaded();
+
+        Assert.Equal(["ep-1"], home.NextUp.Select(c => c.Item.Id));
+        Assert.Equal(["movie-1"], home.ContinueWatching.Select(c => c.Item.Id));
+    }
+
+    [Fact]
+    public async Task ContinueWatchingHiddenWhenEverythingIsInNextUp()
+    {
+        var episode = ShellFixture.Item("ep-1", MediaItemKind.Episode, TimeSpan.FromMinutes(22), "s");
+        _f.Server.NextUp = [episode];
+        _f.Server.Resume = [episode];
+
+        var home = await Loaded();
+
+        Assert.False(home.HasContinueWatching);
+    }
 }

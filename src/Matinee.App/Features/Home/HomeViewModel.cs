@@ -34,8 +34,12 @@ public sealed partial class HomeViewModel(ShellContext context, ShellViewModel s
             (library, items: await Server.GetLatestAsync(library.Id, LatestLimit, ct))).ToList();
         await Task.WhenAll(nextUp, resume, Task.WhenAll(latest));
 
-        Replace(NextUp, (await nextUp).Select(i => new MediaCardViewModel(i, CardShape.Landscape, shell)));
-        Replace(ContinueWatching, (await resume).Select(i => new MediaCardViewModel(i, CardShape.Landscape, shell)));
+        var nextUpItems = await nextUp;
+        Replace(NextUp, nextUpItems.Select(i => new MediaCardViewModel(i, CardShape.Landscape, shell)));
+        // Jellyfin lists a partly watched episode in both rows; Next Up already shows it.
+        var inNextUp = nextUpItems.Select(i => i.Id).ToHashSet();
+        Replace(ContinueWatching, (await resume).Where(i => !inNextUp.Contains(i.Id))
+            .Select(i => new MediaCardViewModel(i, CardShape.Landscape, shell)));
         Replace(RecentlyAdded, latest
             .Select(t => t.Result)
             .Where(t => t.items.Count > 0)
