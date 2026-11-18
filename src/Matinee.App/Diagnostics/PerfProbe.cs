@@ -94,6 +94,7 @@ public sealed class PerfProbe(AppServices services, Window window)
         process.Refresh();
         var workingSetMb = process.WorkingSet64 / (1024.0 * 1024.0);
         var managedMb = GC.GetTotalMemory(false) / (1024.0 * 1024.0);
+        var privateWorkingSetMb = ProcessMemory.PrivateWorkingSet() / (1024.0 * 1024.0);
 
         Write(w =>
         {
@@ -108,6 +109,7 @@ public sealed class PerfProbe(AppServices services, Window window)
             w.WriteNumber("over50Ms", frames.Over50Ms);
             w.WriteEndObject();
             w.WriteNumber("items", items);
+            w.WriteNumber("privateWorkingSetMb", Math.Round(privateWorkingSetMb, 1)); // the RAM target (Task Manager's Memory)
             w.WriteNumber("workingSetMb", Math.Round(workingSetMb, 1));
             w.WriteNumber("managedMb", Math.Round(managedMb, 1));
         });

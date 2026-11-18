@@ -38,15 +38,15 @@ The fix pass hasn't started. Each fix gets a failing test first. The executor's 
 
 **Minor (deferred unless cheap):**
 - **Done in plan 3:** Esc navigates back while a ComboBox dropdown is open (Esc now goes back on the bubble route; `KeyRoutingTests`).
-- `IsLoading` isn't shown anywhere, so slow loads look like hangs.
+- **Done in plan 4:** `IsLoading` isn't shown anywhere, so slow loads look like hangs (a loading line along the top of the page).
 - `DiskImageCache` race edge cases.
-- `RemoteImage` reads DPI scaling before the image is attached, so posters can come out blurry at 125–150 %.
+- **Done in plan 4:** `RemoteImage` reads DPI scaling before the image is attached, so posters can come out blurry at 125–150 %.
 - Root factories run off the UI thread.
 - Fire-and-forget faults go unobserved.
 - One Quick Connect poll timeout stops polling.
 - Dead placeholder view models are still there.
 - The startup test is weaker than its name.
-- Ctrl+F doesn't refocus the search box.
+- **Done in plan 4:** Ctrl+F doesn't refocus the search box.
 - Small catch and dispose gaps.
 
 **Check by hand:** change subtitles on an episode, go back, reopen. Make sure tearing down the ComboBox doesn't write a null pick into track memory. This may be related to the subtitle bug above.
