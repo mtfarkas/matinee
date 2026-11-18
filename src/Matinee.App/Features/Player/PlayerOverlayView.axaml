@@ -32,6 +32,16 @@
     <Style Selector="Button.episode.current">
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
+    <!-- The step number inside the seek icons, centred on the arrow's circle (12,12 of the 24x24 icon). -->
+    <Style Selector="TextBlock.seekStep">
+      <Setter Property="FontSize" Value="8" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <!-- Up 1 DIP: the arrowhead weighs the circle's top, so the true centre reads low. -->
+      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
     <Style Selector="TextBlock.onVideo">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
@@ -165,19 +175,18 @@
           <Button Grid.Column="1" Classes="player" Command="{Binding SeekBackCommand}" ToolTip.Tip="Back (Left)">
             <Panel>
               <Path Classes="icon" Data="{StaticResource IconSeekBack}" />
-              <TextBlock Text="{Binding SeekStepLabel}" FontSize="8" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0" />
+              <TextBlock Classes="seekStep" Text="{Binding SeekStepLabel}" />
             </Panel>
           </Button>
           <Button Grid.Column="2" Classes="player" Command="{Binding SeekForwardCommand}" ToolTip.Tip="Forward (Right)">
             <Panel>
               <Path Classes="icon" Data="{StaticResource IconSeekForward}" />
-              <TextBlock Text="{Binding SeekStepLabel}" FontSize="8" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0" />
+              <TextBlock Classes="seekStep" Text="{Binding SeekStepLabel}" />
             </Panel>
           </Button>
           <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0" Spacing="4">
-            <TextBlock Classes="onVideo" Text="{Binding PositionLabel}" />
-            <TextBlock Classes="caption" Text="/" />
-            <TextBlock Classes="caption" Text="{Binding DurationLabel}" />
+            <!-- One text, so the position and the duration share a baseline; tabular digits keep it from jittering. -->
+            <TextBlock Classes="onVideo" FontFeatures="+tnum"><Run Text="{Binding PositionLabel}" /><Run Text=" / " Foreground="{DynamicResource TextMutedBrush}" /><Run Text="{Binding DurationLabel}" Foreground="{DynamicResource TextMutedBrush}" /></TextBlock>
           </StackPanel>
           <Button Grid.Column="5" Classes="player" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
             <Panel>
