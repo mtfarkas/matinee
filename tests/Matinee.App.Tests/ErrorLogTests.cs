@@ -81,4 +81,38 @@ public sealed class ErrorLogTests : IDisposable
         log.Write("mpv", "hello");
         log.Write("unhandled", new InvalidOperationException("boom"));
     }
+
+    private sealed class BrokenException : Exception
+    {
+        public override string ToString() => throw new FormatException("can't describe myself");
+        public override string Message => throw new FormatException("no message either");
+    }
+
+    [Fact]
+    public void AnExceptionThatCantBeDescribedNeverThrows()
+    {
+        var log = Log();
+
+        log.Write("unhandled", new BrokenException());
+        log.Write("mpv", "still logging");
+
+        Assert.Contains("[mpv] still logging", File.ReadAllText(log.FilePath));
+    }
+
+    [Fact]
+    public void FloodingCategoryIsCappedPerMinuteAndSaysHowManyWereSkipped()
+    {
+        var log = Log();
+
+        for (var i = 0; i < ErrorLog.EntriesPerMinute + 5; i++) log.Write("mpv", $"decode error {i}");
+        log.Write("unhandled", "a real error");
+        _time.Advance(TimeSpan.FromMinutes(1));
+        log.Write("mpv", "later");
+
+        var lines = File.ReadAllLines(log.FilePath);
+        Assert.Equal(ErrorLog.EntriesPerMinute, lines.Count(l => l.Contains("[mpv] decode error")));
+        Assert.Contains(lines, l => l.Contains("[unhandled] a real error"));
+        Assert.Contains(lines, l => l.Contains("[mpv] (5 more entries skipped in the last minute)"));
+        Assert.Contains(lines, l => l.Contains("[mpv] later"));
+    }
 }
