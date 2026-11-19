@@ -1,0 +1,59 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Matinee.Build.Tests;
+
+/// <summary>release-please owns the version: its manifest, its config and the app csproj must agree.</summary>
+public class ReleaseConfigTests
+{
+    private const string AppCsproj = "src/Matinee.App/Matinee.App.csproj";
+
+    private static JsonElement Json(string relative)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Repo.PathOf(relative)));
+        return doc.RootElement.Clone();
+    }
+
+    [Fact]
+    public void CsprojVersionMatchesReleaseManifest()
+    {
+        var csproj = File.ReadAllText(Repo.PathOf(AppCsproj));
+        var version = Regex.Match(csproj, "<Version>([^<]+)</Version>").Groups[1].Value.Trim();
+
+        Assert.Equal(Json(".release-please-manifest.json").GetProperty(".").GetString(), version);
+    }
+
+    [Fact]
+    public void VersionLineCarriesReleasePleaseMarker()
+    {
+        var line = Assert.Single(File.ReadAllLines(Repo.PathOf(AppCsproj)), l => l.Contains("<Version>"));
+
+        Assert.Contains("x-release-please-version", line);
+    }
+
+    [Fact]
+    public void ConfigUpdatesTheAppCsproj()
+    {
+        var package = Json("release-please-config.json").GetProperty("packages").GetProperty(".");
+        var extraFiles = package.GetProperty("extra-files").EnumerateArray()
+            .Select(f => f.ValueKind == JsonValueKind.String ? f.GetString() : f.GetProperty("path").GetString());
+
+        Assert.Contains(AppCsproj, extraFiles);
+        Assert.True(package.GetProperty("bump-minor-pre-major").GetBoolean());
+    }
+
+    [Fact]
+    public void ReleasePleaseJobCanLabelItsPullRequests()
+    {
+        // release-please finds its merged release PR by the autorelease labels; labelling needs issues: write.
+        var workflow = File.ReadAllText(Repo.PathOf(".github/workflows/release-please.yml")).Replace("\r\n", "\n");
+        var start = workflow.IndexOf("\n  release-please:", StringComparison.Ordinal);
+        var end = workflow.IndexOf("\n  build:", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "release-please and build jobs not found");
+        var job = workflow[start..end];
+
+        Assert.Contains("contents: write", job);
+        Assert.Contains("issues: write", job);
+        Assert.Contains("pull-requests: write", job);
+    }
+}

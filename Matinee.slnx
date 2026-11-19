@@ -7,6 +7,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Matinee.App.Tests/Matinee.App.Tests.csproj" />
+    <Project Path="tests/Matinee.Build.Tests/Matinee.Build.Tests.csproj" />
     <Project Path="tests/Matinee.Core.Tests/Matinee.Core.Tests.csproj" />
     <Project Path="tests/Matinee.Jellyfin.Tests/Matinee.Jellyfin.Tests.csproj" />
     <Project Path="tests/Matinee.Mpv.Tests/Matinee.Mpv.Tests.csproj" />

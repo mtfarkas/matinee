@@ -1,0 +1,33 @@
+{
+  "repository": "mtfarkas/matinee",
+  "platforms": {
+    "win-x64": {
+      "release": "deps-libmpv-20261111",
+      "archives": [
+        {
+          "name": "mpv-dev-x86_64-20261111-git-bcde6b93cc.7z",
+          "sha256": "273c079b11ea5575822f972756f4c9a71149a5c10130353abeb8586738938452",
+          "extract": [
+            {
+              "path": "libmpv-2.dll",
+              "to": "lib/mpv/libmpv-2.dll",
+              "sha256": "88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b"
+            }
+          ]
+        }
+      ],
+      "files": [
+        {
+          "name": "mpv-bcde6b93cc.tar.gz",
+          "sha256": "d87d17a4a6fde0c963db1425cae6d4b413788bb935353d3cfedb376acd15cd5f",
+          "to": "lib/mpv/source/mpv-bcde6b93cc.tar.gz"
+        },
+        {
+          "name": "mpv-winbuild-cmake-20261111.tar.gz",
+          "sha256": "b7319ade51d400a6c5d1c2be63d2bbb438c338bbcbec448d3f28c51e694df630",
+          "to": "lib/mpv/source/mpv-winbuild-cmake-20261111.tar.gz"
+        }
+      ]
+    }
+  }
+}

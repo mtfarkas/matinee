@@ -74,7 +74,10 @@ Matinee's own code stays MIT. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.m
 
 ## Build and run
 
+Fetch libmpv first (once, and again whenever the pin in `build/deps.json` changes; see [libmpv](#libmpv)):
+
 ```bash
+powershell -File build/fetch-deps.ps1
 dotnet build Matinee.slnx
 dotnet run --project src/Matinee.App
 ```
@@ -110,15 +113,36 @@ Both files hold numbers only.
 
 ### libmpv
 
-libmpv isn't in this repository, and the build never downloads it. Get the pinned build: the
-`mpv-dev-x86_64-20261111-git-bcde6b93cc.7z` asset from
+libmpv isn't in this repository. `build/fetch-deps.ps1` gets the pinned build: it downloads it from this
+repository's [`deps-libmpv-20261111`](https://github.com/mtfarkas/matinee/releases/tag/deps-libmpv-20261111) release
+(an unchanged copy of shinchiro's build, next to its source), checks every file against the SHA-256 in
+`build/deps.json`, and puts `libmpv-2.dll` in `lib/mpv/` and the source archives in `lib/mpv/source/` (git-ignored). It
+uses `gh` when it's installed and signed in (needed while the repository is private), and falls back to plain
+HTTPS when gh is missing or fails. Files
+already in place with the right hash are left alone.
+
+To do it by hand instead: take the `mpv-dev-x86_64-20261111-git-bcde6b93cc.7z` asset from
 [shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake/releases), release `20261111`, and
-put its `libmpv-2.dll` in `lib/mpv/` (git-ignored).
+put its `libmpv-2.dll` in `lib/mpv/`.
 
 The build looks for the DLL in `%MATINEE_MPV_DIR%` when that's set, otherwise in the nearest `lib\mpv\` at or above
 the project folder (so git worktrees use the main checkout's copy). It stops with an error when the DLL is missing,
 or when its sha256 isn't the pinned
 `88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b`, and copies it next to the app and the tests.
+
+### CI and releases
+
+Every PR, and every push to `main`, runs `.github/workflows/ci.yml`: fetch the dependencies, build, run the tests,
+package with `build/publish.ps1`. The package is kept as a workflow artifact for a week.
+
+Versions come from the commit messages ([Conventional Commits](https://www.conventionalcommits.org/): `feat:`,
+`fix:`, `perf:` …). release-please keeps a release PR open that bumps the version in
+`src/Matinee.App/Matinee.App.csproj` and writes `CHANGELOG.md`. Merging it on GitHub tags `v<x.y.z>`, creates the
+release, and the `release` workflow attaches `Matinee-<x.y.z>-win-x64.zip` and its `SHA256SUMS.txt`. To rebuild a
+release's package, run the `release` workflow from the Actions tab with its tag.
+
+Repository settings this needs: *Settings → Actions → General → "Allow GitHub Actions to create and approve pull
+requests"*, and branch protection on `main` requiring PRs and the `ci / build (win-x64)` check.
 
 ## Project layout
 
