@@ -178,6 +178,39 @@ public sealed class DiskImageCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task CancelledDownloadThatStillMovesIntoPlaceIsCountedOnce()
+    {
+        // Scrolled past and straight back: the first download had already finished writing when it was cancelled,
+        // so it still lands, over the file the second download put there.
+        var server = new ImageServer { Size = 1000 };
+        var cache = Create(server);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        cache.BeforeMove = async _ =>
+        {
+            if (Interlocked.Increment(ref calls) != 1) return;
+            entered.TrySetResult();
+            await gate.Task;
+        };
+        using var cts = new CancellationTokenSource();
+
+        var leaving = cache.GetFileAsync(Url("a"), "a", cts.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => leaving);
+        Assert.NotNull(await cache.GetFileAsync(Url("a"), "a", CancellationToken.None));
+        gate.SetResult();
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (Directory.GetFiles(_dir.Path, "*.tmp").Length > 0 && DateTime.UtcNow < deadline) await Task.Delay(10);
+        await Task.Delay(50); // the first download's cleanup runs right after its move
+
+        Assert.Equal(2, server.Requests);
+        Assert.Equal(Directory.GetFiles(_dir.Path, "*.img").Sum(f => new FileInfo(f).Length), cache.TrackedBytes);
+        Assert.Equal(1000, cache.TrackedBytes);
+    }
+
+    [Fact]
     public async Task ConcurrentEvictionsCountEachFileOnce()
     {
         var server = new ImageServer { Size = 1024 };
