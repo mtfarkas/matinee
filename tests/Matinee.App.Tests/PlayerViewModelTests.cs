@@ -328,14 +328,14 @@ public sealed class PlayerViewModelTests : IDisposable
     public async Task PickingSubtitleGoesThroughSession()
     {
         var vm = await Started();
-        Assert.Equal("Stylized", vm.SelectedSubtitle?.Label);
+        Assert.Equal("Stylized", vm.Tracks.SelectedSubtitle?.Label);
 
-        vm.SelectedSubtitle = vm.SubtitleOptions.Single(o => o.Subtitle == Basic);
+        vm.Tracks.SelectedSubtitle = vm.Tracks.SubtitleOptions.Single(o => o.Subtitle == Basic);
 
         Assert.Equal(4, _player.SelectedSubtitle);
         Assert.Equal(new TrackPreference("jpn", SubtitleMode.Full, "eng", "Basic"), _memory.Get("series-1"));
 
-        vm.SelectedSubtitle = vm.SubtitleOptions[0];
+        vm.Tracks.SelectedSubtitle = vm.Tracks.SubtitleOptions[0];
         Assert.Null(_player.SelectedSubtitle);
     }
 

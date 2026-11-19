@@ -116,14 +116,14 @@
               <Grid ColumnDefinitions="220,220" RowDefinitions="Auto,*">
                 <TextBlock Grid.Column="0" Classes="caption" Text="Audio" Margin="12,8" />
                 <TextBlock Grid.Column="1" Classes="caption" Text="Subtitles" Margin="12,8" />
-                <ListBox Grid.Row="1" Grid.Column="0" Classes="tracks" ItemsSource="{Binding AudioOptions}"
-                         SelectedItem="{Binding SelectedAudio, Mode=TwoWay}">
+                <ListBox Grid.Row="1" Grid.Column="0" Classes="tracks" ItemsSource="{Binding Tracks.AudioOptions}"
+                         SelectedItem="{Binding Tracks.SelectedAudio, Mode=TwoWay}">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="d:TrackOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
-                <ListBox Grid.Row="1" Grid.Column="1" Classes="tracks" ItemsSource="{Binding SubtitleOptions}"
-                         SelectedItem="{Binding SelectedSubtitle, Mode=TwoWay}">
+                <ListBox Grid.Row="1" Grid.Column="1" Classes="tracks" ItemsSource="{Binding Tracks.SubtitleOptions}"
+                         SelectedItem="{Binding Tracks.SelectedSubtitle, Mode=TwoWay}">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="d:TrackOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
                   </ListBox.ItemTemplate>

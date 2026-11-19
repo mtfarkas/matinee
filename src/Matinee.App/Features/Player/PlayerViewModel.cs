@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Avalonia.Input;
@@ -45,6 +44,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _time = time;
         _post = post ?? UiContext.Capture().AsPost();
         _seekStep = TimeSpan.FromSeconds(Math.Max(1, settings.Load().SeekStepSeconds));
+        Tracks.Picked += OnTrackPicked;
         SeekStepLabel = ((int)_seekStep.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
         ShowItem(request);
         UpdateClock(PlayerState.Initial with { IsPaused = false });
@@ -69,8 +69,6 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty] public partial bool IsMuted { get; private set; }
     [ObservableProperty] public partial string? SkipLabel { get; private set; }
     [ObservableProperty] public partial string SeekStepLabel { get; private set; }
-    [ObservableProperty] public partial TrackOption? SelectedAudio { get; set; }
-    [ObservableProperty] public partial TrackOption? SelectedSubtitle { get; set; }
     [ObservableProperty] public partial IReadOnlyList<SeasonGroup> EpisodeMenu { get; private set; } = [];
     [ObservableProperty] public partial string? UpNextTitle { get; private set; }
     [ObservableProperty] public partial string? UpNextLabel { get; private set; }
@@ -80,8 +78,8 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty] public partial bool IsMenuOpen { get; set; }
     [ObservableProperty] public partial bool IsPointerOverControls { get; set; }
 
-    public ObservableCollection<TrackOption> AudioOptions { get; } = [];
-    public ObservableCollection<TrackOption> SubtitleOptions { get; } = [];
+    /// <summary>The track menu's pickers, for the item now playing.</summary>
+    public TrackPicker Tracks { get; } = new();
 
     /// <summary>Set when the player closes itself (end, failure, Esc); tests await it.</summary>
     public Task? PendingClose { get; private set; }
@@ -389,16 +387,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         if (_session is null) return;
         ShowItem(_session.Current);
-        _syncing = true;
-        try
-        {
-            SelectedAudio = AudioOptions.FirstOrDefault(o => o.Audio?.Index == _session.Tracks.AudioIndex) ?? SelectedAudio;
-            SelectedSubtitle = SubtitleOptions.FirstOrDefault(o => o.Subtitle?.Index == _session.Tracks.SubtitleIndex) ?? TrackOption.Off;
-        }
-        finally
-        {
-            _syncing = false;
-        }
+        Tracks.Show(_session.Tracks);
         SkipLabel = _session.ActiveSegment?.Kind switch
         {
             SegmentKind.Intro => "Skip intro",
@@ -408,7 +397,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         if (_player is not null) UpdateMarks(_player.State);
         EpisodeMenu = BuildEpisodeMenu(_session.Episodes, _session.Current.Item.Id);
         var next = _session.Next;
-        UpNextTitle = next is null ? null : EpisodeTitle(next.Episode);
+        UpNextTitle = next is null ? null : Labels.CodeAndName(next.Episode);
         HasCountdown = next?.CountdownLeft is not null;
         UpNextLabel = next is null ? null
             : next.CountdownLeft is { } left ? $"Up next in {(int)Math.Ceiling(left.TotalSeconds)}" : "Up next";
@@ -421,8 +410,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         IsEpisode = item.Kind == MediaItemKind.Episode;
         if (IsEpisode)
         {
-            var numbers = item is { SeasonNumber: { } s, EpisodeNumber: { } e } ? $"S{s} E{e}" : null;
-            Title = string.Join(" · ", new[] { item.SeriesName, numbers }.Where(p => !string.IsNullOrEmpty(p)));
+            Title = Labels.SeriesAndCode(item);
             if (Title.Length == 0) Title = item.Name;
             Subtitle = item.Name;
         }
@@ -434,31 +422,13 @@ public sealed partial class PlayerViewModel : ObservableObject
 
         if (_optionsItemId == item.Id) return;
         _optionsItemId = item.Id;
-        _syncing = true;
-        try
-        {
-            AudioOptions.Clear();
-            foreach (var track in request.Source.AudioTracks) AudioOptions.Add(TrackOption.For(track));
-            SubtitleOptions.Clear();
-            SubtitleOptions.Add(TrackOption.Off);
-            foreach (var track in request.Source.SubtitleTracks) SubtitleOptions.Add(TrackOption.For(track));
-            SelectedAudio = AudioOptions.FirstOrDefault(o => o.Audio?.Index == request.Tracks.AudioIndex);
-            SelectedSubtitle = SubtitleOptions.FirstOrDefault(o => o.Subtitle?.Index == request.Tracks.SubtitleIndex) ?? TrackOption.Off;
-        }
-        finally
-        {
-            _syncing = false;
-        }
+        Tracks.Load(request.Source, request.Tracks);
     }
 
-    partial void OnSelectedAudioChanged(TrackOption? value)
+    private void OnTrackPicked(TrackOption option)
     {
-        if (!_syncing && value?.Audio is { } track) _session?.SelectAudio(track);
-    }
-
-    partial void OnSelectedSubtitleChanged(TrackOption? value)
-    {
-        if (!_syncing && value is not null) _session?.SelectSubtitle(value.Subtitle);
+        if (option.Audio is { } audio) _session?.SelectAudio(audio);
+        else _session?.SelectSubtitle(option.Subtitle);
     }
 
     private static IReadOnlyList<SeasonGroup> BuildEpisodeMenu(IReadOnlyList<MediaItem> episodes, string currentId) =>
@@ -468,10 +438,7 @@ public sealed partial class PlayerViewModel : ObservableObject
             .Select(g => new SeasonGroup(
                 g.Key switch { null => "Other", 0 => "Specials", { } n => $"Season {n}" },
                 g.OrderBy(e => e.EpisodeNumber is null).ThenBy(e => e.EpisodeNumber)
-                    .Select(e => new EpisodeEntry(e, e.EpisodeNumber is { } n ? $"E{n} · {e.Name}" : e.Name, e.Id == currentId))
+                    .Select(e => new EpisodeEntry(e, Labels.NumberAndName(e), e.Id == currentId))
                     .ToList()))
             .ToList();
-
-    private static string EpisodeTitle(MediaItem episode) =>
-        episode is { SeasonNumber: { } s, EpisodeNumber: { } e } ? $"S{s} E{e} · {episode.Name}" : episode.Name;
 }

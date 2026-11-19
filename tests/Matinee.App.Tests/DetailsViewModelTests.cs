@@ -40,8 +40,8 @@ public sealed class DetailsViewModelTests : IDisposable
 
         var vm = await Loaded(Episode());
 
-        Assert.Same(Jpn, vm.SelectedAudio?.Audio);
-        Assert.Same(EngFull, vm.SelectedSubtitle?.Subtitle);
+        Assert.Same(Jpn, vm.Tracks.SelectedAudio?.Audio);
+        Assert.Same(EngFull, vm.Tracks.SelectedSubtitle?.Subtitle);
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public sealed class DetailsViewModelTests : IDisposable
 
         var vm = await Loaded(Movie());
 
-        Assert.Same(Eng, vm.SelectedAudio?.Audio);
-        Assert.Same(EngForced, vm.SelectedSubtitle?.Subtitle);
+        Assert.Same(Eng, vm.Tracks.SelectedAudio?.Audio);
+        Assert.Same(EngForced, vm.Tracks.SelectedSubtitle?.Subtitle);
     }
 
     [Fact]
@@ -61,8 +61,8 @@ public sealed class DetailsViewModelTests : IDisposable
     {
         var vm = await Loaded(Episode());
 
-        vm.SelectedAudio = vm.AudioOptions.Single(o => o.Audio == Jpn);
-        vm.SelectedSubtitle = vm.SubtitleOptions.Single(o => o.Subtitle == EngForced);
+        vm.Tracks.SelectedAudio = vm.Tracks.AudioOptions.Single(o => o.Audio == Jpn);
+        vm.Tracks.SelectedSubtitle = vm.Tracks.SubtitleOptions.Single(o => o.Subtitle == EngForced);
         await vm.PendingSave!;
 
         Assert.Equal(new TrackPreference("jpn", SubtitleMode.ForcedOnly, "eng", "English Signs"), _f.Memory.Get("series-1"));
@@ -74,7 +74,7 @@ public sealed class DetailsViewModelTests : IDisposable
     {
         var vm = await Loaded(Movie());
 
-        vm.SelectedAudio = vm.AudioOptions.Single(o => o.Audio == Jpn);
+        vm.Tracks.SelectedAudio = vm.Tracks.AudioOptions.Single(o => o.Audio == Jpn);
 
         Assert.Null(vm.PendingSave);
         Assert.Null(_f.Memory.Get("movie-1"));
@@ -92,8 +92,8 @@ public sealed class DetailsViewModelTests : IDisposable
     public async Task ResumeLaunchesAtResumePositionWithPickedTracks()
     {
         var vm = await Loaded(Episode(TimeSpan.Parse("00:18:40")));
-        vm.SelectedAudio = vm.AudioOptions.Single(o => o.Audio == Jpn);
-        vm.SelectedSubtitle = vm.SubtitleOptions.Single(o => o.Subtitle == HunExternal);
+        vm.Tracks.SelectedAudio = vm.Tracks.AudioOptions.Single(o => o.Audio == Jpn);
+        vm.Tracks.SelectedSubtitle = vm.Tracks.SubtitleOptions.Single(o => o.Subtitle == HunExternal);
 
         await vm.ResumeCommand.ExecuteAsync(null);
 
@@ -129,9 +129,9 @@ public sealed class DetailsViewModelTests : IDisposable
     {
         var vm = await Loaded(Movie());
 
-        Assert.Equal(["Off", "English - SUBRIP", "English Signs (Forced)", "Magyar (External)"], vm.SubtitleOptions.Select(o => o.Label));
-        Assert.Null(vm.SubtitleOptions[0].Subtitle);
-        Assert.Same(vm.SubtitleOptions[0], vm.SelectedSubtitle); // defaults: subtitles off
+        Assert.Equal(["Off", "English - SUBRIP", "English Signs (Forced)", "Magyar (External)"], vm.Tracks.SubtitleOptions.Select(o => o.Label));
+        Assert.Null(vm.Tracks.SubtitleOptions[0].Subtitle);
+        Assert.Same(vm.Tracks.SubtitleOptions[0], vm.Tracks.SelectedSubtitle); // defaults: subtitles off
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class DetailsViewModelTests : IDisposable
         var vm = new DetailsViewModel(Movie(), _f.Context);
         await vm.OnNavigatedToAsync(CancellationToken.None);
 
-        Assert.Equal("English Forced - SUBRIP", vm.SubtitleOptions[1].Label);
+        Assert.Equal("English Forced - SUBRIP", vm.Tracks.SubtitleOptions[1].Label);
     }
 
     [Fact]
