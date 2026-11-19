@@ -1,7 +1,9 @@
 name: release
 
-# The only workflow that builds a package. release-please keeps a release PR open; when it is merged, the packages are
-# built (package), then attached to the GitHub release (release).
+# The only workflow that builds a package. release-please keeps a release PR open; when it is merged, it creates the
+# GitHub release as a draft, the packages are built (package), attached to it, and only then is it published (release).
+# The tag is created with the draft (force-tag-creation), since release-please finds its last release by it.
+# Next to the zips go SHA256SUMS.txt and release.json, each signed (.sig) with the RELEASE_SIGNING_KEY secret.
 
 on:
   push:
@@ -130,27 +132,25 @@ jobs:
           merge-multiple: true
           path: dist
 
+      - uses: ./.github/actions/setup
+        with:
+          scope: release
+
+      # Checks that every zip is a package of this version, then writes SHA256SUMS.txt and release.json (the manifest an
+      # updater reads) and signs both. The key must pair with build/release-signing.pub.pem, the key the app trusts;
+      # without the secret the release fails and stays a draft.
+      - name: Checksums, manifest and signatures
+        shell: bash
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: dotnet run --project build/Matinee.Build -- release-assets --dir dist --version "${TAG#v}"
+
       - name: Upload to the release
         shell: bash
         working-directory: dist
         run: |
           set -euo pipefail
-          version="${TAG#v}"
-          shopt -s nullglob
-          zips=(Matinee-*.zip)
-          if [ "${#zips[@]}" -eq 0 ]; then echo "no packages were built for $TAG" >&2; exit 1; fi
-          for zip in "${zips[@]}"; do
-            case "$zip" in
-              "Matinee-$version-"*) ;;
-              *) echo "$zip is not a package of $TAG (expected Matinee-$version-<platform>.zip)" >&2; exit 1 ;;
-            esac
-          done
-          sha256sum "${zips[@]}" > SHA256SUMS.txt
-          gh release upload "$TAG" "${zips[@]}" SHA256SUMS.txt --clobber
-
-      - uses: ./.github/actions/setup
-        with:
-          scope: release
+          gh release upload "$TAG" Matinee-*.zip SHA256SUMS.txt SHA256SUMS.txt.sig release.json release.json.sig --clobber
 
       # The body goes through files byte for byte (bash redirection), not a shell variable, which would split it into
       # lines and re-encode it. One source note per platform that was built.
@@ -168,3 +168,9 @@ jobs:
               gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
             fi
           done
+
+      # Last, so the release appears only with its packages and notes in place. A no-op for a rebuild of a published
+      # release; a draft whose run failed is published by a manual rebuild of its tag.
+      - name: Publish the release
+        shell: bash
+        run: gh release edit "$TAG" --draft=false

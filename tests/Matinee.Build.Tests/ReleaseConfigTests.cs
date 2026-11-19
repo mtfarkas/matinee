@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -55,6 +56,56 @@ public class ReleaseConfigTests
         Assert.Contains("contents: write", job);
         Assert.Contains("issues: write", job);
         Assert.Contains("pull-requests: write", job);
+    }
+
+    [Fact]
+    public void ReleaseIsPublishedOnlyAfterItsPackagesAreAttached()
+    {
+        // release-please creates a draft (with its tag, so it can find its last release); the release job publishes it
+        // as its last step, after the upload.
+        var package = Json("release-please-config.json").GetProperty("packages").GetProperty(".");
+        Assert.True(package.GetProperty("draft").GetBoolean());
+        Assert.True(package.GetProperty("force-tag-creation").GetBoolean());
+
+        var workflow = File.ReadAllText(Repo.PathOf(".github/workflows/release-please.yml")).Replace("\r\n", "\n");
+        var job = workflow[workflow.IndexOf("\n  release:", StringComparison.Ordinal)..];
+        var upload = job.IndexOf("gh release upload", StringComparison.Ordinal);
+        var publish = job.IndexOf("--draft=false", StringComparison.Ordinal);
+        Assert.True(upload >= 0, "release job does not upload the packages");
+        Assert.True(publish > upload, "release job does not publish the release after uploading");
+        Assert.DoesNotContain("- name:", job[publish..]);
+    }
+
+    [Fact]
+    public void ReleaseUploadsTheSignedManifestAndSums()
+    {
+        // The signing step runs before the upload, from the secret, and every file it writes is uploaded.
+        var workflow = File.ReadAllText(Repo.PathOf(".github/workflows/release-please.yml")).Replace("\r\n", "\n");
+        var job = workflow[workflow.IndexOf("\n  release:", StringComparison.Ordinal)..];
+        var sign = job.IndexOf("-- release-assets", StringComparison.Ordinal);
+        var upload = job.IndexOf("gh release upload", StringComparison.Ordinal);
+        Assert.True(sign >= 0 && upload > sign, "release job does not sign before uploading");
+        Assert.Contains("RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}", job);
+
+        var uploadLine = job[upload..job.IndexOf('\n', upload)];
+        foreach (var file in new[] { "Matinee-*.zip", "SHA256SUMS.txt", "SHA256SUMS.txt.sig", "release.json", "release.json.sig" })
+            Assert.Contains($" {file} ", uploadLine);
+    }
+
+    [Fact]
+    public void CommittedSigningKeyIsAP256PublicKeyOnly()
+    {
+        // The key the app will trust, and that release-assets checks the secret against. Only the public half may be in
+        // the repository.
+        var pem = File.ReadAllText(Repo.PathOf("build/release-signing.pub.pem"));
+        Assert.DoesNotContain("PRIVATE", pem, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(Regex.Matches(pem, "-----BEGIN "));
+        Assert.Equal("PUBLIC KEY", pem[PemEncoding.Find(pem).Label]);
+
+        using var key = ECDsa.Create();
+        key.ImportFromPem(pem);
+        Assert.Equal(ECCurve.NamedCurves.nistP256.Oid.Value, key.ExportParameters(includePrivateParameters: false).Curve.Oid.Value);
+        Assert.ThrowsAny<CryptographicException>(() => key.ExportParameters(includePrivateParameters: true));
     }
 
     [Fact]

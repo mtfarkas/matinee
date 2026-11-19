@@ -13,6 +13,10 @@ internal static class Cli
                          Builds the self-contained package (artifacts/Matinee-<version>-<platform>.zip) and checks it.
           release-notes  --body-file FILE --out-file FILE [--manifest FILE] [--platform win-x64]
                          Appends the libmpv source note to a release body.
+          release-assets --dir DIR --version VERSION [--public-key FILE]
+                         Writes SHA256SUMS.txt and release.json for the packages in DIR and signs both (.sig) with the
+                         PEM key in the RELEASE_SIGNING_KEY environment variable, checked against FILE
+                         (default build/release-signing.pub.pem).
         """;
 
     public static async Task<int> RunAsync(string[] args)
@@ -46,6 +50,13 @@ internal static class Cli
                 case "release-notes":
                     ReleaseNotes.Run(Require("body-file"), Require("out-file"),
                         Get("manifest", Path.Combine(Files.RepoRoot, "build", "deps.json")), platform);
+                    return 0;
+                case "release-assets":
+                    // The private key never goes on the command line, where it would show in the job's log and process list.
+                    var publicKey = Get("public-key", Path.Combine(Files.RepoRoot, "build", "release-signing.pub.pem"));
+                    if (!File.Exists(publicKey)) throw new BuildFailure($"no public key at {publicKey}");
+                    ReleaseAssets.Run(Require("dir"), Require("version"),
+                        Environment.GetEnvironmentVariable("RELEASE_SIGNING_KEY") ?? "", File.ReadAllText(publicKey), Console.Out);
                     return 0;
                 default:
                     Console.Error.WriteLine($"unknown command '{command}'\n\n{Usage}");
