@@ -22,9 +22,13 @@ public sealed class ImageLoaderTests : IDisposable
         private int _requests;
         public int Requests => _requests;
 
+        /// <summary>Called with the request's number (1-based) before it's answered.</summary>
+        public Action<int>? OnRequest { get; init; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            Interlocked.Increment(ref _requests);
+            var n = Interlocked.Increment(ref _requests);
+            OnRequest?.Invoke(n);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Png) });
         }
     }
@@ -49,5 +53,38 @@ public sealed class ImageLoaderTests : IDisposable
 
         Assert.NotNull(bitmap);
         Assert.Equal(2, http.Requests);
+    }
+
+    [AvaloniaFact]
+    public async Task FileDeletedWhileHeldOpenIsDownloadedAgain()
+    {
+        // A scanner or indexer that opened the file with delete sharing, then deleted it. On Windows 10 1809+ (POSIX
+        // delete semantics) the name goes at once, so this exercises the missing-file path; older Windows kept the file
+        // "delete pending" (unopenable) until the handle closed, which Matinee doesn't target.
+        FileStream? held = null;
+        var http = new PngServer { OnRequest = n => { if (n == 2) held?.Dispose(); } };
+        var disk = new DiskImageCache(_dir.Path, new HttpClient(http));
+        var pending = false;
+        disk.AfterHit = path =>
+        {
+            if (pending) return;
+            pending = true;
+            held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            File.Delete(path);
+        };
+        var loader = new ImageLoader(() => new FakeMediaServer(), disk,
+            new DisplayTrackedCache<string, Bitmap>(10_000_000, b => b.PixelSize.Width * b.PixelSize.Height * 4L));
+
+        try
+        {
+            var bitmap = await loader.AcquireAsync(new ImageRef("i1", ImageKind.Primary, "t1"), 160, CancellationToken.None);
+
+            Assert.NotNull(bitmap);
+            Assert.Equal(2, http.Requests);
+        }
+        finally
+        {
+            held?.Dispose();
+        }
     }
 }

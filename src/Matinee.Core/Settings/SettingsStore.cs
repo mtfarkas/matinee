@@ -29,6 +29,14 @@ public sealed class SettingsStore(string dataDirectory)
         }
     }
 
+    /// <summary>Completes once every save or update started before it has finished (a page reopened at once then reads
+    /// what the page it replaces saved). Never call it from inside a change passed to <see cref="UpdateAsync"/>.</summary>
+    public async Task FlushAsync(CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        _gate.Release();
+    }
+
     /// <summary>Reads the current settings, applies <paramref name="change"/> and saves, as one step: two writers (the
     /// Settings page, the player keeping its volume) never undo each other's change.</summary>
     public async Task<AppSettings> UpdateAsync(Func<AppSettings, AppSettings> change, CancellationToken ct)

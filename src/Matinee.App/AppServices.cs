@@ -43,6 +43,10 @@ public sealed record AppEnvironment(
     };
 }
 
+/// <summary>Who is signed in, where: the saved account, its session and the server over it. Always set and cleared as
+/// one, so nothing signed-in can be half there.</summary>
+public sealed record SignedIn(SavedAccount Account, JellyfinSession Session, JellyfinServer Server);
+
 /// <summary>
 /// The composition root: every service is created here by hand (no container, no reflection) so cold start stays
 /// cheap. Startup reads two small local files and never touches the network before the first frame.
@@ -52,6 +56,7 @@ public sealed class AppServices
     private AppServices(AppEnvironment env)
     {
         Environment = env;
+        Log = new ErrorLog(Path.Combine(env.DataDirectory, "logs"), env.Time);
         Accounts = new AccountStore(env.DataDirectory);
         Settings = new SettingsStore(env.DataDirectory);
         TrackMemory = new TrackMemoryStore(env.DataDirectory);
@@ -69,6 +74,9 @@ public sealed class AppServices
 
     public ImageLoader ImageLoader { get; }
 
+    /// <summary>Unexpected errors, playback failures and mpv's warnings (local, redacted, capped).</summary>
+    public ErrorLog Log { get; }
+
     public AppEnvironment Environment { get; }
     public RootViewModel Root { get; }
     public AccountStore Accounts { get; }
@@ -83,12 +91,17 @@ public sealed class AppServices
     public IPlaybackLauncher Launcher { get; }
     public TimeProvider Time => Environment.Time;
 
+    private SignedIn? _signedIn;
+
+    /// <summary>Null while signed out.</summary>
+    internal SignedIn? SignedInState => _signedIn;
+
     /// <summary>The signed-in server; null while signed out.</summary>
-    public JellyfinServer? Server { get; private set; }
+    public JellyfinServer? Server => _signedIn?.Server;
 
-    public JellyfinSession? Session { get; private set; }
+    public JellyfinSession? Session => _signedIn?.Session;
 
-    public SavedAccount? Account { get; private set; }
+    public SavedAccount? Account => _signedIn?.Account;
 
     public static AppServices Create(AppEnvironment env)
     {
@@ -115,9 +128,7 @@ public sealed class AppServices
 
     private void UseSession(SavedAccount account, JellyfinSession session)
     {
-        Account = account;
-        Session = session;
-        Server = new JellyfinServer(Api, session, Client);
+        _signedIn = new SignedIn(account, session, new JellyfinServer(Api, session, Client));
         Guard.Retire();
         Guard = new SessionGuard(Root, Secrets);
     }
@@ -167,14 +178,16 @@ public sealed class AppServices
     /// settings; the view supplies the video window mpv draws into.</summary>
     private PlayerViewModel CreatePlayer(PlayRequest request)
     {
-        var server = Server ?? throw new InvalidOperationException("Playback needs a signed-in session.");
+        var server = (_signedIn ?? throw new InvalidOperationException("Playback needs a signed-in session.")).Server;
         var planner = new PlaybackPlanner(server, TrackMemory, () => Settings.Load().DefaultTracks);
-        return new PlayerViewModel(request,
-            player => new PlaybackSession(player, server, planner, TrackMemory, Settings.Load, Time),
+        var player = new PlayerViewModel(request,
+            p => new PlaybackSession(p, server, planner, TrackMemory, Settings.Load, Time),
             Settings, Time)
         {
             PlayerFactory = CreateMpvPlayer,
         };
+        player.Failed += message => Log.Write("playback", message);
+        return player;
     }
 
     private IPlayer CreateMpvPlayer(nint videoWindow)
@@ -183,16 +196,16 @@ public sealed class AppServices
         return MpvPlayer.Create(
             new ChildWindowSurface(videoWindow, ColorspaceHint),
             new PlayerOptions(settings.HardwareDecoding, settings.SubtitleScale, settings.CacheMiB,
-                Log: line => System.Diagnostics.Debug.WriteLine(line)),
+                Log: line => Log.Write("mpv", line)),
             action => Dispatcher.UIThread.Post(action));
     }
 
     private ObservableObject CreateShell()
     {
-        var server = Server ?? throw new InvalidOperationException("The shell needs a signed-in session.");
+        var (account, _, server) = _signedIn ?? throw new InvalidOperationException("The shell needs a signed-in session.");
         return new ShellViewModel(new ShellContext(
             server,
-            Account?.ServerName ?? server.ToString()!,
+            account.ServerName,
             Guard,
             new PlaybackPlanner(server, TrackMemory, () => Settings.Load().DefaultTracks),
             Launcher,
@@ -200,12 +213,16 @@ public sealed class AppServices
             Settings,
             Time,
             Root.ShowNotice,
-            Account is { } account ? new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()) : null,
+            new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()),
             SignOutAsync));
     }
 
     /// <summary>Last-resort handler for anything a command didn't catch: tell the user instead of crashing.</summary>
-    public void HandleUnhandled(Exception error) => Root.ShowNotice("Something went wrong.");
+    public void HandleUnhandled(Exception error)
+    {
+        Log.Write("unhandled", error);
+        Root.ShowNotice("Something went wrong.");
+    }
 
     /// <summary>Revokes the token on the server (best effort, at most a few seconds), forgets the account and token,
     /// and returns to login. Works offline. The device id is kept.</summary>
@@ -233,9 +250,7 @@ public sealed class AppServices
             // Signed out for this run regardless; a leftover file is tried again next sign-out.
         }
         Guard.Retire();
-        Account = null;
-        Session = null;
-        Server = null;
+        _signedIn = null;
         Root.ShowLogin(null);
     }
 }

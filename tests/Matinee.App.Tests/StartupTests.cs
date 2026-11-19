@@ -100,6 +100,7 @@ public sealed class StartupTests : IDisposable
         services.HandleUnhandled(new InvalidOperationException("boom"));
 
         Assert.Equal("Something went wrong.", services.Root.Notice);
+        Assert.Contains("[unhandled] System.InvalidOperationException: boom", File.ReadAllText(services.Log.FilePath));
     }
 
     [AvaloniaFact]
@@ -187,5 +188,37 @@ public sealed class StartupTests : IDisposable
         await Task.Delay(50);
         Dispatcher.UIThread.RunJobs();
         Assert.NotEmpty(http.Requests);
+    }
+
+    [AvaloniaFact]
+    public async Task ShellShowsTheSavedServerName()
+    {
+        await new AccountStore(_dir.Path).SaveAsync(
+            new SavedAccount(new Uri("http://pi.local:8096/"), "Living room", "user-1", "mate"), CancellationToken.None);
+
+        var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
+
+        var shell = Assert.IsType<Features.Shell.ShellViewModel>(services.Root.Current);
+        Assert.Equal("Living room", shell.Context.ServerName);
+        Assert.Equal("Living room", services.SignedInState?.Account.ServerName);
+    }
+
+    [AvaloniaFact]
+    public async Task PlaybackFailureIsLogged()
+    {
+        await new AccountStore(_dir.Path).SaveAsync(
+            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+        var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
+        var request = new Core.Playback.PlayRequest(ShellFixture.Item("movie-1"), ShellFixture.Source("movie-1"),
+            new Core.TrackSelection(1, null), TimeSpan.Zero);
+
+        await services.Launcher.LaunchAsync(request, CancellationToken.None);
+        var player = services.Root.Player!;
+        await player.StartAsync(new Matinee.Tests.Fakes.FakePlayer
+        {
+            LoadBehaviour = _ => Task.FromException(new Core.Playback.PlayerException("Couldn't open the stream: refused")),
+        });
+
+        Assert.Contains("[playback] Couldn't open the stream: refused", File.ReadAllText(services.Log.FilePath));
     }
 }
