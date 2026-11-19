@@ -108,7 +108,7 @@ public sealed class PlaybackSession
         _segmentsResolved = false;
         Changed?.Invoke();
 
-        if (_episodes is null && request.Item is { Kind: MediaItemKind.Episode, SeriesId: { Length: > 0 } seriesId })
+        if (_episodes is null && request.Item.SeriesKey() is { } seriesId)
             _episodes = FetchEpisodesAsync(seriesId);
         var generation = _generation;
         var segments = FetchSegmentsAsync(request.Item.Id, ct);
@@ -257,23 +257,11 @@ public sealed class PlaybackSession
     /// details page. Movies: the pick applies to this play only.</summary>
     private void Remember()
     {
-        if (Current.Item is not { Kind: MediaItemKind.Episode, SeriesId: { Length: > 0 } seriesId }) return;
+        if (Current.Item.SeriesKey() is not { } seriesId) return;
         var audio = Current.Source.AudioTracks.FirstOrDefault(t => t.Index == Tracks.AudioIndex);
         var subtitle = Current.Source.SubtitleTracks.FirstOrDefault(t => t.Index == Tracks.SubtitleIndex);
-        _memory.Set(seriesId, TrackPreferences.FromPick(audio, subtitle, _memory.Get(seriesId)));
-        PendingSave = SaveQuietlyAsync();
-    }
-
-    private async Task SaveQuietlyAsync()
-    {
-        try
-        {
-            await _memory.SaveAsync(CancellationToken.None);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Kept in memory for this run; the next change saves again.
-        }
+        _memory.RememberPick(seriesId, audio, subtitle);
+        PendingSave = _memory.TrySaveAsync();
     }
 
     private bool Superseded(int generation) => _stopped || generation != _generation;

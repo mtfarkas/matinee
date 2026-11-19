@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Matinee.Core.Storage;
 
 namespace Matinee.Core.Tracks;
 
@@ -26,6 +26,13 @@ public sealed class TrackMemoryStore(string dataDirectory)
         lock (_gate) Entries[seriesId] = preference;
     }
 
+    /// <summary>The user picked tracks for an episode of <paramref name="seriesId"/> (details page or mid-playback): the
+    /// pick becomes the series' preference, by language, mode and title tag (<see cref="TrackPreferences.FromPick"/>).</summary>
+    public void RememberPick(string seriesId, AudioTrack? audio, SubtitleTrack? subtitle)
+    {
+        lock (_gate) Entries[seriesId] = TrackPreferences.FromPick(audio, subtitle, Entries.GetValueOrDefault(seriesId));
+    }
+
     public async Task SaveAsync(CancellationToken ct)
     {
         Dictionary<string, TrackPreference> snapshot;
@@ -34,15 +41,8 @@ public sealed class TrackMemoryStore(string dataDirectory)
         await _saveGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            Directory.CreateDirectory(dataDirectory);
-            var tmp = FilePath + ".tmp";
-            await using (var stream = File.Create(tmp))
-            {
-                await JsonSerializer.SerializeAsync(stream, snapshot, TrackMemoryJsonContext.Default.DictionaryStringTrackPreference, ct)
-                    .ConfigureAwait(false);
-                stream.Flush(flushToDisk: true); // so a power cut can't leave a zero-length file after the move
-            }
-            File.Move(tmp, FilePath, overwrite: true);
+            await AtomicJsonFile.WriteAsync(FilePath, snapshot, TrackMemoryJsonContext.Default.DictionaryStringTrackPreference, ct)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -50,20 +50,22 @@ public sealed class TrackMemoryStore(string dataDirectory)
         }
     }
 
-    // Callers hold _gate.
-    private Dictionary<string, TrackPreference> Entries => _entries ??= Load();
-
-    private Dictionary<string, TrackPreference> Load()
+    /// <summary>Saves; false when the file can't be written (the preferences stay in memory for this run, and the next
+    /// change saves again).</summary>
+    public async Task<bool> TrySaveAsync()
     {
         try
         {
-            using var stream = File.OpenRead(FilePath);
-            return JsonSerializer.Deserialize(stream, TrackMemoryJsonContext.Default.DictionaryStringTrackPreference) ?? [];
+            await SaveAsync(CancellationToken.None).ConfigureAwait(false);
+            return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // IOException covers missing file/directory and a file locked by antivirus or a sync client.
-            return [];
+            return false;
         }
     }
+
+    // Callers hold _gate. A file locked by antivirus or a sync client reads as empty, as a missing or corrupt one does.
+    private Dictionary<string, TrackPreference> Entries =>
+        _entries ??= AtomicJsonFile.Read(FilePath, TrackMemoryJsonContext.Default.DictionaryStringTrackPreference) ?? [];
 }

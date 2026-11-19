@@ -4,7 +4,6 @@ using Matinee.App.Features.Shell;
 using Matinee.App.Formatting;
 using Matinee.Core;
 using Matinee.Core.Playback;
-using Matinee.Core.Tracks;
 
 namespace Matinee.App.Features.Details;
 
@@ -82,22 +81,9 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
     /// <summary>Episodes: the pick becomes the series' preference (by language) so the next episode uses it.</summary>
     private void Remember()
     {
-        if (Item is not { Kind: MediaItemKind.Episode, SeriesId: { Length: > 0 } seriesId }) return;
-        var memory = Context.TrackMemory;
-        memory.Set(seriesId, TrackPreferences.FromPick(Tracks.SelectedAudio?.Audio, Tracks.SelectedSubtitle?.Subtitle, memory.Get(seriesId)));
-        PendingSave = SaveQuietly(memory);
-    }
-
-    private static async Task SaveQuietly(TrackMemoryStore memory)
-    {
-        try
-        {
-            await memory.SaveAsync(CancellationToken.None);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Kept in memory for this run; the next change saves again.
-        }
+        if (Item.SeriesKey() is not { } seriesId) return;
+        Context.TrackMemory.RememberPick(seriesId, Tracks.SelectedAudio?.Audio, Tracks.SelectedSubtitle?.Subtitle);
+        PendingSave = Context.TrackMemory.TrySaveAsync();
     }
 
     [RelayCommand(CanExecute = nameof(CanPlay))]

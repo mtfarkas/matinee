@@ -17,6 +17,60 @@ public sealed class TrackMemoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void RememberPickKeepsPreviousSubtitleLanguageWhenTurnedOff()
+    {
+        var store = new TrackMemoryStore(_dir);
+        store.Set("series-1", EngFull);
+
+        store.RememberPick("series-1", new AudioTrack(1, "jpn", "Japanese", true), null);
+
+        Assert.Equal(new TrackPreference("jpn", SubtitleMode.Off, "eng"), store.Get("series-1"));
+    }
+
+    [Fact]
+    public async Task TrySaveAsyncReturnsFalseWhenDirectoryIsAFile()
+    {
+        var file = Path.Combine(_dir, "not-a-dir");
+        await File.WriteAllTextAsync(file, "x");
+        var store = new TrackMemoryStore(file);
+        store.Set("series-1", EngFull);
+
+        Assert.False(await store.TrySaveAsync());
+    }
+
+    [Fact]
+    public async Task TrySaveAsyncReturnsTrueAndWrites()
+    {
+        var store = new TrackMemoryStore(_dir);
+        store.Set("series-1", EngFull);
+
+        Assert.True(await store.TrySaveAsync());
+        Assert.Equal(EngFull, new TrackMemoryStore(_dir).Get("series-1"));
+    }
+
+    [Fact]
+    public async Task LockedFileLoadsEmpty()
+    {
+        var first = new TrackMemoryStore(_dir);
+        first.Set("series-1", EngFull);
+        await first.SaveAsync(CancellationToken.None);
+
+        using var locked = new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Null(new TrackMemoryStore(_dir).Get("series-1"));
+    }
+
+    [Fact]
+    public async Task SaveLeavesNoTmpFile()
+    {
+        var store = new TrackMemoryStore(_dir);
+        store.Set("series-1", EngFull);
+        await store.SaveAsync(CancellationToken.None);
+        await store.SaveAsync(CancellationToken.None);
+
+        Assert.Equal(["track-memory.json"], Directory.GetFiles(_dir).Select(Path.GetFileName));
+    }
+
+    [Fact]
     public async Task RoundTripsAcrossInstances()
     {
         var first = new TrackMemoryStore(_dir);
