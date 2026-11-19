@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Matinee.App.Features.Cards;
 using Matinee.App.Features.Shell;
 using Matinee.Core;
+using Matinee.Core.Threading;
 
 namespace Matinee.App.Features.Search;
 
@@ -24,7 +25,7 @@ public sealed partial class SearchViewModel(ShellContext context, ShellViewModel
     private const int Limit = 40;
     private const int MinimumLength = 2;
 
-    private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    private readonly UiContext _ui = UiContext.Capture();
     private ITimer? _timer;
     private CancellationTokenSource? _search;
     private Task? _inFlight;
@@ -116,9 +117,5 @@ public sealed partial class SearchViewModel(ShellContext context, ShellViewModel
         episode is { SeasonNumber: { } s, EpisodeNumber: { } e } ? $"S{s} E{e}" : null,
     }.Where(p => !string.IsNullOrEmpty(p)));
 
-    private void OnUi(Action action)
-    {
-        if (_ui is null || SynchronizationContext.Current == _ui) action();
-        else _ui.Post(_ => action(), null);
-    }
+    private void OnUi(Action action) => _ui.Run(action);
 }

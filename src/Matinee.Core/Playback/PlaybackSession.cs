@@ -2,6 +2,7 @@ using Matinee.Core.Episodes;
 using Matinee.Core.Segments;
 using Matinee.Core.Settings;
 using Matinee.Core.Tracks;
+using Matinee.Core.Threading;
 
 namespace Matinee.Core.Playback;
 
@@ -51,8 +52,7 @@ public sealed class PlaybackSession
         _settings = settings;
         _time = time;
         // Countdown ticks come from a timer thread: run them where the session lives (the UI thread in the app).
-        var context = SynchronizationContext.Current;
-        _post = post ?? (context is null ? a => a() : a => context.Post(_ => a(), null));
+        _post = post ?? UiContext.Capture().AsPost();
         _player.StateChanged += OnStateChanged;
         _player.Ended += () => PendingEnd = OnEndedAsync();
         _player.Failed += _ => PendingEnd = OnFailedAsync();

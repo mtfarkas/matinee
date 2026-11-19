@@ -7,6 +7,7 @@ using Matinee.App.Formatting;
 using Matinee.Core;
 using Matinee.Core.Playback;
 using Matinee.Core.Settings;
+using Matinee.Core.Threading;
 
 namespace Matinee.App.Features.Player;
 
@@ -42,8 +43,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _createSession = createSession;
         _settings = settings;
         _time = time;
-        var context = SynchronizationContext.Current;
-        _post = post ?? (context is null ? a => a() : a => context.Post(_ => a(), null));
+        _post = post ?? UiContext.Capture().AsPost();
         _seekStep = TimeSpan.FromSeconds(Math.Max(1, settings.Load().SeekStepSeconds));
         SeekStepLabel = ((int)_seekStep.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
         ShowItem(request);

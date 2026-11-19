@@ -2,6 +2,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Matinee.App.Features.Player;
 using Matinee.App.Diagnostics;
+using Matinee.Core.Threading;
 
 namespace Matinee.App.Navigation;
 
@@ -42,7 +43,7 @@ public sealed partial class RootViewModel(
     public const string AppTitle = "Matinee";
     private static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(4);
     // Captured where the root is created (the UI thread in the app). Without one (plain unit tests) work runs inline.
-    private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    private readonly UiContext _ui = UiContext.Capture();
     private ITimer? _noticeTimer;
     private bool _refreshAfterPlayer = true;
 
@@ -168,9 +169,5 @@ public sealed partial class RootViewModel(
         Screen = screen;
     });
 
-    private void OnUi(Action action)
-    {
-        if (_ui is null || SynchronizationContext.Current == _ui) action();
-        else _ui.Post(_ => action(), null);
-    }
+    private void OnUi(Action action) => _ui.Run(action);
 }
