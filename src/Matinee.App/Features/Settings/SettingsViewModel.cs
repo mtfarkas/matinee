@@ -23,6 +23,8 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     private static readonly LanguageOption NoLanguage = new(null, "None");
 
     private bool _loading;
+    // The keyword lists last loaded or saved, so committing unchanged text writes nothing.
+    private IReadOnlyList<string> _intro = [], _outro = [];
 
     [ObservableProperty] public partial IReadOnlyList<int> SeekStepChoices { get; private set; } = SeekSteps;
     [ObservableProperty] public partial int SeekStepSeconds { get; set; }
@@ -69,8 +71,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
             SubtitleSizePercent = (int)Math.Round(s.SubtitleScale * 100);
             CacheChoices = WithValue(CacheSizes, s.CacheMiB);
             CacheMiB = s.CacheMiB;
-            IntroKeywordsText = string.Join(", ", s.IntroKeywords);
-            OutroKeywordsText = string.Join(", ", s.OutroKeywords);
+            ShowKeywords(s.IntroKeywords, s.OutroKeywords);
         }
         finally
         {
@@ -114,15 +115,20 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
         if (value is not null) Save(s => s with { DefaultTracks = s.DefaultTracks with { SubtitleLanguage = value.Code } });
     }
 
-    /// <summary>Applies the two keyword fields (on leaving the field, or Enter).</summary>
+    /// <summary>Applies the two keyword fields (on leaving the field, Enter, or leaving the page). Saves only when the
+    /// lists changed.</summary>
     [RelayCommand]
     public void CommitKeywords()
     {
         var intro = ChapterKeywords.Normalize(IntroKeywordsText.Split(','));
         var outro = ChapterKeywords.Normalize(OutroKeywordsText.Split(','));
+        var changed = !intro.SequenceEqual(_intro) || !outro.SequenceEqual(_outro);
         ShowKeywords(intro, outro);
-        Save(s => s with { IntroKeywords = intro, OutroKeywords = outro });
+        if (changed) Save(s => s with { IntroKeywords = intro, OutroKeywords = outro });
     }
+
+    /// <summary>Typed keywords that were never committed (Ctrl+F, a rail switch, closing the window) are kept.</summary>
+    protected override void OnClosed() => CommitKeywords();
 
     [RelayCommand]
     private void ResetKeywords()
@@ -133,6 +139,8 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
 
     private void ShowKeywords(IReadOnlyList<string> intro, IReadOnlyList<string> outro)
     {
+        _intro = intro;
+        _outro = outro;
         IntroKeywordsText = string.Join(", ", intro);
         OutroKeywordsText = string.Join(", ", outro);
     }

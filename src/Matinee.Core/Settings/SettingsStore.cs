@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Matinee.Core.Storage;
 
 namespace Matinee.Core.Settings;
@@ -52,39 +53,49 @@ public sealed class SettingsStore(string dataDirectory)
         AtomicJsonFile.WriteAsync(FilePath, SettingsFile.From(settings), SettingsJsonContext.Default.SettingsFile, ct);
 }
 
-/// <summary>The file's shape: every member nullable, so "absent" is told apart from a value. (The source-generated
+/// <summary>The file's shape: every member nullable, so "absent" is told apart from a value, and null members aren't
+/// written (the file is sparse; see <see cref="From"/>). The ignore is per member, not context-wide: a
+/// <see cref="TrackPreference"/>'s null languages must still be written, as its constructor requires them. (The source-generated
 /// serializer sets every init-only member of a record, giving absent ones <c>default</c> rather than the initializer.)</summary>
 internal sealed class SettingsFile
 {
-    public TrackPreference? DefaultTracks { get; set; }
-    public int? SeekStepSeconds { get; set; }
-    public bool? AutoplayNext { get; set; }
-    public bool? HardwareDecoding { get; set; }
-    public double? SubtitleScale { get; set; }
-    public int? CacheMiB { get; set; }
-    public int? Volume { get; set; }
-    public List<string>? IntroKeywords { get; set; }
-    public List<string>? OutroKeywords { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public TrackPreference? DefaultTracks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SeekStepSeconds { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AutoplayNext { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? HardwareDecoding { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? SubtitleScale { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? CacheMiB { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Volume { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? IntroKeywords { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? OutroKeywords { get; set; }
 
-    public static SettingsFile From(AppSettings s) => new()
+    /// <summary>Sparse: a member equal to its default is left out (null, not written), so the file pins only what the
+    /// user changed and a later change of a default reaches them.</summary>
+    public static SettingsFile From(AppSettings s)
     {
-        DefaultTracks = s.DefaultTracks,
-        SeekStepSeconds = s.SeekStepSeconds,
-        AutoplayNext = s.AutoplayNext,
-        HardwareDecoding = s.HardwareDecoding,
-        SubtitleScale = s.SubtitleScale,
-        CacheMiB = s.CacheMiB,
-        Volume = s.Volume,
-        IntroKeywords = [.. s.IntroKeywords],
-        OutroKeywords = [.. s.OutroKeywords],
-    };
+        var d = AppSettings.Default;
+        return new()
+        {
+            DefaultTracks = s.DefaultTracks == d.DefaultTracks ? null : s.DefaultTracks,
+            SeekStepSeconds = s.SeekStepSeconds == d.SeekStepSeconds ? null : s.SeekStepSeconds,
+            AutoplayNext = s.AutoplayNext == d.AutoplayNext ? null : s.AutoplayNext,
+            HardwareDecoding = s.HardwareDecoding == d.HardwareDecoding ? null : s.HardwareDecoding,
+            SubtitleScale = s.SubtitleScale.Equals(d.SubtitleScale) ? null : s.SubtitleScale,
+            CacheMiB = s.CacheMiB == d.CacheMiB ? null : s.CacheMiB,
+            Volume = s.Volume == d.Volume ? null : s.Volume,
+            IntroKeywords = s.IntroKeywords.SequenceEqual(d.IntroKeywords) ? null : [.. s.IntroKeywords],
+            OutroKeywords = s.OutroKeywords.SequenceEqual(d.OutroKeywords) ? null : [.. s.OutroKeywords],
+        };
+    }
 
     public AppSettings ToSettings()
     {
         var d = AppSettings.Default;
         return new AppSettings
         {
-            DefaultTracks = DefaultTracks ?? d.DefaultTracks,
+            DefaultTracks = DefaultTracks is { } tracks
+                ? Enum.IsDefined(tracks.SubtitleMode) ? tracks : tracks with { SubtitleMode = SubtitleMode.Off }
+                : d.DefaultTracks,
             SeekStepSeconds = Math.Clamp(SeekStepSeconds ?? d.SeekStepSeconds, SettingsLimits.MinSeekStep, SettingsLimits.MaxSeekStep),
             AutoplayNext = AutoplayNext ?? d.AutoplayNext,
             HardwareDecoding = HardwareDecoding ?? d.HardwareDecoding,

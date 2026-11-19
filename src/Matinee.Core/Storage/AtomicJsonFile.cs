@@ -38,23 +38,51 @@ public static class AtomicJsonFile
     public static async Task WriteAsync<T>(string path, T value, JsonTypeInfo<T> type, CancellationToken ct)
     {
         var tmp = Prepare(path);
-        await using (var stream = File.Create(tmp))
+        try
         {
-            await JsonSerializer.SerializeAsync(stream, value, type, ct).ConfigureAwait(false);
-            stream.Flush(flushToDisk: true);
+            await using (var stream = File.Create(tmp))
+            {
+                await JsonSerializer.SerializeAsync(stream, value, type, ct).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(tmp, path, overwrite: true);
         }
-        File.Move(tmp, path, overwrite: true);
+        catch
+        {
+            DeleteQuietly(tmp);
+            throw;
+        }
     }
 
     public static void Write<T>(string path, T value, JsonTypeInfo<T> type)
     {
         var tmp = Prepare(path);
-        using (var stream = File.Create(tmp))
+        try
         {
-            JsonSerializer.Serialize(stream, value, type);
-            stream.Flush(flushToDisk: true);
+            using (var stream = File.Create(tmp))
+            {
+                JsonSerializer.Serialize(stream, value, type);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(tmp, path, overwrite: true);
         }
-        File.Move(tmp, path, overwrite: true);
+        catch
+        {
+            DeleteQuietly(tmp);
+            throw;
+        }
+    }
+
+    /// <summary>A failed write or move leaves no <c>.tmp</c> file behind.</summary>
+    private static void DeleteQuietly(string tmp)
+    {
+        try
+        {
+            File.Delete(tmp);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static string Prepare(string path)

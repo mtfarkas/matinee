@@ -84,6 +84,14 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
+    /// <summary>The shell's pages are closed, so one with unsaved input (typed keywords) saves it. Best effort: the
+    /// save is started, not awaited.</summary>
+    protected override void OnClosed(EventArgs e)
+    {
+        (Root?.Current as IClosable)?.Close();
+        base.OnClosed(e);
+    }
+
     private async Task ClosePlayerThenWindowAsync(Features.Player.PlayerViewModel player)
     {
         try

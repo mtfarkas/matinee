@@ -43,7 +43,16 @@ public abstract partial class PageViewModel : ObservableObject
         CurrentLoad = LoadAsync();
     }
 
-    internal void Close() => _lifetime.Cancel();
+    internal void Close()
+    {
+        if (_lifetime.IsCancellationRequested) return;
+        _lifetime.Cancel();
+        OnClosed();
+    }
+
+    /// <summary>Called once by <see cref="Close"/>, after <see cref="Lifetime"/> is cancelled: the page is leaving the
+    /// stack (popped, a rail switch, or the window closing).</summary>
+    protected virtual void OnClosed() { }
 
     private Task LoadAsync() => CurrentLoad = RunLoadAsync();
 

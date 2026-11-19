@@ -176,6 +176,31 @@ public sealed class SettingsPageTests : IDisposable
         Assert.Equal(LanguageNames.All.OrderBy(l => l.Label, StringComparer.CurrentCulture).ToList(), LanguageNames.All);
     }
 
+    [Fact]
+    public async Task LeavingThePageCommitsTypedKeywords()
+    {
+        var page = await Loaded();
+        page.Open();
+
+        page.IntroKeywordsText = "prologue"; // typed, never committed (no focus loss, no Enter)
+        page.Close();                        // Ctrl+F, a rail switch, or closing the window
+
+        Assert.Equal(["prologue"], (await Saved(page)).IntroKeywords);
+    }
+
+    [Fact]
+    public async Task CommittingUnchangedKeywordsDoesNotWrite()
+    {
+        await _f.Settings.SaveAsync(AppSettings.Default with { SeekStepSeconds = 30 }, CancellationToken.None);
+        var written = File.GetLastWriteTimeUtc(SettingsFile);
+        var page = await Loaded();
+
+        page.CommitKeywords();
+
+        Assert.Null(page.PendingSave);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(SettingsFile));
+    }
+
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task OpeningAndLeavingThePageWritesNothing()
     {
