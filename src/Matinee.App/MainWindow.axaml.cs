@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Matinee.App.Navigation;
+using Matinee.App.Diagnostics;
 
 namespace Matinee.App;
 
@@ -79,7 +80,7 @@ public partial class MainWindow : Window
         if (Root?.Player is { } player && !_closeAfterPlayer)
         {
             e.Cancel = true;
-            _ = ClosePlayerThenWindowAsync(player);
+            ClosePlayerThenWindowAsync(player).Forget();
         }
         base.OnClosing(e);
     }

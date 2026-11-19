@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Matinee.App.Diagnostics;
 
 namespace Matinee.App.Features.Player;
 
@@ -22,7 +23,7 @@ public sealed class PlayerOverlayWindow : Window
         {
             if (!e.GetCurrentPoint(this).Properties.IsXButton1Pressed || DataContext is not PlayerViewModel player) return;
             e.Handled = true;
-            _ = player.CloseAsync();
+            player.CloseAsync().Forget();
         }, RoutingStrategies.Tunnel);
         // A click on it while another app is in front brings Matinee forward: OverlayLink, on WM_MOUSEACTIVATE.
         PointerExited += (_, _) => (DataContext as PlayerViewModel)?.OnPointerExited();

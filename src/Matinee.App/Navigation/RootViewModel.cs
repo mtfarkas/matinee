@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Matinee.App.Features.Player;
+using Matinee.App.Diagnostics;
 
 namespace Matinee.App.Navigation;
 
@@ -82,7 +83,7 @@ public sealed partial class RootViewModel(
     {
         if (Player is { } player)
         {
-            _ = player.CloseAsync();
+            player.CloseAsync().Forget();
             return true;
         }
         return Current is IBackNavigable back && back.TryGoBack();
@@ -160,7 +161,7 @@ public sealed partial class RootViewModel(
         if (Player is { } player)
         {
             _refreshAfterPlayer = false;
-            _ = player.CloseAsync();
+            player.CloseAsync().Forget();
         }
         (Current as IClosable)?.Close();
         Current = content;

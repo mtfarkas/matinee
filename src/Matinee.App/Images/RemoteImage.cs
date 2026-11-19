@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Matinee.Core;
+using Matinee.App.Diagnostics;
 
 namespace Matinee.App.Images;
 
@@ -61,7 +62,7 @@ public static class RemoteImage
         var cts = new CancellationTokenSource();
         image.SetValue(LoadProperty, cts);
         image.Opacity = 0;
-        _ = LoadAsync(image, loader, source, bucket, cts);
+        LoadAsync(image, loader, source, bucket, cts).Forget();
     }
 
     private static async Task LoadAsync(Image image, ImageLoader loader, ImageRef source, int bucket, CancellationTokenSource cts)

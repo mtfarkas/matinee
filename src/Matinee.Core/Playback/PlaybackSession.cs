@@ -249,7 +249,7 @@ public sealed class PlaybackSession
         {
             await _memory.SaveAsync(CancellationToken.None);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Kept in memory for this run; the next change saves again.
         }

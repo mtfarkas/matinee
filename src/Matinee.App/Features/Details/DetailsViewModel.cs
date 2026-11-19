@@ -127,7 +127,7 @@ public sealed partial class DetailsViewModel(MediaItem item, ShellContext contex
         {
             await memory.SaveAsync(CancellationToken.None);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Kept in memory for this run; the next change saves again.
         }

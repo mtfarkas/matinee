@@ -1,4 +1,5 @@
 using Matinee.Core;
+using Matinee.App.Diagnostics;
 
 namespace Matinee.App.Features.Library;
 
@@ -55,7 +56,7 @@ public sealed class PagedItemSource(
             if (_failedAt.TryGetValue(page, out var failed) && _time.GetUtcNow() - failed < RetryDelay) return null;
             _loading.Add(page);
         }
-        _ = LoadPageAsync(page);
+        LoadPageAsync(page).Forget();
         return null;
     }
 
