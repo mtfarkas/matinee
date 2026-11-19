@@ -48,12 +48,22 @@ public class ReleaseConfigTests
         // release-please finds its merged release PR by the autorelease labels; labelling needs issues: write.
         var workflow = File.ReadAllText(Repo.PathOf(".github/workflows/release-please.yml")).Replace("\r\n", "\n");
         var start = workflow.IndexOf("\n  release-please:", StringComparison.Ordinal);
-        var end = workflow.IndexOf("\n  build:", StringComparison.Ordinal);
-        Assert.True(start >= 0 && end > start, "release-please and build jobs not found");
+        var end = workflow.IndexOf("\n  package:", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "release-please and package jobs not found");
         var job = workflow[start..end];
 
         Assert.Contains("contents: write", job);
         Assert.Contains("issues: write", job);
         Assert.Contains("pull-requests: write", job);
+    }
+
+    [Fact]
+    public void PullRequestWorkflowDoesNotPackage()
+    {
+        // Only the release workflow produces a package; ci.yml checks.
+        var workflow = File.ReadAllText(Repo.PathOf(".github/workflows/ci.yml"));
+
+        Assert.DoesNotContain("-- publish", workflow);
+        Assert.DoesNotContain("Matinee-", workflow);
     }
 }

@@ -77,7 +77,7 @@ Matinee's own code stays MIT. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.m
 Fetch libmpv first (once, and again whenever the pin in `build/deps.json` changes; see [libmpv](#libmpv)):
 
 ```bash
-powershell -File build/fetch-deps.ps1
+dotnet run --project build/Matinee.Build -- fetch-deps
 dotnet build Matinee.slnx
 dotnet run --project src/Matinee.App
 ```
@@ -96,7 +96,7 @@ memory, the token encrypted with DPAPI, and the image cache. mpv never writes a 
 ### Package
 
 ```bash
-powershell -File build/publish.ps1
+dotnet run --project build/Matinee.Build -- publish
 ```
 
 This writes `artifacts/Matinee-<version>-win-x64.zip`: self-contained, ReadyToRun, with libmpv, the licence, the
@@ -113,7 +113,7 @@ Both files hold numbers only.
 
 ### libmpv
 
-libmpv isn't in this repository. `build/fetch-deps.ps1` gets the pinned build: it downloads it from this
+libmpv isn't in this repository. `dotnet run --project build/Matinee.Build -- fetch-deps` (the build tool in `build/Matinee.Build`) gets the pinned build: it downloads it from this
 repository's [`deps-libmpv-20261111`](https://github.com/mtfarkas/matinee/releases/tag/deps-libmpv-20261111) release
 (an unchanged copy of shinchiro's build, next to its source), checks every file against the SHA-256 in
 `build/deps.json`, and puts `libmpv-2.dll` in `lib/mpv/` and the source archives in `lib/mpv/source/` (git-ignored). It
@@ -132,17 +132,27 @@ or when its sha256 isn't the pinned
 
 ### CI and releases
 
-Every PR, and every push to `main`, runs `.github/workflows/ci.yml`: fetch the dependencies, build, run the tests,
-package with `build/publish.ps1`. The package is kept as a workflow artifact for a week.
+Every PR, and every push to `main`, runs `.github/workflows/ci.yml`. It checks and never packages:
+
+- `tests (linux)`: the Core, Jellyfin and Build tests, on Linux (they need no libmpv or Windows API).
+- `tests (win-x64)`: the whole solution is built with warnings as errors, and the Mpv and App tests run on Windows
+  (they drive the native libmpv, Win32 and DPAPI).
+- `workflows`: actionlint over `.github/`.
+- `ci`: green only when all of the above are; this is the one status to look at.
+
+Downloads are cached: the NuGet packages per OS and job, and the pinned libmpv (keyed by `build/deps.json`, so only a
+new pin downloads it again). Caches from `main` are shared with pull requests.
 
 Versions come from the commit messages ([Conventional Commits](https://www.conventionalcommits.org/): `feat:`,
 `fix:`, `perf:` …). release-please keeps a release PR open that bumps the version in
 `src/Matinee.App/Matinee.App.csproj` and writes `CHANGELOG.md`. Merging it on GitHub tags `v<x.y.z>`, creates the
-release, and the `release` workflow attaches `Matinee-<x.y.z>-win-x64.zip` and its `SHA256SUMS.txt`. To rebuild a
-release's package, run the `release` workflow from the Actions tab with its tag.
+release, and the `release` workflow, the only one that builds a package, makes `Matinee-<x.y.z>-win-x64.zip` on
+Windows and then, on Linux, waits for `ci` to pass on that commit and attaches the zip and a `SHA256SUMS.txt`. To
+rebuild a release's package, run the `release` workflow from the Actions tab with its tag (`skip_ci_check` uploads even
+when `ci` has no passing run for the tag's commit).
 
-Repository settings this needs: *Settings → Actions → General → "Allow GitHub Actions to create and approve pull
-requests"*, and branch protection on `main` requiring PRs and the `ci / build (win-x64)` check.
+Repository setting this needs: *Settings → Actions → General → "Allow GitHub Actions to create and approve pull
+requests"*. (Branch protection isn't available on a free private repository; if it ever is, require the `ci` check.)
 
 ## Project layout
 

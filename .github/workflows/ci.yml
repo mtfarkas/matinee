@@ -1,23 +1,68 @@
 name: ci
 
+# Checks only: nothing here builds a package. The packaged build is made by release-please.yml, for a release.
+
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
 
+# Superseded pull request runs are cancelled. Runs on main are not: each one fills the shared caches, and the release
+# workflow looks up the run for the commit it releases.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
 jobs:
-  build:
-    # Windows only because the tests drive the native win-x64 libmpv and Win32/DPAPI code, and this is the win-x64
-    # package. Future jobs that don't need Windows go on ubuntu-latest.
-    name: build (${{ matrix.rid }})
+  workflows:
+    name: workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+
+  portable:
+    # Everything that doesn't need Windows: Core, the Jellyfin client and the build tool (fetch-deps, publish,
+    # release-notes) and its tests. None of them reference libmpv, so no dependency is fetched. Built and tested
+    # project by project because the solution also holds the Windows-only projects.
+    name: tests (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+        with:
+          scope: portable
+
+      - name: Build and test
+        run: |
+          status=0
+          for project in Core Jellyfin Build; do
+            dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults || status=1
+          done
+          exit $status
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-linux
+          path: TestResults
+          retention-days: 7
+
+  native:
+    # Windows only because these tests drive the native win-x64 libmpv and Win32/DPAPI code: Matinee.Mpv and
+    # Matinee.App (with its headless UI tests). Future platforms add a matrix entry.
+    name: tests (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -25,41 +70,27 @@ jobs:
         include:
           - os: windows-latest
             rid: win-x64
-    env:
-      DOTNET_NOLOGO: true
-      DOTNET_CLI_TELEMETRY_OPTOUT: true
-      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v6
+      - uses: ./.github/actions/setup
         with:
-          global-json-file: global.json
+          scope: native-${{ matrix.rid }}
+          platform: ${{ matrix.rid }}
+          token: ${{ github.token }}
 
-      - name: NuGet cache
-        uses: actions/cache@v6
-        with:
-          path: .nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Dependency cache
-        uses: actions/cache@v6
-        with:
-          path: lib/mpv
-          key: deps-${{ matrix.rid }}-${{ hashFiles('build/deps.json') }}
-
-      - name: Fetch dependencies
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./build/fetch-deps.ps1 -Platform ${{ matrix.rid }}
-
+      # The whole solution, warnings as errors: the Windows-only projects compile here.
       - name: Build
         run: dotnet build Matinee.slnx -c Release
 
       - name: Test
-        run: dotnet test Matinee.slnx -c Release --no-build --logger trx --results-directory TestResults
+        shell: bash
+        run: |
+          status=0
+          for project in Mpv App; do
+            dotnet test "tests/Matinee.$project.Tests" -c Release --no-build --logger trx --results-directory TestResults || status=1
+          done
+          exit $status
 
       - name: Upload test results
         if: failure()
@@ -69,14 +100,19 @@ jobs:
           path: TestResults
           retention-days: 7
 
-      - name: Package
-        shell: pwsh
-        run: ./build/publish.ps1
-
-      - name: Upload package
-        uses: actions/upload-artifact@v7
-        with:
-          name: Matinee-${{ matrix.rid }}
-          path: artifacts/Matinee-*-${{ matrix.rid }}.zip
-          retention-days: 7
-          if-no-files-found: error
+  ci:
+    # The one status to look at (and to require, if branch protection is ever available): green only when every job
+    # above is, whatever the matrices grow into.
+    name: ci
+    if: ${{ always() }}
+    needs: [workflows, portable, native]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then exit 1; fi
+          done

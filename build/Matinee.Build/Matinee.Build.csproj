@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The repository's build tool: fetch-deps, publish and release-notes (it replaced the PowerShell scripts). Run it
+       with "dotnet run" on this project, then the command name. Deliberately independent of Matinee.Mpv, so it runs
+       before libmpv has been fetched. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Matinee.Build</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Matinee.Build.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpCompress" Version="0.50.10" />
+  </ItemGroup>
+</Project>

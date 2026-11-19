@@ -1,0 +1,56 @@
+name: setup
+description: .NET SDK from global.json, a NuGet package cache, and (optionally) the pinned libmpv dependencies, cached.
+
+inputs:
+  scope:
+    description: >-
+      Names the NuGet cache. Jobs that restore different package sets use different scopes, so one job's cache
+      never hides packages another needs (a cache with an exact key hit is not saved again).
+    required: true
+  platform:
+    description: Fetch the pinned dependencies (libmpv and its source) for this platform, e.g. win-x64. Empty fetches nothing.
+    required: false
+    default: ''
+  token:
+    description: Token `gh` uses to read the dependency release while the repository is private.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    # Packages go inside the workspace so actions/cache can reach them on every OS.
+    - name: Point NuGet at the workspace
+      shell: bash
+      run: echo "NUGET_PACKAGES=${{ github.workspace }}/.nuget/packages" >> "$GITHUB_ENV"
+
+    - name: NuGet cache
+      uses: actions/cache@v6
+      with:
+        path: .nuget/packages
+        key: nuget-${{ runner.os }}-${{ inputs.scope }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+        restore-keys: nuget-${{ runner.os }}-${{ inputs.scope }}-
+
+    # The dependency release is ~150 MB per platform. The key is the pin itself (build/deps.json), so the cache is
+    # exactly as fresh as the pin; the download folder is left out because the extracted DLL is all that's needed
+    # once it is in place, and fetch-deps does nothing for files that are already there with the right hash.
+    # Caches saved on main are visible to every pull request; a PR that misses saves its own, scoped to that PR.
+    - name: Dependency cache (${{ inputs.platform }})
+      if: inputs.platform != ''
+      uses: actions/cache@v6
+      with:
+        path: |
+          lib/mpv
+          !lib/mpv/_download
+        key: deps-${{ inputs.platform }}-${{ hashFiles('build/deps.json') }}
+
+    - name: Fetch dependencies (${{ inputs.platform }})
+      if: inputs.platform != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: dotnet run --project build/Matinee.Build -- fetch-deps --platform ${{ inputs.platform }}
