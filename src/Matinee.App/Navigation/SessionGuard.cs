@@ -25,7 +25,14 @@ public sealed class SessionGuard(RootViewModel root, ISecretStore secrets)
         catch (AuthExpiredException)
         {
             if (_retired || Interlocked.Exchange(ref _expired, 1) == 1) return;
-            secrets.DeleteToken();
+            try
+            {
+                secrets.DeleteToken();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The next start reads the old token, gets a 401 and lands here again; login must still show now.
+            }
             root.ShowLogin(ExpiredMessage);
         }
     }
