@@ -12,20 +12,15 @@ public partial class HomeView : UserControl
     protected override void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
-        if (DataContext is HomeViewModel { CurrentLoad: { } load }) MarkWhenLoadedAsync(load).Forget();
+        if (DataContext is HomeViewModel { CurrentLoad: { } load } home) MarkWhenLoadedAsync(home, load).Forget();
     }
 
-    private async Task MarkWhenLoadedAsync(Task load)
+    /// <summary>A page load never throws (its failure becomes <see cref="Navigation.PageViewModel.ErrorMessage"/>), so a
+    /// failed Home is told apart by its error: it isn't marked.</summary>
+    private async Task MarkWhenLoadedAsync(HomeViewModel home, Task load)
     {
-        try
-        {
-            await load;
-        }
-        catch (Exception)
-        {
-            // The page shows its own error; the trace just isn't marked.
-            return;
-        }
+        await load;
+        if (home.ErrorMessage is not null) return;
         TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => StartupTrace.MarkHomeInteractive());
     }
 }

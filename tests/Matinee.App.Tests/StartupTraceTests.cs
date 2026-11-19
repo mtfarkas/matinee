@@ -1,4 +1,10 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Matinee.App.Diagnostics;
+using Matinee.App.Features.Home;
+using Matinee.App.Features.Shell;
 
 namespace Matinee.App.Tests;
 
@@ -21,4 +27,41 @@ public class StartupTraceTests
         Assert.Matches(@"^main \d+ ms$", lines[0]);
         Assert.Matches(@"^services \d+ ms$", lines[1]);
     }
+
+    private static async Task<bool> HomeMarked(Action<ShellFixture> arrange)
+    {
+        using var f = new ShellFixture();
+        arrange(f);
+        StartupTrace.Reset();
+        var raised = false;
+        void OnHome() => raised = true;
+        StartupTrace.HomeInteractive += OnHome;
+        try
+        {
+            var home = new HomeViewModel(f.Context, new ShellViewModel(f.Context));
+            home.Open();
+            var window = new Window { Content = new HomeView { DataContext = home }, Width = 1280, Height = 800 };
+            window.Show();
+            await home.CurrentLoad!;
+            for (var i = 0; i < 5; i++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                await Task.Delay(10);
+            }
+            window.Close();
+            return raised;
+        }
+        finally
+        {
+            StartupTrace.HomeInteractive -= OnHome;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task HomeThatLoadedIsMarkedInteractive() => Assert.True(await HomeMarked(_ => { }));
+
+    [AvaloniaFact]
+    public async Task HomeThatFailedIsNotMarkedInteractive() =>
+        Assert.False(await HomeMarked(f => f.Server.Throws["GetLibrariesAsync"] = new HttpRequestException("down")));
 }

@@ -36,6 +36,7 @@ public sealed class PerfProbeTests : IDisposable
     [AvaloniaFact]
     public async Task ProbeGivesUpWhenHomeNeverLoads()
     {
+        StartupTrace.Reset(); // not left "already raised" by another test, which would hide a Home marked despite failing
         await new AccountStore(_dir.Path).SaveAsync(
             new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
         var http = new DownServer();
