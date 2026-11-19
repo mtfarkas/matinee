@@ -69,9 +69,9 @@ public sealed partial class RootViewModel(
     /// <summary>Raised after the player layer has gone.</summary>
     public event Action? PlayerClosed;
 
-    public void ShowLogin(string? message) => Show(RootScreen.Login, createLogin(message));
+    public void ShowLogin(string? message) => Show(RootScreen.Login, () => createLogin(message));
 
-    public void ShowShell() => Show(RootScreen.Shell, createShell());
+    public void ShowShell() => Show(RootScreen.Shell, createShell);
 
     /// <summary>Whether back does something (drives the title bar's back button): close the player, or go back a page.</summary>
     [ObservableProperty]
@@ -151,10 +151,12 @@ public sealed partial class RootViewModel(
         _noticeTimer = time.CreateTimer(_ => OnUi(() => Notice = null), null, NoticeDuration, Timeout.InfiniteTimeSpan);
     }
 
-    // SessionGuard can trigger this from a background continuation. A player still open is closed first (it reports
-    // its stop); the screen it covered is going away, so it isn't refreshed.
-    private void Show(RootScreen screen, ObservableObject content) => OnUi(() =>
+    // SessionGuard can trigger this from a background continuation, so the screen is built on the UI thread too. A
+    // player still open is closed first (it reports its stop); the screen it covered is going away, so it isn't
+    // refreshed.
+    private void Show(RootScreen screen, Func<ObservableObject> create) => OnUi(() =>
     {
+        var content = create();
         if (Player is { } player)
         {
             _refreshAfterPlayer = false;

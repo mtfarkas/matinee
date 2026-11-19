@@ -168,18 +168,24 @@ public sealed class StartupTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task StartupWithSavedSessionDoesNotTouchNetwork()
+    public async Task StartupDefersNetworkUntilAfterTheFirstRenderPass()
     {
         await new AccountStore(_dir.Path).SaveAsync(
             new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
-        var http = new StubHttpHandler(); // no queued responses: any request before the first frame would be recorded
+        var http = new StubHttpHandler(); // no queued responses: every request is recorded
 
         var services = Create(new InMemorySecretStore("tok-abc"), http);
         var window = new MainWindow { DataContext = services.Root };
         window.Show();
+        Dispatcher.UIThread.RunJobs(DispatcherPriority.Render); // layout and the first frame, nothing below it
 
         Assert.Equal(RootScreen.Shell, services.Root.Screen);
-        Assert.Empty(http.Requests);
         Assert.NotNull(services.Server);
+        Assert.Empty(http.Requests);
+
+        Dispatcher.UIThread.RunJobs(); // then the deferred work: the test can see the requests it makes
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+        Assert.NotEmpty(http.Requests);
     }
 }

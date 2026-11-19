@@ -236,10 +236,3 @@ public sealed class AppServices
         Root.ShowLogin(null);
     }
 }
-
-/// <summary>Temporary root content until the login and shell screens exist.</summary>
-public sealed class PlaceholderScreenViewModel(string title, string? message) : ObservableObject
-{
-    public string Title { get; } = title;
-    public string? Message { get; } = message;
-}

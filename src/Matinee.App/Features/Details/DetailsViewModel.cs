@@ -100,9 +100,17 @@ public sealed partial class DetailsViewModel(MediaItem item, ShellContext contex
         }
     }
 
-    partial void OnSelectedAudioChanged(TrackOption? value) => Remember();
+    // A ComboBox being torn down (the page leaving) sets its selection to null: that isn't a pick. "Off" is
+    // TrackOption.Off, never null.
+    partial void OnSelectedAudioChanged(TrackOption? value)
+    {
+        if (value is not null) Remember();
+    }
 
-    partial void OnSelectedSubtitleChanged(TrackOption? value) => Remember();
+    partial void OnSelectedSubtitleChanged(TrackOption? value)
+    {
+        if (value is not null) Remember();
+    }
 
     /// <summary>Episodes: the pick becomes the series' preference (by language) so the next episode uses it.</summary>
     private void Remember()

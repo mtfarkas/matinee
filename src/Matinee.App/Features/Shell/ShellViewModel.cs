@@ -25,12 +25,6 @@ public sealed partial class RailItem(string label, string iconKey, Func<PageView
     public partial bool IsSelected { get; set; }
 }
 
-/// <summary>Stand-in for a page whose task hasn't landed yet.</summary>
-public sealed class PlaceholderPageViewModel(string title) : PageViewModel
-{
-    public string Title { get; } = title;
-}
-
 /// <summary>
 /// The signed-in frame: the rail (Home, one entry per library, Search; Settings pinned at the bottom) and the page
 /// stack. Nothing touches the network until <see cref="StartAsync"/>, which the view calls once it's on screen.

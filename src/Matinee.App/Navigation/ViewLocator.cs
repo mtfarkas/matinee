@@ -21,8 +21,6 @@ public sealed class ViewLocator : IDataTemplate
         Features.Search.SearchViewModel => new Features.Search.SearchView(),
         Features.Settings.SettingsViewModel => new Features.Settings.SettingsView(),
         Features.Player.PlayerViewModel => new Features.Player.PlayerView(),
-        Features.Shell.PlaceholderPageViewModel page => Placeholder(page.Title, "Coming soon"),
-        PlaceholderScreenViewModel placeholder => Placeholder(placeholder.Title, placeholder.Message),
         _ => Placeholder(viewModel.GetType().Name, "No view registered."),
     };
 

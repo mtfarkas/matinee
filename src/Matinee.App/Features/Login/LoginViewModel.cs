@@ -230,16 +230,18 @@ public sealed partial class LoginViewModel : ObservableObject
         {
             _cts.Cancel();
             _timer.Dispose();
+            _cts.Dispose();
         }
 
         private async Task PollAsync()
         {
             if (_cts.IsCancellationRequested) return;
+            var ct = _cts.Token; // taken once: the source may be disposed while this poll is in flight
             try
             {
-                if (await _owner._auth.IsQuickConnectApprovedAsync(_server, _secret, _cts.Token))
+                if (await _owner._auth.IsQuickConnectApprovedAsync(_server, _secret, ct))
                 {
-                    var session = await _owner._auth.CompleteQuickConnectAsync(_server, _secret, _cts.Token);
+                    var session = await _owner._auth.CompleteQuickConnectAsync(_server, _secret, ct);
                     if (!_cts.IsCancellationRequested) _owner.Complete(session);
                     return;
                 }
@@ -248,9 +250,9 @@ public sealed partial class LoginViewModel : ObservableObject
             {
                 return;
             }
-            catch (HttpRequestException e) when (e.StatusCode is null)
+            catch (Exception e) when (e is HttpRequestException { StatusCode: null } or OperationCanceledException)
             {
-                // A network blip: keep polling.
+                // A network blip or an HTTP timeout (not our own cancellation, handled above): keep polling.
             }
             catch (Exception)
             {
