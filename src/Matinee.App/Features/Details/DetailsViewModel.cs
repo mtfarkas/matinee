@@ -1,11 +1,9 @@
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Matinee.App.Features.Shell;
 using Matinee.App.Formatting;
 using Matinee.Core;
 using Matinee.Core.Playback;
-using Matinee.Core.Tracks;
 
 namespace Matinee.App.Features.Details;
 
@@ -14,27 +12,26 @@ namespace Matinee.App.Features.Details;
 /// global defaults), and Resume / Start over. Changing a picker for an episode updates its series' memory; for a
 /// movie the pick applies to this play only.
 /// </summary>
-public sealed partial class DetailsViewModel(MediaItem item, ShellContext context) : ServerPageViewModel(context)
+public sealed partial class DetailsViewModel : ServerPageViewModel
 {
     private PlaybackSource? _source;
-    private bool _preselecting;
 
-    public MediaItem Item { get; private set; } = item;
+    public DetailsViewModel(MediaItem item, ShellContext context) : base(context)
+    {
+        Item = item;
+        Tracks.Picked += _ => Remember();
+    }
 
-    public ObservableCollection<TrackOption> AudioOptions { get; } = [];
-    public ObservableCollection<TrackOption> SubtitleOptions { get; } = [];
+    public MediaItem Item { get; private set; }
+
+    /// <summary>The audio and subtitle pickers, preselected from the series' memory or the global defaults.</summary>
+    public TrackPicker Tracks { get; } = new();
 
     [ObservableProperty]
     public partial MediaItemDetails? Details { get; private set; }
 
     [ObservableProperty]
     public partial string Meta { get; private set; } = "";
-
-    [ObservableProperty]
-    public partial TrackOption? SelectedAudio { get; set; }
-
-    [ObservableProperty]
-    public partial TrackOption? SelectedSubtitle { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasResume))]
@@ -51,10 +48,7 @@ public sealed partial class DetailsViewModel(MediaItem item, ShellContext contex
 
     public string Title => Item.Name;
 
-    public string? Subtitle => Item.Kind == MediaItemKind.Episode
-        ? string.Join(" · ", new[] { Item.SeriesName, Item is { SeasonNumber: { } s, EpisodeNumber: { } e } ? $"S{s} E{e}" : null }
-            .Where(p => !string.IsNullOrEmpty(p)))
-        : null;
+    public string? Subtitle => Item.Kind == MediaItemKind.Episode ? Labels.SeriesAndCode(Item) : null;
 
     public ImageRef? Backdrop => Details?.Item.Backdrop ?? Item.Backdrop;
 
@@ -81,56 +75,15 @@ public sealed partial class DetailsViewModel(MediaItem item, ShellContext contex
         UnplayableMessage = CanPlay ? null : "This item has no playable file.";
         if (_source is null) return;
 
-        _preselecting = true;
-        try
-        {
-            AudioOptions.Clear();
-            foreach (var track in _source.AudioTracks) AudioOptions.Add(TrackOption.For(track));
-            SubtitleOptions.Clear();
-            SubtitleOptions.Add(TrackOption.Off);
-            foreach (var track in _source.SubtitleTracks) SubtitleOptions.Add(TrackOption.For(track));
-
-            var picked = Context.Planner.Plan(Item, _source, ResumeChoice.Resume).Tracks;
-            SelectedAudio = AudioOptions.FirstOrDefault(o => o.Audio?.Index == picked.AudioIndex);
-            SelectedSubtitle = SubtitleOptions.FirstOrDefault(o => o.Subtitle?.Index == picked.SubtitleIndex) ?? TrackOption.Off;
-        }
-        finally
-        {
-            _preselecting = false;
-        }
-    }
-
-    // A ComboBox being torn down (the page leaving) sets its selection to null: that isn't a pick. "Off" is
-    // TrackOption.Off, never null.
-    partial void OnSelectedAudioChanged(TrackOption? value)
-    {
-        if (value is not null) Remember();
-    }
-
-    partial void OnSelectedSubtitleChanged(TrackOption? value)
-    {
-        if (value is not null) Remember();
+        Tracks.Load(_source, Context.Planner.Plan(Item, _source, ResumeChoice.Resume).Tracks);
     }
 
     /// <summary>Episodes: the pick becomes the series' preference (by language) so the next episode uses it.</summary>
     private void Remember()
     {
-        if (_preselecting || Item is not { Kind: MediaItemKind.Episode, SeriesId: { Length: > 0 } seriesId }) return;
-        var memory = Context.TrackMemory;
-        memory.Set(seriesId, TrackPreferences.FromPick(SelectedAudio?.Audio, SelectedSubtitle?.Subtitle, memory.Get(seriesId)));
-        PendingSave = SaveQuietly(memory);
-    }
-
-    private static async Task SaveQuietly(TrackMemoryStore memory)
-    {
-        try
-        {
-            await memory.SaveAsync(CancellationToken.None);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Kept in memory for this run; the next change saves again.
-        }
+        if (Item.SeriesKey() is not { } seriesId) return;
+        Context.TrackMemory.RememberPick(seriesId, Tracks.SelectedAudio?.Audio, Tracks.SelectedSubtitle?.Subtitle);
+        PendingSave = Context.TrackMemory.TrySaveAsync();
     }
 
     [RelayCommand(CanExecute = nameof(CanPlay))]
@@ -147,7 +100,7 @@ public sealed partial class DetailsViewModel(MediaItem item, ShellContext contex
         if (_source is null) return;
         var request = Context.Planner.Plan(Item, _source, choice) with
         {
-            Tracks = new TrackSelection(SelectedAudio?.Audio?.Index, SelectedSubtitle?.Subtitle?.Index),
+            Tracks = new TrackSelection(Tracks.SelectedAudio?.Audio?.Index, Tracks.SelectedSubtitle?.Subtitle?.Index),
         };
         await Context.Launcher.LaunchAsync(request, Lifetime);
     }

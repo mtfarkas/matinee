@@ -2,6 +2,7 @@ using Matinee.Core.Episodes;
 using Matinee.Core.Segments;
 using Matinee.Core.Settings;
 using Matinee.Core.Tracks;
+using Matinee.Core.Threading;
 
 namespace Matinee.Core.Playback;
 
@@ -51,8 +52,7 @@ public sealed class PlaybackSession
         _settings = settings;
         _time = time;
         // Countdown ticks come from a timer thread: run them where the session lives (the UI thread in the app).
-        var context = SynchronizationContext.Current;
-        _post = post ?? (context is null ? a => a() : a => context.Post(_ => a(), null));
+        _post = post ?? UiContext.Capture().AsPost();
         _player.StateChanged += OnStateChanged;
         _player.Ended += () => PendingEnd = OnEndedAsync();
         _player.Failed += _ => PendingEnd = OnFailedAsync();
@@ -108,7 +108,7 @@ public sealed class PlaybackSession
         _segmentsResolved = false;
         Changed?.Invoke();
 
-        if (_episodes is null && request.Item is { Kind: MediaItemKind.Episode, SeriesId: { Length: > 0 } seriesId })
+        if (_episodes is null && request.Item.SeriesKey() is { } seriesId)
             _episodes = FetchEpisodesAsync(seriesId);
         var generation = _generation;
         var segments = FetchSegmentsAsync(request.Item.Id, ct);
@@ -191,7 +191,7 @@ public sealed class PlaybackSession
     private static readonly TimeSpan EndTolerance = TimeSpan.FromSeconds(5);
 
     private bool SeekedBackFromEnd(PlayerState state) =>
-        (state.Duration ?? Current.Source.Duration) is { } duration && duration > TimeSpan.Zero
+        state.KnownDuration(Current.Source) is { } duration && duration > TimeSpan.Zero
         && state.Position < duration - EndTolerance;
 
     /// <summary>The user went back from the end screen: drop the offer and keep watching. The end already reported
@@ -210,7 +210,7 @@ public sealed class PlaybackSession
     private void TryResolveSegments(PlayerState state)
     {
         if (_segmentsResolved || _serverSegments is null) return;
-        var duration = state.Duration ?? (Current.Source.Duration > TimeSpan.Zero ? Current.Source.Duration : (TimeSpan?)null);
+        var duration = state.KnownDuration(Current.Source);
         if (duration is null) return;
         _segmentsResolved = true;
         Segments = SegmentDetector.Resolve(_serverSegments, Current.Source.Chapters, duration.Value, _settings().ChapterKeywords);
@@ -257,23 +257,11 @@ public sealed class PlaybackSession
     /// details page. Movies: the pick applies to this play only.</summary>
     private void Remember()
     {
-        if (Current.Item is not { Kind: MediaItemKind.Episode, SeriesId: { Length: > 0 } seriesId }) return;
+        if (Current.Item.SeriesKey() is not { } seriesId) return;
         var audio = Current.Source.AudioTracks.FirstOrDefault(t => t.Index == Tracks.AudioIndex);
         var subtitle = Current.Source.SubtitleTracks.FirstOrDefault(t => t.Index == Tracks.SubtitleIndex);
-        _memory.Set(seriesId, TrackPreferences.FromPick(audio, subtitle, _memory.Get(seriesId)));
-        PendingSave = SaveQuietlyAsync();
-    }
-
-    private async Task SaveQuietlyAsync()
-    {
-        try
-        {
-            await _memory.SaveAsync(CancellationToken.None);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Kept in memory for this run; the next change saves again.
-        }
+        _memory.RememberPick(seriesId, audio, subtitle);
+        PendingSave = _memory.TrySaveAsync();
     }
 
     private bool Superseded(int generation) => _stopped || generation != _generation;

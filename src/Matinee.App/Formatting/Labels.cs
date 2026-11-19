@@ -11,11 +11,25 @@ public static class Labels
     public static string NextUp(MediaItem item)
     {
         var parts = new List<string>(3);
-        if (item is { SeasonNumber: { } season, EpisodeNumber: { } episode }) parts.Add($"S{season} E{episode}");
+        if (EpisodeCode(item) is { } code) parts.Add(code);
         if (item.Kind == MediaItemKind.Episode && !string.IsNullOrWhiteSpace(item.Name)) parts.Add(item.Name);
         if (TimeLeft(item) is { Length: > 0 } time) parts.Add(time);
         return string.Join(" · ", parts);
     }
+
+    /// <summary>"S2 E5", or null without both numbers.</summary>
+    public static string? EpisodeCode(MediaItem item) =>
+        item is { SeasonNumber: { } season, EpisodeNumber: { } episode } ? $"S{season} E{episode}" : null;
+
+    /// <summary>"Show · S2 E5": which show an episode is from. Missing parts are dropped (possibly "").</summary>
+    public static string SeriesAndCode(MediaItem item) =>
+        string.Join(" · ", new[] { item.SeriesName, EpisodeCode(item) }.Where(p => !string.IsNullOrEmpty(p)));
+
+    /// <summary>"S2 E5 · The Trial", or the name without both numbers.</summary>
+    public static string CodeAndName(MediaItem item) => EpisodeCode(item) is { } code ? $"{code} · {item.Name}" : item.Name;
+
+    /// <summary>"E5 · The Trial" (within a season), or the name without an episode number.</summary>
+    public static string NumberAndName(MediaItem item) => item.EpisodeNumber is { } n ? $"E{n} · {item.Name}" : item.Name;
 
     /// <summary>"22 min left" when partly watched, otherwise the runtime ("44 min"), or "" with no runtime.</summary>
     public static string TimeLeft(MediaItem item)

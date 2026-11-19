@@ -20,6 +20,19 @@ public class SessionGuardTests
     }
 
     [Fact]
+    public async Task ExpiryStillShowsLoginWhenTheTokenCantBeDeleted()
+    {
+        var probe = new RootProbe();
+        var guard = new SessionGuard(probe.Root, new FailingSecretStore("tok-abc"));
+
+        await guard.RunAsync(() => throw new AuthExpiredException());
+        await guard.RunAsync(() => throw new AuthExpiredException());
+
+        Assert.Equal(1, probe.LoginShown);
+        Assert.Equal(SessionGuard.ExpiredMessage, probe.LastLoginMessage);
+    }
+
+    [Fact]
     public async Task ConcurrentAuthExpiredNavigatesToLoginOnce()
     {
         var probe = new RootProbe();

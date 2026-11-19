@@ -26,8 +26,11 @@ public sealed class MpvPlayer : IPlayer
 
     private readonly PostThrottle _throttle;
 
+    // Read anywhere (Volatile); every read-modify-write takes _gate, so a new file's reset and the event thread's
+    // updates never overwrite each other.
     private PlayerState _state = PlayerState.Initial;
     private int _disposed;
+    private bool _destroyed;
 
     // Guarded by _gate.
     private TaskCompletionSource? _load;
@@ -53,8 +56,6 @@ public sealed class MpvPlayer : IPlayer
 
     /// <summary>True once the handle has been destroyed (mpv_terminate_destroy ran).</summary>
     internal bool Destroyed => Volatile.Read(ref _destroyed);
-
-    private bool _destroyed;
 
     public PlayerState State => Volatile.Read(ref _state);
 
@@ -136,14 +137,13 @@ public sealed class MpvPlayer : IPlayer
             _loaded = false;
             _endedRaised = false;
             _tracks = [];
+            // A new file: nothing of the previous one's position, duration or cache carries over (volume and mute do).
+            Volatile.Write(ref _state, _state with
+            {
+                Position = media.Start, Duration = null, IsBuffering = false,
+                BufferedAhead = null, BufferedUntil = null, DownloadSpeed = null,
+            });
         }
-        // A new file: nothing of the previous one's position, duration or cache carries over (volume and mute do).
-        var previous = State;
-        Volatile.Write(ref _state, previous with
-        {
-            Position = media.Start, Duration = null, IsBuffering = false,
-            BufferedAhead = null, BufferedUntil = null, DownloadSpeed = null,
-        });
 
         _mpv.Command("change-list", "http-header-fields", "clr", "");
         foreach (var (name, value) in media.Headers)
@@ -178,28 +178,17 @@ public sealed class MpvPlayer : IPlayer
 
     public void SelectAudio(int? serverIndex)
     {
-        PlayerMedia? media;
-        IReadOnlyList<MpvTrack> tracks;
-        lock (_gate)
-        {
-            media = _media;
-            tracks = _tracks;
-        }
-        if (media is null) return;
-        TrySetProperty("aid", AudioId(serverIndex, media, tracks));
+        if (Snapshot() is ({ } media, var tracks)) TrySetProperty("aid", AudioId(serverIndex, media, tracks));
     }
 
     public void SelectSubtitle(int? serverIndex)
     {
-        PlayerMedia? media;
-        IReadOnlyList<MpvTrack> tracks;
-        lock (_gate)
-        {
-            media = _media;
-            tracks = _tracks;
-        }
-        if (media is null) return;
-        TrySetProperty("sid", SubtitleId(serverIndex, media, tracks));
+        if (Snapshot() is ({ } media, var tracks)) TrySetProperty("sid", SubtitleId(serverIndex, media, tracks));
+    }
+
+    private (PlayerMedia? Media, IReadOnlyList<MpvTrack> Tracks) Snapshot()
+    {
+        lock (_gate) return (_media, _tracks);
     }
 
     private static string AudioId(int? serverIndex, PlayerMedia media, IReadOnlyList<MpvTrack> tracks) =>
@@ -303,10 +292,28 @@ public sealed class MpvPlayer : IPlayer
 
     private void OnProperty(Prop prop, object? value)
     {
-        var s = State;
-        static TimeSpan? Seconds(object? v) => v is double d && double.IsFinite(d) ? TimeSpan.FromSeconds(Math.Max(0, d)) : null;
         var flag = value is true;
-        var next = prop switch
+        if (prop == Prop.EofReached)
+        {
+            if (flag) RaiseEndedOnce();
+            else ResetEnded(); // seeked back from the end: the next end is a new one
+            return;
+        }
+        lock (_gate)
+        {
+            var s = _state;
+            var next = Apply(s, prop, value, flag);
+            if (next == s) return;
+            Volatile.Write(ref _state, next);
+        }
+        _throttle.Signal(positionOnly: prop is Prop.TimePos or Prop.CacheDuration or Prop.CacheTime or Prop.CacheSpeed,
+            () => StateChanged?.Invoke(State));
+    }
+
+    private static PlayerState Apply(PlayerState s, Prop prop, object? value, bool flag)
+    {
+        static TimeSpan? Seconds(object? v) => v is double d && double.IsFinite(d) ? TimeSpan.FromSeconds(Math.Max(0, d)) : null;
+        return prop switch
         {
             Prop.TimePos => s with { Position = Seconds(value) ?? s.Position },
             Prop.Duration => s with { Duration = Seconds(value) is { } d && d > TimeSpan.Zero ? d : null },
@@ -319,15 +326,6 @@ public sealed class MpvPlayer : IPlayer
             Prop.Volume => s with { Volume = value is double v ? (int)Math.Round(v) : s.Volume },
             _ => s,
         };
-        if (prop == Prop.EofReached)
-        {
-            if (flag) RaiseEndedOnce();
-            else ResetEnded(); // seeked back from the end: the next end is a new one
-        }
-        if (next == s) return;
-        Volatile.Write(ref _state, next);
-        _throttle.Signal(positionOnly: prop is Prop.TimePos or Prop.CacheDuration or Prop.CacheTime or Prop.CacheSpeed,
-            () => StateChanged?.Invoke(State));
     }
 
     /// <summary>How far before the end an end of file still counts as the real end.</summary>

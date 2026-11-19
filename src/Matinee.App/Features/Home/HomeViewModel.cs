@@ -28,11 +28,11 @@ public sealed partial class HomeViewModel(ShellContext context, ShellViewModel s
     {
         var nextUp = Server.GetNextUpAsync(NextUpLimit, ct);
         var resume = Server.GetResumeAsync(ResumeLimit, ct);
-        var libraries = shell.GetLibrariesAsync(ct);
-
-        var latest = (await libraries).Select(async library =>
-            (library, items: await Server.GetLatestAsync(library.Id, LatestLimit, ct))).ToList();
-        await Task.WhenAll(nextUp, resume, Task.WhenAll(latest));
+        // Recently added starts as soon as the libraries arrive, without waiting for Next Up or Resume.
+        var latest = LatestAsync(ct);
+        // Awaited together: when one fails, the others are still observed (an unobserved fault would surface later as a
+        // stray "Something went wrong." notice).
+        await Task.WhenAll(nextUp, resume, latest);
 
         var nextUpItems = await nextUp;
         Replace(NextUp, nextUpItems.Select(i => new MediaCardViewModel(i, CardShape.Landscape, shell)));
@@ -40,13 +40,20 @@ public sealed partial class HomeViewModel(ShellContext context, ShellViewModel s
         var inNextUp = nextUpItems.Select(i => i.Id).ToHashSet();
         Replace(ContinueWatching, (await resume).Where(i => !inNextUp.Contains(i.Id))
             .Select(i => new MediaCardViewModel(i, CardShape.Landscape, shell)));
-        Replace(RecentlyAdded, latest
-            .Select(t => t.Result)
+        Replace(RecentlyAdded, (await latest)
             .Where(t => t.items.Count > 0)
             .Select(t => new HomeRow($"Recently added in {t.library.Name}",
                 t.items.Select(i => new MediaCardViewModel(i, CardShape.Poster, shell)).ToList())));
         HasNextUp = NextUp.Count > 0;
         HasContinueWatching = ContinueWatching.Count > 0;
+    }
+
+    /// <summary>Each library's recently added items, in rail order.</summary>
+    private async Task<(MediaLibrary library, IReadOnlyList<MediaItem> items)[]> LatestAsync(CancellationToken ct)
+    {
+        var libraries = await shell.GetLibrariesAsync(ct);
+        return await Task.WhenAll(libraries.Select(async library =>
+            (library, await Server.GetLatestAsync(library.Id, LatestLimit, ct))));
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> items)

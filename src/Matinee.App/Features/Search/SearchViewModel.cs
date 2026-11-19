@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Matinee.App.Features.Cards;
 using Matinee.App.Features.Shell;
+using Matinee.App.Formatting;
 using Matinee.Core;
+using Matinee.Core.Threading;
 
 namespace Matinee.App.Features.Search;
 
@@ -24,7 +26,7 @@ public sealed partial class SearchViewModel(ShellContext context, ShellViewModel
     private const int Limit = 40;
     private const int MinimumLength = 2;
 
-    private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    private readonly UiContext _ui = UiContext.Capture();
     private ITimer? _timer;
     private CancellationTokenSource? _search;
     private Task? _inFlight;
@@ -80,7 +82,7 @@ public sealed partial class SearchViewModel(ShellContext context, ShellViewModel
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Exception e) when (Unreachable(e))
+        catch (Exception e) when (ServerErrors.IsUnreachable(e))
         {
             Results.Clear();
             NoResults = false;
@@ -104,21 +106,10 @@ public sealed partial class SearchViewModel(ShellContext context, ShellViewModel
     private void Add(string title, CardShape shape, IEnumerable<MediaItem> items)
     {
         var cards = items.Select(i => i.Kind == MediaItemKind.Episode
-            ? new MediaCardViewModel(i, shape, shell, subtitle: WhereEpisodeIs(i), title: i.Name)
+            ? new MediaCardViewModel(i, shape, shell, subtitle: Labels.SeriesAndCode(i), title: i.Name)
             : new MediaCardViewModel(i, shape, shell)).ToList();
         if (cards.Count > 0) Results.Add(new SearchGroup(title, shape, cards));
     }
 
-    /// <summary>"Northern Lights · S2 E5": a search can match an episode's own name, so say which show it's from.</summary>
-    private static string WhereEpisodeIs(MediaItem episode) => string.Join(" · ", new[]
-    {
-        episode.SeriesName,
-        episode is { SeasonNumber: { } s, EpisodeNumber: { } e } ? $"S{s} E{e}" : null,
-    }.Where(p => !string.IsNullOrEmpty(p)));
-
-    private void OnUi(Action action)
-    {
-        if (_ui is null || SynchronizationContext.Current == _ui) action();
-        else _ui.Post(_ => action(), null);
-    }
+    private void OnUi(Action action) => _ui.Run(action);
 }

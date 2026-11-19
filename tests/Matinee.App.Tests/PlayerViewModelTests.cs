@@ -328,14 +328,14 @@ public sealed class PlayerViewModelTests : IDisposable
     public async Task PickingSubtitleGoesThroughSession()
     {
         var vm = await Started();
-        Assert.Equal("Stylized", vm.SelectedSubtitle?.Label);
+        Assert.Equal("Stylized", vm.Tracks.SelectedSubtitle?.Label);
 
-        vm.SelectedSubtitle = vm.SubtitleOptions.Single(o => o.Subtitle == Basic);
+        vm.Tracks.SelectedSubtitle = vm.Tracks.SubtitleOptions.Single(o => o.Subtitle == Basic);
 
         Assert.Equal(4, _player.SelectedSubtitle);
         Assert.Equal(new TrackPreference("jpn", SubtitleMode.Full, "eng", "Basic"), _memory.Get("series-1"));
 
-        vm.SelectedSubtitle = vm.SubtitleOptions[0];
+        vm.Tracks.SelectedSubtitle = vm.Tracks.SubtitleOptions[0];
         Assert.Null(_player.SelectedSubtitle);
     }
 
@@ -378,6 +378,23 @@ public sealed class PlayerViewModelTests : IDisposable
 
         vm.CancelUpNextCommand.Execute(null);
         Assert.Equal("Up next", vm.UpNextLabel);
+    }
+
+    [Fact]
+    public async Task EpisodeMenuIsNotRebuiltOnCountdownTicks()
+    {
+        var vm = await Started();
+        Emit(s => s with { Position = TimeSpan.FromMinutes(24), Duration = TimeSpan.FromMinutes(24) });
+        _player.RaiseEnded();
+        await Task.Yield();
+        var menu = vm.EpisodeMenu;
+        var marks = vm.Marks;
+
+        _time.Advance(TimeSpan.FromSeconds(3));
+
+        Assert.Equal("Up next in 7", vm.UpNextLabel);
+        Assert.Same(menu, vm.EpisodeMenu);
+        Assert.Same(marks, vm.Marks);
     }
 
     [Fact]

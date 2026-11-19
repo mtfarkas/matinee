@@ -33,9 +33,11 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
 
     protected override async Task LoadAsync(CancellationToken ct)
     {
-        var details = Server.GetItemDetailsAsync(Series.Id, ct);
-        var seasons = await Server.GetSeasonsAsync(Series.Id, ct);
-        Details = await details;
+        var detailsFetch = Server.GetItemDetailsAsync(Series.Id, ct);
+        var seasonsFetch = Server.GetSeasonsAsync(Series.Id, ct);
+        await Task.WhenAll(detailsFetch, seasonsFetch); // both observed, whichever fails
+        var seasons = await seasonsFetch;
+        Details = await detailsFetch;
         OnPropertyChanged(nameof(Backdrop));
         Meta = string.Join(" · ", new[] { Details.Year?.ToString(), string.Join(", ", Details.Genres) }.Where(p => !string.IsNullOrEmpty(p)));
 

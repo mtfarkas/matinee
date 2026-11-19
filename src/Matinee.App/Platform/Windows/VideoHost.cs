@@ -13,9 +13,6 @@ public sealed class VideoHost : NativeControlHost
 
     public event Action<nint>? ChildCreated;
 
-    /// <summary>Raised before the child window is destroyed: mpv must be gone by then.</summary>
-    public event Action? ChildDestroying;
-
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {
         ChildHwnd = Win32.CreateWindowEx(0, "STATIC", "",
@@ -28,7 +25,6 @@ public sealed class VideoHost : NativeControlHost
 
     protected override void DestroyNativeControlCore(IPlatformHandle control)
     {
-        ChildDestroying?.Invoke();
         Win32.DestroyWindow(control.Handle);
         ChildHwnd = 0;
     }

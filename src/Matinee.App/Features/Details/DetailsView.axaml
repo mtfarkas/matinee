@@ -50,11 +50,11 @@
           <Grid ColumnDefinitions="*,16,*" IsVisible="{Binding CanPlay}">
             <StackPanel Grid.Column="0" Spacing="6">
               <TextBlock Classes="caption" Text="Audio" />
-              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding AudioOptions}" SelectedItem="{Binding SelectedAudio}" />
+              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Tracks.AudioOptions}" SelectedItem="{Binding Tracks.SelectedAudio}" />
             </StackPanel>
             <StackPanel Grid.Column="2" Spacing="6">
               <TextBlock Classes="caption" Text="Subtitles" />
-              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding SubtitleOptions}" SelectedItem="{Binding SelectedSubtitle}" />
+              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Tracks.SubtitleOptions}" SelectedItem="{Binding Tracks.SelectedSubtitle}" />
             </StackPanel>
           </Grid>
 

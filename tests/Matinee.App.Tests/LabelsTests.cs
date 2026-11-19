@@ -9,6 +9,39 @@ public class LabelsTests
         new("e", "The Trial", MediaItemKind.Episode, "s", "Show", season, episode,
             runtimeMin is { } r ? TimeSpan.FromMinutes(r) : null, resumeMin is { } p ? TimeSpan.FromMinutes(p) : null, false);
 
+    private static MediaItem Named(string? series, int? season, int? episode, MediaItemKind kind = MediaItemKind.Episode) =>
+        new("e", "The Trial", kind, "s", series, season, episode, null, null, false);
+
+    [Theory]
+    [InlineData("Show", 2, 5, "S2 E5")]
+    [InlineData("Show", null, 5, null)]
+    [InlineData("Show", 2, null, null)]
+    public void EpisodeCodeNeedsBothNumbers(string? series, int? season, int? episode, string? expected) =>
+        Assert.Equal(expected, Labels.EpisodeCode(Named(series, season, episode)));
+
+    [Theory]
+    [InlineData("Show", 2, 5, "Show · S2 E5")]
+    [InlineData("Show", null, 5, "Show")]
+    [InlineData(null, 2, 5, "S2 E5")]
+    [InlineData(null, null, null, "")]
+    public void SeriesAndCodeDropsMissingParts(string? series, int? season, int? episode, string expected) =>
+        Assert.Equal(expected, Labels.SeriesAndCode(Named(series, season, episode)));
+
+    [Theory]
+    [InlineData(2, 5, "S2 E5 · The Trial")]
+    [InlineData(null, 5, "The Trial")]
+    public void CodeAndNameFallsBackToTheName(int? season, int? episode, string expected) =>
+        Assert.Equal(expected, Labels.CodeAndName(Named("Show", season, episode)));
+
+    [Theory]
+    [InlineData(5, "E5 · The Trial")]
+    [InlineData(null, "The Trial")]
+    public void NumberAndNameFallsBackToTheName(int? episode, string expected) =>
+        Assert.Equal(expected, Labels.NumberAndName(Named("Show", 1, episode)));
+
+    [Fact]
+    public void MovieHasNoEpisodeCode() => Assert.Null(Labels.EpisodeCode(Named(null, null, null, MediaItemKind.Movie)));
+
     [Fact]
     public void NextUpShowsSeasonEpisodeAndTimeLeft() => Assert.Equal("S2 E5 · The Trial · 22 min left", Labels.NextUp(Ep(2, 5, 44, 22)));
 

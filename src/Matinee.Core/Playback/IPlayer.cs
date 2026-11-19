@@ -37,6 +37,13 @@ public sealed record PlayerState(
     public static PlayerState Initial { get; } = new(TimeSpan.Zero, null, true, false, null, null, null, 100, false);
 }
 
+public static class PlayerStateExtensions
+{
+    /// <summary>The player's duration once it knows it, else the server's runtime when that's above zero, else null.</summary>
+    public static TimeSpan? KnownDuration(this PlayerState state, PlaybackSource source) =>
+        state.Duration ?? (source.Duration > TimeSpan.Zero ? source.Duration : null);
+}
+
 /// <summary>Loading or playing failed. The message never contains the token.</summary>
 public sealed class PlayerException(string message) : Exception(message);
 

@@ -45,8 +45,7 @@ public sealed partial class SeasonViewModel(
         Episodes.Clear();
         foreach (var episode in episodes)
         {
-            var title = episode.EpisodeNumber is { } n ? $"E{n} · {episode.Name}" : episode.Name;
-            Episodes.Add(new MediaCardViewModel(episode, CardShape.Landscape, shell, Labels.TimeLeft(episode), title));
+            Episodes.Add(new MediaCardViewModel(episode, CardShape.Landscape, shell, Labels.TimeLeft(episode), Labels.NumberAndName(episode)));
         }
         NextToWatch = episodes.FirstOrDefault(e => !e.Played);
         HasNoEpisodes = episodes.Count == 0;

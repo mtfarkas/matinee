@@ -34,6 +34,25 @@ public sealed class SeriesViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SeriesFailureLeavesNoUnobservedFault()
+    {
+        const string marker = "series-down-probe";
+        using var probe = new UnobservedFaults(marker);
+        _f.Server.Throws["GetSeasonsAsync"] = new HttpRequestException($"{marker} seasons");
+        _f.Server.Throws["GetItemDetailsAsync"] = new HttpRequestException($"{marker} details");
+        SeriesViewModel? vm = null;
+
+        var unobserved = await probe.AfterAsync(async () =>
+        {
+            vm = new SeriesViewModel(Series, _f.Context, _shell);
+            await vm.RetryCommand.ExecuteAsync(null);
+        });
+
+        Assert.Empty(unobserved);
+        Assert.Equal("Can't reach Pi.", vm!.ErrorMessage);
+    }
+
+    [Fact]
     public async Task SeasonsListedWithCount()
     {
         _f.Server.Seasons = _ => [Season(1), Season(2), Season(3)];

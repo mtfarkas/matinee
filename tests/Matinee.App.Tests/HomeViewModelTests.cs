@@ -20,6 +20,45 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task HomeFailureLeavesNoUnobservedFault()
+    {
+        const string marker = "home-down-probe";
+        using var probe = new UnobservedFaults(marker);
+        foreach (var member in new[] { "GetLibrariesAsync", "GetNextUpAsync", "GetResumeAsync" })
+            _f.Server.Throws[member] = new HttpRequestException($"{marker} {member}");
+        HomeViewModel? home = null;
+
+        var unobserved = await probe.AfterAsync(async () =>
+        {
+            home = new HomeViewModel(_f.Context, new ShellViewModel(_f.Context));
+            await home.RetryCommand.ExecuteAsync(null);
+        });
+
+        Assert.Empty(unobserved);
+        Assert.Equal("Can't reach Pi.", home!.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task LatestRowsDontWaitForNextUp()
+    {
+        var nextUpGate = new TaskCompletionSource();
+        var latestStarted = new TaskCompletionSource();
+        _f.Server.Libraries = [new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies)];
+        _f.Server.BeforeCall = async (member, _) =>
+        {
+            if (member == "GetLatestAsync") latestStarted.TrySetResult();
+            if (member == "GetNextUpAsync") await nextUpGate.Task;
+        };
+
+        var load = Loaded();
+        var started = await Task.WhenAny(latestStarted.Task, Task.Delay(TimeSpan.FromSeconds(5))) == latestStarted.Task;
+        nextUpGate.SetResult();
+        await load;
+
+        Assert.True(started, "Latest should start while Next Up is still loading");
+    }
+
+    [Fact]
     public async Task HomeLoadsAllSectionsConcurrently()
     {
         var started = new List<string>();

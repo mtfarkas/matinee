@@ -17,7 +17,7 @@ public sealed class PlaybackPlanner(IMediaServer server, TrackMemoryStore memory
     /// <summary>For callers that already have the source (the details page).</summary>
     public PlayRequest Plan(MediaItem item, PlaybackSource source, ResumeChoice resume)
     {
-        var remembered = item is { Kind: MediaItemKind.Episode, SeriesId: { Length: > 0 } seriesId } ? memory.Get(seriesId) : null;
+        var remembered = item.SeriesKey() is { } seriesId ? memory.Get(seriesId) : null;
         var tracks = TrackSelector.Select(source.AudioTracks, source.SubtitleTracks, remembered, defaults());
         var start = resume == ResumeChoice.Resume ? item.ResumePosition ?? TimeSpan.Zero : TimeSpan.Zero;
         return new PlayRequest(item, source, tracks, start);

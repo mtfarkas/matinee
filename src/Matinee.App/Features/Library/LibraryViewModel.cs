@@ -4,6 +4,7 @@ using Matinee.App.Features.Cards;
 using Matinee.App.Features.Shell;
 using Matinee.Core;
 using Matinee.App.Diagnostics;
+using Matinee.Core.Threading;
 
 namespace Matinee.App.Features.Library;
 
@@ -37,7 +38,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
 
     private readonly ShellViewModel _shell;
     private readonly Dictionary<int, SlotViewModel> _slots = [];
-    private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    private readonly UiContext _ui = UiContext.Capture();
     private int _columns;
     private double _width = DefaultWidth; // last width the view reported; it reports before the data arrives
 
@@ -130,9 +131,5 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
 
     private MediaCardViewModel Card(MediaItem item) => new(item, CardShape.Poster, _shell);
 
-    private void OnUi(Action action)
-    {
-        if (_ui is null || SynchronizationContext.Current == _ui) action();
-        else _ui.Post(_ => action(), null);
-    }
+    private void OnUi(Action action) => _ui.Run(action);
 }
