@@ -81,7 +81,7 @@ public sealed partial class SearchViewModel(ShellContext context, ShellViewModel
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Exception e) when (Unreachable(e))
+        catch (Exception e) when (ServerErrors.IsUnreachable(e))
         {
             Results.Clear();
             NoResults = false;

@@ -36,10 +36,7 @@ public abstract class ServerPageViewModel(ShellContext context) : PageViewModel
 
     protected abstract Task LoadAsync(CancellationToken ct);
 
-    protected override string DescribeError(Exception error) => Unreachable(error)
+    protected override string DescribeError(Exception error) => ServerErrors.IsUnreachable(error)
         ? $"Can't reach {Context.ServerName}."
         : base.DescribeError(error);
-
-    /// <summary>Connection failures and timeouts (HttpClient reports a timeout as a cancellation).</summary>
-    public static bool Unreachable(Exception error) => error is HttpRequestException or TaskCanceledException or TimeoutException;
 }

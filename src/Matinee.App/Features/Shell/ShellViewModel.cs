@@ -160,7 +160,7 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
             var request = await _context.Planner.PlanAsync(item, ResumeChoice.Resume, CancellationToken.None);
             await _context.Launcher.LaunchAsync(request, CancellationToken.None);
         }
-        catch (Exception e) when (ServerPageViewModel.Unreachable(e))
+        catch (Exception e) when (ServerErrors.IsUnreachable(e))
         {
             _context.Notify($"Can't reach {_context.ServerName}.");
         }
