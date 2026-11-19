@@ -40,6 +40,7 @@ try {
         if (-not (Test-Path $file)) { Fail "$file is missing from the repository" }
         Copy-Item $file $out
     }
+    Copy-Item 'licenses' (Join-Path $out 'licenses') -Recurse
 
     # Checks.
     if (-not (Test-Path (Join-Path $out 'Matinee.exe'))) { Fail 'Matinee.exe is missing' }
@@ -53,7 +54,27 @@ try {
         if (@(Get-ChildItem $out -Recurse -Filter $name).Count -gt 0) { Fail "$name must not be in the package" }
     }
 
-    $mpvDir = (& dotnet msbuild 'src/Matinee.Mpv/Matinee.Mpv.csproj' -getProperty:MpvDir).Trim()
+    # Every shipped DLL that isn't ours or the .NET runtime's must have a notice (its licence travels with it).
+    $noticed = @{
+        'Avalonia*.dll' = 'Avalonia'; 'av_libglesv2.dll' = 'ANGLE'; 'CommunityToolkit.Mvvm.dll' = 'CommunityToolkit.Mvvm'
+        'SkiaSharp.dll' = 'SkiaSharp'; 'libSkiaSharp.dll' = 'Skia'; 'HarfBuzzSharp.dll' = 'HarfBuzzSharp'
+        'libHarfBuzzSharp.dll' = 'HarfBuzz'; 'MicroCom.Runtime.dll' = 'MicroCom'; 'Tmds.DBus.Protocol.dll' = 'Tmds.DBus'
+        'msquic.dll' = 'MsQuic'; 'libmpv-2.dll' = 'libmpv'
+    }
+    $notices = Get-Content 'THIRD-PARTY-NOTICES.md' -Raw
+    $framework = '^(System\.|Microsoft\.|mscorlib|netstandard|WindowsBase|clr|coreclr|hostfxr|hostpolicy|mscordaccore|mscordbi|mscorrc|createdump|api-ms-|ucrtbase|Matinee)'
+    foreach ($dll in Get-ChildItem $out -Filter '*.dll') {
+        if ($dll.Name -match $framework) { continue }
+        $component = $null
+        foreach ($pattern in $noticed.Keys) { if ($dll.Name -like $pattern) { $component = $noticed[$pattern]; break } }
+        if (-not $component) { Fail "$($dll.Name) ships without a third-party notice: add it to THIRD-PARTY-NOTICES.md and this script" }
+        if ($notices -notmatch "(?m)^## $([regex]::Escape($component))\b") { Fail "THIRD-PARTY-NOTICES.md has no '## $component' section (for $($dll.Name))" }
+    }
+    if (-not (Test-Path (Join-Path $out 'licenses'))) { Fail 'the licenses folder is missing from the package' }
+
+    $mpvDir = (& dotnet msbuild 'src/Matinee.Mpv/Matinee.Mpv.csproj' -getProperty:MpvDir)
+    if ($LASTEXITCODE -ne 0 -or -not $mpvDir) { Fail 'could not read MpvDir from src/Matinee.Mpv' }
+    $mpvDir = "$mpvDir".Trim()
     $sourceDir = Join-Path $mpvDir 'source'
     foreach ($archive in $sourceArchives) {
         if (-not (Test-Path (Join-Path $sourceDir $archive))) {
