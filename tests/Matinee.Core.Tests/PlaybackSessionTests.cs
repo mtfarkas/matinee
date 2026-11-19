@@ -70,28 +70,22 @@ public sealed class PlaybackSessionTests : PlaybackSessionTestBase
         Server.BeforeCall = (member, _) => member == nameof(IMediaServer.GetSegmentsAsync) ? release.Task : Task.CompletedTask;
         Server.Segments = _ => [new SkipSegment(SegmentKind.Intro, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(100))];
         var session = Session();
-        var changed = 0;
+        // The segments resolve on the fetch's thread (this session posts inline): wait for the Changed that announces
+        // them, rather than polling Segments and then reading a counter that thread may not have bumped yet.
+        var announced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await session.StartAsync(Request(Episode()), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
-        session.Changed += () => changed++;
+        session.Changed += () =>
+        {
+            if (session.Segments.Count > 0) announced.TrySetResult();
+        };
 
         Assert.Equal(1, Count(Playing));
         Assert.Empty(session.Segments);
 
         release.SetResult();
-        await WaitFor(() => session.Segments.Count == 1);
+        await announced.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal([new SkipSegment(SegmentKind.Intro, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(100))], session.Segments);
-        Assert.True(changed > 0);
-    }
-
-    private static async Task WaitFor(Func<bool> condition)
-    {
-        var until = DateTime.UtcNow.AddSeconds(5);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) Assert.Fail("Timed out");
-            await Task.Delay(10);
-        }
     }
 
     [Fact]
