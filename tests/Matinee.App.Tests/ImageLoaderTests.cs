@@ -56,10 +56,11 @@ public sealed class ImageLoaderTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task DeletePendingFileIsDownloadedAgain()
+    public async Task FileDeletedWhileHeldOpenIsDownloadedAgain()
     {
-        // A scanner or indexer that opened the file with delete sharing, then deleted it: until it lets go, the file is
-        // "delete pending" and can't be opened.
+        // A scanner or indexer that opened the file with delete sharing, then deleted it. On Windows 10 1809+ (POSIX
+        // delete semantics) the name goes at once, so this exercises the missing-file path; older Windows kept the file
+        // "delete pending" (unopenable) until the handle closed, which Matinee doesn't target.
         FileStream? held = null;
         var http = new PngServer { OnRequest = n => { if (n == 2) held?.Dispose(); } };
         var disk = new DiskImageCache(_dir.Path, new HttpClient(http));

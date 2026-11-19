@@ -63,12 +63,44 @@ public sealed class ErrorLogTests : IDisposable
     {
         var log = Log(capacity: 200);
 
-        for (var i = 0; i < 10; i++) log.Write("t", new string('x', 50));
+        for (var i = 0; i < 10; i++) log.Write("t", $"entry {i} " + new string('x', 40));
 
         var dir = Path.GetDirectoryName(log.FilePath)!;
-        Assert.True(File.Exists(Path.Combine(dir, "matinee.1.log")));
+        var previous = File.ReadAllLines(Path.Combine(dir, "matinee.1.log"));
+        var current = File.ReadAllLines(log.FilePath);
         Assert.InRange(new FileInfo(log.FilePath).Length, 1, 200);
         Assert.False(File.Exists(Path.Combine(dir, "matinee.2.log")));
+        // Nothing lost at the seam: the previous file ends with the entry just before the current file's first one.
+        int Number(string line) => int.Parse(line.Split("entry ")[1].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(Number(current[0]) - 1, Number(previous[^1]));
+        Assert.Equal(9, Number(current[^1]));
+    }
+
+    [Fact]
+    public void LogDeletedBetweenWritesIsStartedAgain()
+    {
+        var log = Log();
+        log.Write("t", "first");
+
+        File.Delete(log.FilePath); // the user cleared it while Matinee runs
+        log.Write("t", "second");
+
+        Assert.Contains("[t] second", File.ReadAllText(log.FilePath));
+    }
+
+    [Fact]
+    public void LockedLogNeverThrowsAndRecoversOnceReleased()
+    {
+        var log = Log();
+        log.Write("t", "first");
+
+        using (new FileStream(log.FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            log.Write("t", "while locked"); // lost, but never thrown
+
+        log.Write("t", "after");
+        var text = File.ReadAllText(log.FilePath);
+        Assert.Contains("[t] after", text);
+        Assert.DoesNotContain("while locked", text);
     }
 
     [Fact]
