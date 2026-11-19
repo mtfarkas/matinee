@@ -39,9 +39,10 @@ public sealed class MpvPlayer : IPlayer
     private bool _loaded;
     private bool _endedRaised;
 
-    private MpvPlayer(MpvHandle mpv, PlayerOptions options, Action<Action> post)
+    private MpvPlayer(MpvHandle mpv, PlayerOptions options, Action<Action> post, TimeSpan joinTimeout)
     {
         _mpv = mpv;
+        _joinTimeout = joinTimeout;
         _options = options;
         _post = post;
         _throttle = new PostThrottle(post, TimeProvider.System, PositionPostInterval);
@@ -51,8 +52,10 @@ public sealed class MpvPlayer : IPlayer
     /// <summary>For tests: the underlying handle.</summary>
     internal MpvHandle Handle => _mpv;
 
-    /// <summary>How long <see cref="DisposeAsync"/> waits for the event thread (tests shorten it).</summary>
-    internal static TimeSpan JoinTimeout { get; set; } = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultJoinTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long <see cref="DisposeAsync"/> waits for the event thread (tests shorten it, per player).</summary>
+    private readonly TimeSpan _joinTimeout;
 
     /// <summary>True once the handle has been destroyed (mpv_terminate_destroy ran).</summary>
     internal bool Destroyed => Volatile.Read(ref _destroyed);
@@ -63,7 +66,10 @@ public sealed class MpvPlayer : IPlayer
     public event Action? Ended;
     public event Action<string>? Failed;
 
-    public static MpvPlayer Create(IVideoSurface surface, PlayerOptions options, Action<Action> post)
+    public static MpvPlayer Create(IVideoSurface surface, PlayerOptions options, Action<Action> post) =>
+        Create(surface, options, post, DefaultJoinTimeout);
+
+    internal static MpvPlayer Create(IVideoSurface surface, PlayerOptions options, Action<Action> post, TimeSpan joinTimeout)
     {
         var mpv = MpvHandle.Create();
         try
@@ -72,7 +78,7 @@ public sealed class MpvPlayer : IPlayer
             Configure(mpv, options);
             mpv.Initialize();
             mpv.RequestLogMessages("warn");
-            var player = new MpvPlayer(mpv, options, post);
+            var player = new MpvPlayer(mpv, options, post, joinTimeout);
             player.Observe();
             player._events.Start();
             return player;
@@ -383,7 +389,7 @@ public sealed class MpvPlayer : IPlayer
         }
     }
 
-    /// <summary>Quits mpv and waits (at most <see cref="JoinTimeout"/>) for the event thread to see the shutdown, then
+    /// <summary>Quits mpv and waits (at most the join timeout, 5 s by default) for the event thread to see the shutdown, then
     /// destroys the handle off the caller's thread. The handle is never destroyed while that thread may still be in
     /// mpv_wait_event: if it hasn't stopped in time (held up in a post), this returns and the destroy waits for it in
     /// the background. Idempotent.</summary>
@@ -402,7 +408,7 @@ public sealed class MpvPlayer : IPlayer
                 // Shutting down already: the wakeup below still ends a wait.
             }
             _mpv.Wakeup();
-            return _events.Join(JoinTimeout);
+            return _events.Join(_joinTimeout);
         }).ConfigureAwait(false);
         if (joined)
         {

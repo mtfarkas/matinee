@@ -247,40 +247,46 @@ public sealed class MpvPlayerTests : IDisposable
     [Fact]
     public async Task DisposeWaitsForTheEventThreadBeforeDestroying()
     {
-        var previous = MpvPlayer.JoinTimeout;
-        MpvPlayer.JoinTimeout = TimeSpan.FromMilliseconds(200);
-        try
+        var armed = false;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var gate = new ManualResetEventSlim();
+        var player = MpvPlayer.Create(new NullVideoSurface(), new PlayerOptions(true, 1.0, 64, NullAudio: true), action =>
         {
-            var armed = false;
-            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var gate = new ManualResetEventSlim();
-            var player = MpvPlayer.Create(new NullVideoSurface(), new PlayerOptions(true, 1.0, 64, NullAudio: true), action =>
+            // Only the event thread is held (outside mpv_wait_event); a trailing post from the throttle's timer runs
+            // inline, so no thread-pool timer thread ever blocks here.
+            if (Volatile.Read(ref armed) && Thread.CurrentThread.Name == "mpv events")
             {
-                if (Volatile.Read(ref armed))
-                {
-                    // The event thread posts a state change and is held here, outside mpv_wait_event.
-                    entered.TrySetResult();
-                    gate.Wait();
-                }
-                action();
-            });
-            await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
-            Volatile.Write(ref armed, true);
-            player.SetPaused(true);
-            await entered.Task.WaitAsync(Timeout);
+                entered.TrySetResult();
+                gate.Wait();
+            }
+            action();
+        }, joinTimeout: TimeSpan.FromMilliseconds(200));
+        await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
+        Volatile.Write(ref armed, true);
+        player.SetPaused(true);
+        await entered.Task.WaitAsync(Timeout);
 
-            var sw = Stopwatch.StartNew();
-            await player.DisposeAsync().AsTask().WaitAsync(Timeout);
-            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"took {sw.Elapsed}");
-            Assert.False(player.Destroyed);
+        var sw = Stopwatch.StartNew();
+        await player.DisposeAsync().AsTask().WaitAsync(Timeout);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"took {sw.Elapsed}");
+        Assert.False(player.Destroyed);
 
-            Volatile.Write(ref armed, false);
-            gate.Set();
-            await Eventually(() => player.Destroyed, "destroyed after the event thread stopped");
-        }
-        finally
-        {
-            MpvPlayer.JoinTimeout = previous;
-        }
+        Volatile.Write(ref armed, false);
+        gate.Set();
+        await Eventually(() => player.Destroyed, "destroyed after the event thread stopped");
+    }
+
+    [Fact]
+    public async Task JoinTimeoutIsPerPlayer()
+    {
+        var shortened = MpvPlayer.Create(new NullVideoSurface(), new PlayerOptions(true, 1.0, 64, NullAudio: true), a => a(),
+            joinTimeout: TimeSpan.FromMilliseconds(200));
+        var regular = MpvPlayer.Create(new NullVideoSurface(), new PlayerOptions(true, 1.0, 64, NullAudio: true), a => a());
+
+        await shortened.DisposeAsync().AsTask().WaitAsync(Timeout);
+        await regular.DisposeAsync().AsTask().WaitAsync(Timeout);
+
+        Assert.True(shortened.Destroyed);
+        Assert.True(regular.Destroyed);
     }
 }
