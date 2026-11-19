@@ -8,8 +8,15 @@ public sealed class ActivationTracker
 {
     private bool _overlayTakingActivation;
 
-    /// <summary>Overlay <c>WM_MOUSEACTIVATE</c>: a click on the overlay, about to take activation.</summary>
-    public void OverlayMouseActivate() => _overlayTakingActivation = true;
+    /// <summary>Overlay <c>WM_MOUSEACTIVATE</c>: a click on the overlay, about to take activation.
+    /// <paramref name="bringForward"/> brings Matinee to the foreground when another app is in front.</summary>
+    public void OverlayMouseActivate(Action? bringForward = null)
+    {
+        // First: bringing the main window forward activates it synchronously (MainActivated), which would clear a flag
+        // set before it. The SetFocus that then moves activation to the overlay is what the flag is for.
+        bringForward?.Invoke();
+        _overlayTakingActivation = true;
+    }
 
     /// <summary>Main <c>WM_NCACTIVATE(wParam)</c>.</summary>
     /// <returns>True: answer TRUE without default processing (the frame stays drawn as active).</returns>

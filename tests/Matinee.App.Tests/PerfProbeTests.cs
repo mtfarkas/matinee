@@ -7,6 +7,7 @@ using Matinee.Core.Account;
 
 namespace Matinee.App.Tests;
 
+[Collection(nameof(StartupTraceTests))] // waits for StartupTrace.HomeInteractive, which other tests raise
 public sealed class PerfProbeTests : IDisposable
 {
     private readonly TempDir _dir = new();

@@ -41,4 +41,14 @@ public sealed class ActivationTrackerTests
 
         Assert.False(_tracker.KeepMainFrameActive(activating: true));
     }
+
+    [Fact]
+    public void ClickWhileAnotherAppIsInFrontStillKeepsMainFrameActive()
+    {
+        // Bringing Matinee forward activates the main window synchronously (WM_ACTIVATE on the same thread) before
+        // Avalonia's SetFocus moves activation to the overlay (WM_NCACTIVATE(FALSE) on main).
+        _tracker.OverlayMouseActivate(bringForward: () => _tracker.MainActivated());
+
+        Assert.True(_tracker.KeepMainFrameActive(activating: false));
+    }
 }

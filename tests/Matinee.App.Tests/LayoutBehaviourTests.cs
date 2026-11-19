@@ -17,6 +17,7 @@ using Matinee.Core;
 namespace Matinee.App.Tests;
 
 /// <summary>Headless checks of look-and-feel behaviour the user reported.</summary>
+[Collection(nameof(StartupTraceTests))] // renders Home, which raises StartupTrace.HomeInteractive
 public sealed class LayoutBehaviourTests : IDisposable
 {
     private readonly ShellFixture _f = new();

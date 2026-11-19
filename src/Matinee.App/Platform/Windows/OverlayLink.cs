@@ -104,12 +104,15 @@ public sealed class OverlayLink : IDisposable
         switch (msg)
         {
             case Win32.WM_MOUSEACTIVATE:
-                _activation.OverlayMouseActivate(); // Avalonia's SetFocus follows on the button-down
-                // A click on the video while another app is in front: the overlay never activates itself, and
-                // Avalonia's SetFocus only activates it inside Matinee, so the keyboard would stay with that app.
-                // Matinee received this click, so Windows lets it come to the foreground.
-                var foreground = Win32.GetForegroundWindow();
-                if (foreground != _mainHwnd && foreground != _overlayHwnd) Win32.SetForegroundWindow(_mainHwnd);
+                // Avalonia's SetFocus follows on the button-down. A click on the video while another app is in front:
+                // the overlay never activates itself, and Avalonia's SetFocus only activates it inside Matinee, so the
+                // keyboard would stay with that app. Matinee received this click, so Windows lets it come to the
+                // foreground.
+                _activation.OverlayMouseActivate(bringForward: () =>
+                {
+                    var foreground = Win32.GetForegroundWindow();
+                    if (foreground != _mainHwnd && foreground != _overlayHwnd) Win32.SetForegroundWindow(_mainHwnd);
+                });
                 break;
             case Win32.WM_ACTIVATE when (wParam & 0xFFFF) == Win32.WA_INACTIVE:
                 _activation.OverlayDeactivated();

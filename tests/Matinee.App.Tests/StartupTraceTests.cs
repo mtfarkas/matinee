@@ -2,7 +2,7 @@ using Matinee.App.Diagnostics;
 
 namespace Matinee.App.Tests;
 
-[Collection(nameof(StartupTraceTests))] // StartupTrace is process-wide
+[Collection(nameof(StartupTraceTests))] // StartupTrace is process-wide: every test that marks or waits for Home is in here
 public class StartupTraceTests
 {
     [Fact]
