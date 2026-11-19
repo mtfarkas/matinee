@@ -1,6 +1,8 @@
 # Plan 2 feedback from the first manual pass (2026-11-17)
 
-**Status 2026-11-18:** items 1–4 and all six Important review findings are done on `feature/browsing`. Minor review findings are still open (listed below).
+**Status 2026-11-18:** items 1–4 and all six Important review findings are done on `feature/browsing`.
+
+**Status 2026-11-19:** every Minor review finding below is done (plan 5, `docs/superpowers/plans/2026-11-19-matinee-deferred-minors.md`), and the ComboBox teardown check is pinned by a test.
 
 Found by the user against the real server. Work on these later; nothing here is started.
 
@@ -39,14 +41,14 @@ The fix pass hasn't started. Each fix gets a failing test first. The executor's 
 **Minor (deferred unless cheap):**
 - **Done in plan 3:** Esc navigates back while a ComboBox dropdown is open (Esc now goes back on the bubble route; `KeyRoutingTests`).
 - **Done in plan 4:** `IsLoading` isn't shown anywhere, so slow loads look like hangs (a loading line along the top of the page).
-- `DiskImageCache` race edge cases.
+- **Done in plan 5:** `DiskImageCache` race edge cases (`JoiningACancelledDownloadStartsANewOne`, `ConcurrentEvictionsCountEachFileOnce`, `UnwritableCacheReturnsNull`; an evicted file is downloaded again, `EvictedFileIsDownloadedAgain`).
 - **Done in plan 4:** `RemoteImage` reads DPI scaling before the image is attached, so posters can come out blurry at 125–150 %.
-- Root factories run off the UI thread.
-- Fire-and-forget faults go unobserved.
-- One Quick Connect poll timeout stops polling.
-- Dead placeholder view models are still there.
-- The startup test is weaker than its name.
+- **Done in plan 5:** Root factories run off the UI thread (`ShowLoginFromABackgroundThreadBuildsOnTheUiThread`).
+- **Done in plan 5:** Fire-and-forget faults go unobserved (`TaskExtensions.Forget`, reported as "Something went wrong.").
+- **Done in plan 5:** One Quick Connect poll timeout stops polling (`QuickConnectPollTimeoutKeepsPolling`).
+- **Done in plan 5:** Dead placeholder view models are still there (deleted).
+- **Done in plan 5:** The startup test is weaker than its name (now `StartupDefersNetworkUntilAfterTheFirstRenderPass`).
 - **Done in plan 4:** Ctrl+F doesn't refocus the search box.
-- Small catch and dispose gaps.
+- **Done in plan 5:** Small catch and dispose gaps (file catches cover access errors; cancellation sources disposed).
 
-**Check by hand:** change subtitles on an episode, go back, reopen. Make sure tearing down the ComboBox doesn't write a null pick into track memory. This may be related to the subtitle bug above.
+**Check by hand (done in plan 5):** change subtitles on an episode, go back, reopen. Make sure tearing down the ComboBox doesn't write a null pick into track memory. Pinned by `TearingDownThePickersKeepsSeriesMemory`, and a null pick never reaches the memory.

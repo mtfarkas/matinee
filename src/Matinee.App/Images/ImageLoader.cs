@@ -19,10 +19,22 @@ public sealed class ImageLoader(Func<IMediaServer?> server, DiskImageCache disk,
         if (memory.TryAcquire(key, out var cached)) return cached;
         if (server() is not { } mediaServer) return null;
 
-        var path = await disk.GetFileAsync(mediaServer.GetImageUri(image, bucket), key, ct).ConfigureAwait(false);
+        var uri = mediaServer.GetImageUri(image, bucket);
+        var path = await disk.GetFileAsync(uri, key, ct).ConfigureAwait(false);
         if (path is null) return null;
 
-        var bitmap = await Task.Run(() => Decode(path, bucket), ct).ConfigureAwait(false);
+        Bitmap? bitmap;
+        try
+        {
+            bitmap = await Task.Run(() => Decode(path, bucket, missingThrows: true), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // Evicted between the hit and the decode (another download needed the room): fetch it once more.
+            path = await disk.GetFileAsync(uri, key, ct).ConfigureAwait(false);
+            if (path is null) return null;
+            bitmap = await Task.Run(() => Decode(path, bucket, missingThrows: false), ct).ConfigureAwait(false);
+        }
         if (bitmap is null) return null;
         // Another caller may have decoded the same key meanwhile; keep the cached one and drop ours.
         if (memory.TryAcquire(key, out var raced))
@@ -36,17 +48,25 @@ public sealed class ImageLoader(Func<IMediaServer?> server, DiskImageCache disk,
 
     public void Release(Bitmap bitmap) => memory.Release(bitmap);
 
-    private static Bitmap? Decode(string path, int width)
+    /// <param name="missingThrows">When true, a file that's gone throws (the caller downloads it again); otherwise it
+    /// decodes as null.</param>
+    private static Bitmap? Decode(string path, int width, bool missingThrows)
     {
         try
         {
             using var stream = File.OpenRead(path);
             return Bitmap.DecodeToWidth(stream, width, BitmapInterpolationMode.MediumQuality);
         }
-        catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException or NullReferenceException)
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException && !missingThrows)
+        {
+            return null;
+        }
+        catch (Exception e) when (e is not (FileNotFoundException or DirectoryNotFoundException)
+                                  && e is IOException or UnauthorizedAccessException or ArgumentException
+                                      or InvalidOperationException or NullReferenceException)
         {
             // A truncated or non-image file: drop it so the next attempt downloads again.
-            try { File.Delete(path); } catch (IOException) { }
+            try { File.Delete(path); } catch (Exception d) when (d is IOException or UnauthorizedAccessException) { }
             return null;
         }
     }

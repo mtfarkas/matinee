@@ -45,4 +45,22 @@ public sealed class RootViewModelTests : IDisposable
         shell.Open(ShellFixture.Item("movie-2")); // the old shell no longer drives the root
         Assert.False(root.CanGoBack);
     }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task ShowLoginFromABackgroundThreadBuildsOnTheUiThread()
+    {
+        // The token expiring while a request runs on a background continuation (SessionGuard).
+        bool? builtOnUi = null;
+        var root = new RootViewModel(_ =>
+        {
+            builtOnUi = Avalonia.Threading.Dispatcher.UIThread.CheckAccess();
+            return new Login();
+        }, () => new Login(), TimeProvider.System);
+
+        await Task.Run(() => root.ShowLogin("x"));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.True(builtOnUi);
+        Assert.Equal(RootScreen.Login, root.Screen);
+    }
 }

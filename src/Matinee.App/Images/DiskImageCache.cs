@@ -17,6 +17,7 @@ public sealed class DiskImageCache
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Download> _inFlight = [];
     private long _totalBytes = -1; // computed lazily on the first write
+    private bool _evicting;
 
     public DiskImageCache(string directory, HttpClient http, long capacityBytes = 500L * 1024 * 1024, int maxConcurrent = 4)
     {
@@ -27,6 +28,15 @@ public sealed class DiskImageCache
         Directory.CreateDirectory(directory);
     }
 
+    /// <summary>The bytes the cache believes it holds (tests).</summary>
+    internal long TrackedBytes
+    {
+        get { lock (_gate) return _totalBytes; }
+    }
+
+    /// <summary>Called with the path just before <see cref="GetFileAsync"/> returns one (tests: evict it there).</summary>
+    internal Action<string>? AfterHit { get; set; }
+
     /// <returns>The cached file's path, or null when the server has no such image or the download failed.</returns>
     public async Task<string?> GetFileAsync(Uri uri, string key, CancellationToken ct)
     {
@@ -34,37 +44,44 @@ public sealed class DiskImageCache
         if (File.Exists(path))
         {
             Touch(path);
+            AfterHit?.Invoke(path);
             return path;
         }
 
         Download download;
         lock (_gate)
         {
-            if (!_inFlight.TryGetValue(key, out download!))
+            // A download whose last waiter left (scrolled past) is being cancelled: never join it, start afresh.
+            if (!_inFlight.TryGetValue(key, out download!) || download.Cancellation.IsCancellationRequested)
             {
                 download = new Download();
-                download.Task = RunAsync(uri, key, path, download.Cancellation.Token);
+                // Registered before it starts, so its cleanup (even a synchronous one) finds it.
                 _inFlight[key] = download;
+                download.Task = RunAsync(uri, key, path, download);
             }
             download.Waiters++;
         }
 
+        string? result;
         try
         {
-            return await download.Task.WaitAsync(ct).ConfigureAwait(false);
+            result = await download.Task.WaitAsync(ct).ConfigureAwait(false);
         }
         finally
         {
             lock (_gate)
             {
                 // The last waiter to leave before completion cancels the download.
-                if (--download.Waiters == 0 && !download.Task.IsCompleted) download.Cancellation.Cancel();
+                if (--download.Waiters == 0 && !download.Finished) download.Cancellation.Cancel();
             }
         }
+        if (result is not null) AfterHit?.Invoke(result);
+        return result;
     }
 
-    private async Task<string?> RunAsync(Uri uri, string key, string path, CancellationToken ct)
+    private async Task<string?> RunAsync(Uri uri, string key, string path, Download download)
     {
+        var ct = download.Cancellation.Token;
         var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -80,44 +97,81 @@ public sealed class DiskImageCache
             {
                 _downloads.Release();
             }
-            File.Move(tmp, path, overwrite: true);
-            Added(new FileInfo(path).Length);
+            if (MovedIntoPlace(tmp, path)) Evict();
             return path;
         }
-        catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
+                                  || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
-            return null; // network failure or timeout: show the placeholder, try again next time
+            return null; // network failure, timeout or an unwritable cache: show the placeholder, try again next time
         }
         finally
         {
             TryDelete(tmp);
-            lock (_gate) _inFlight.Remove(key);
+            lock (_gate)
+            {
+                // A newer download of the same key may have replaced this one (it was cancelled): leave that one.
+                if (_inFlight.TryGetValue(key, out var current) && current == download) _inFlight.Remove(key);
+                download.Finished = true;
+            }
+            download.Cancellation.Dispose();
         }
     }
 
-    private void Added(long bytes)
+    /// <summary>Moves the file in and counts it, as one step: the first count (a directory scan) then sees exactly
+    /// the files counted so far, so none is counted twice.</summary>
+    /// <returns>True when the cache is over capacity.</returns>
+    private bool MovedIntoPlace(string tmp, string path)
     {
         lock (_gate)
         {
+            File.Move(tmp, path, overwrite: true);
+            var bytes = new FileInfo(path).Length;
             if (_totalBytes < 0) _totalBytes = Files().Sum(f => f.Length) - bytes;
             _totalBytes += bytes;
-            if (_totalBytes <= _capacity) return;
+            return _totalBytes > _capacity;
         }
-        Evict();
     }
 
-    /// <summary>Removes least-recently-accessed files until the cache is at 90 % of capacity.</summary>
+    /// <summary>Removes least-recently-accessed files until the cache is at 90 % of capacity. One evictor at a time: a
+    /// second call while one runs returns at once, and the running one checks again before it stops, so what was added
+    /// meanwhile is covered.</summary>
     private void Evict()
     {
-        var target = _capacity * 9 / 10;
-        foreach (var file in Files().OrderBy(f => f.LastAccessTimeUtc))
+        lock (_gate)
         {
-            lock (_gate)
+            if (_evicting) return;
+            _evicting = true;
+        }
+        try
+        {
+            var target = _capacity * 9 / 10;
+            while (true)
             {
-                if (_totalBytes <= target) return;
-                _totalBytes -= file.Length;
+                var deleted = false;
+                foreach (var file in Files().OrderBy(f => f.LastAccessTimeUtc))
+                {
+                    lock (_gate)
+                        if (_totalBytes <= target) break;
+                    if (!TryDelete(file.FullName)) continue;
+                    deleted = true;
+                    lock (_gate) _totalBytes -= file.Length;
+                }
+                lock (_gate)
+                {
+                    // Nothing more can go (every file is in use): stop rather than spin.
+                    if (_totalBytes <= _capacity || !deleted)
+                    {
+                        _evicting = false;
+                        return;
+                    }
+                }
             }
-            TryDelete(file.FullName);
+        }
+        catch
+        {
+            lock (_gate) _evicting = false;
+            throw;
         }
     }
 
@@ -135,19 +189,22 @@ public sealed class DiskImageCache
         {
             File.SetLastAccessTimeUtc(path, DateTime.UtcNow);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
         }
     }
 
-    private static void TryDelete(string path)
+    /// <returns>False when the file is still there (in use, or access denied).</returns>
+    private static bool TryDelete(string path)
     {
         try
         {
             File.Delete(path);
+            return true;
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            return false;
         }
     }
 
@@ -156,5 +213,7 @@ public sealed class DiskImageCache
         public CancellationTokenSource Cancellation { get; } = new();
         public Task<string?> Task { get; set; } = null!;
         public int Waiters { get; set; }
+        /// <summary>Set (under the gate) when the download has cleaned up; its cancellation source is then disposed.</summary>
+        public bool Finished { get; set; }
     }
 }

@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Matinee.App.Features.Library;
 using Matinee.App.Features.Shell;
+using Matinee.Core;
 
 namespace Matinee.App.Diagnostics;
 
@@ -12,7 +13,8 @@ namespace Matinee.App.Diagnostics;
 /// <c>Matinee.exe --perf-probe</c>: measures the "snappy" targets on the real library, writes
 /// <c>perf-probe.json</c> to the data directory and closes the app. Scrolls the largest library from top to bottom one
 /// viewport every 100 ms while recording frame intervals, then goes back to Home and samples memory. Needs a saved
-/// session. The file holds numbers only: no server, user or token.
+/// session, and starts once Home is interactive; when it isn't in time, it writes that and closes. The file holds
+/// numbers only: no server, user or token.
 /// </summary>
 public sealed class PerfProbe(AppServices services, Window window)
 {
@@ -20,10 +22,26 @@ public sealed class PerfProbe(AppServices services, Window window)
 
     private string OutputPath => Path.Combine(services.Environment.DataDirectory, "perf-probe.json");
 
-    public async Task RunAsync()
+    /// <summary>The largest library; ties go to the first. Null when there are none.</summary>
+    public static MediaLibrary? ChooseLibrary(IReadOnlyList<(MediaLibrary Library, int Count)> sizes) =>
+        sizes.Count == 0 ? null : sizes.MaxBy(s => s.Count).Library;
+
+    /// <summary>Waits for <see cref="StartupTrace.HomeInteractive"/> (at most <paramref name="homeTimeout"/>), measures,
+    /// writes the file and closes the window.</summary>
+    public async Task StartAsync(TimeSpan homeTimeout)
     {
         try
         {
+            if (services.Root.Current is not ShellViewModel)
+            {
+                Write(w => w.WriteString("error", "Sign in first."));
+                return;
+            }
+            if (!await HomeInteractiveAsync(homeTimeout))
+            {
+                Write(w => w.WriteString("error", "Home didn't load."));
+                return;
+            }
             await MeasureAsync();
         }
         catch (Exception e)
@@ -36,6 +54,26 @@ public sealed class PerfProbe(AppServices services, Window window)
         }
     }
 
+    private static async Task<bool> HomeInteractiveAsync(TimeSpan timeout)
+    {
+        var home = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnHome() => home.TrySetResult();
+        StartupTrace.HomeInteractive += OnHome;
+        try
+        {
+            await home.Task.WaitAsync(timeout);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+        finally
+        {
+            StartupTrace.HomeInteractive -= OnHome;
+        }
+    }
+
     private async Task MeasureAsync()
     {
         if (services.Root.Current is not ShellViewModel shell || services.Server is not { } server)
@@ -44,18 +82,18 @@ public sealed class PerfProbe(AppServices services, Window window)
             return;
         }
 
-        // The largest library.
+        // The largest library, chosen by id (two libraries can share a name).
         var libraries = await shell.GetLibrariesAsync(CancellationToken.None);
-        var sizes = new List<(string Name, int Count)>();
+        var sizes = new List<(MediaLibrary Library, int Count)>();
         foreach (var library in libraries)
-            sizes.Add((library.Name, (await server.GetLibraryItemsAsync(library.Id, 0, 1, CancellationToken.None)).TotalCount));
-        if (sizes.Count == 0)
+            sizes.Add((library, (await server.GetLibraryItemsAsync(library.Id, 0, 1, CancellationToken.None)).TotalCount));
+        if (ChooseLibrary(sizes) is not { } chosen)
         {
             Write(w => w.WriteString("error", "No libraries."));
             return;
         }
-        var (name, items) = sizes.MaxBy(s => s.Count);
-        shell.SelectCommand.Execute(shell.Rail.First(r => r.Label == name));
+        var items = sizes.First(s => s.Library == chosen).Count;
+        shell.SelectCommand.Execute(shell.Rail.First(r => r.Library?.Id == chosen.Id));
         if (shell.Pages.Current is LibraryViewModel library0 && library0.CurrentLoad is { } load) await load;
         await Task.Delay(500); // first rows realized and their posters requested
 

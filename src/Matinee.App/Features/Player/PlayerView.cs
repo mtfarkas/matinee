@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Matinee.App.Platform.Windows;
+using Matinee.App.Diagnostics;
 
 namespace Matinee.App.Features.Player;
 
@@ -61,7 +62,7 @@ public sealed class PlayerView : UserControl
     {
         if (_started || _vm is null || _pendingHwnd == 0) return;
         _started = true;
-        _ = _vm.StartWithAsync(_pendingHwnd);
+        _vm.StartWithAsync(_pendingHwnd).Forget();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

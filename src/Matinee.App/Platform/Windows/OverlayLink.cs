@@ -27,7 +27,7 @@ public sealed class OverlayLink : IDisposable
     private readonly Win32Properties.CustomWndProcHookCallback _mainHook;
     private readonly Win32Properties.CustomWndProcHookCallback _overlayHook;
     private nint _overlayHwnd;
-    private bool _overlayTakingActivation;
+    private readonly ActivationTracker _activation = new();
     private double _topInsetDip;
     private bool _disposed;
 
@@ -90,9 +90,9 @@ public sealed class OverlayLink : IDisposable
     private nint MainWndProc(nint hwnd, uint msg, nint wParam, nint lParam, ref bool handled)
     {
         if (msg == Win32.WM_WINDOWPOSCHANGED) Sync();
-        if (msg == Win32.WM_NCACTIVATE && wParam == 0 && _overlayTakingActivation)
+        if (msg == Win32.WM_ACTIVATE && (wParam & 0xFFFF) != Win32.WA_INACTIVE) _activation.MainActivated();
+        if (msg == Win32.WM_NCACTIVATE && _activation.KeepMainFrameActive(activating: wParam != 0))
         {
-            _overlayTakingActivation = false;
             handled = true;
             return 1; // TRUE without default processing: the frame stays drawn as active
         }
@@ -104,16 +104,20 @@ public sealed class OverlayLink : IDisposable
         switch (msg)
         {
             case Win32.WM_MOUSEACTIVATE:
-                _overlayTakingActivation = true; // Avalonia's SetFocus follows on the button-down
-                // A click on the video while another app is in front: the overlay never activates itself, and
-                // Avalonia's SetFocus only activates it inside Matinee, so the keyboard would stay with that app.
-                // Matinee received this click, so Windows lets it come to the foreground.
-                var foreground = Win32.GetForegroundWindow();
-                if (foreground != _mainHwnd && foreground != _overlayHwnd) Win32.SetForegroundWindow(_mainHwnd);
+                // Avalonia's SetFocus follows on the button-down. A click on the video while another app is in front:
+                // the overlay never activates itself, and Avalonia's SetFocus only activates it inside Matinee, so the
+                // keyboard would stay with that app. Matinee received this click, so Windows lets it come to the
+                // foreground.
+                _activation.OverlayMouseActivate(bringForward: () =>
+                {
+                    var foreground = Win32.GetForegroundWindow();
+                    if (foreground != _mainHwnd && foreground != _overlayHwnd) Win32.SetForegroundWindow(_mainHwnd);
+                });
                 break;
-            case Win32.WM_ACTIVATE when (wParam & 0xFFFF) == Win32.WA_INACTIVE && lParam != _mainHwnd:
+            case Win32.WM_ACTIVATE when (wParam & 0xFFFF) == Win32.WA_INACTIVE:
+                _activation.OverlayDeactivated();
                 // The overlay lost activation to another app: let the main frame paint inactive now.
-                Win32.SendMessage(_mainHwnd, Win32.WM_NCACTIVATE, 0, 0);
+                if (lParam != _mainHwnd) Win32.SendMessage(_mainHwnd, Win32.WM_NCACTIVATE, 0, 0);
                 break;
         }
         return 0;

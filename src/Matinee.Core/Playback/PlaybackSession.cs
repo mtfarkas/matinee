@@ -110,14 +110,35 @@ public sealed class PlaybackSession
 
         if (_episodes is null && request.Item is { Kind: MediaItemKind.Episode, SeriesId: { Length: > 0 } seriesId })
             _episodes = FetchEpisodesAsync(seriesId);
+        var generation = _generation;
         var segments = FetchSegmentsAsync(request.Item.Id, ct);
         await _player.LoadAsync(PlayerMedia.From(request), ct);
-        _serverSegments = await segments;
         _lastPaused = _player.State.IsPaused;
 
         _reporter = new PlaybackReporter(_server, _time);
         _reporter.Start(Snapshot);
-        TryResolveSegments(_player.State);
+        // A slow segments fetch doesn't hold up Playing: they resolve when it completes, back on the session's thread.
+        _ = ResolveWhenFetchedAsync(segments, generation);
+    }
+
+    private async Task ResolveWhenFetchedAsync(Task<IReadOnlyList<SkipSegment>> fetch, int generation)
+    {
+        IReadOnlyList<SkipSegment> segments;
+        try
+        {
+            segments = await fetch.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return; // the start was cancelled
+        }
+        Post(() =>
+        {
+            if (Superseded(generation) || _serverSegments is not null) return;
+            _serverSegments = segments;
+            TryResolveSegments(_player.State);
+            UpdateActiveSegment(_player.State.Position);
+        });
     }
 
     private async Task<IReadOnlyList<SkipSegment>> FetchSegmentsAsync(string itemId, CancellationToken ct)
@@ -249,7 +270,7 @@ public sealed class PlaybackSession
         {
             await _memory.SaveAsync(CancellationToken.None);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Kept in memory for this run; the next change saves again.
         }
@@ -277,6 +298,8 @@ public sealed class PlaybackSession
         Next = new UpNext(next, autoplay ? Countdown : null);
         Changed?.Invoke();
         if (autoplay) _countdown = _time.CreateTimer(_ => Post(OnCountdownTick), null, Tick, Tick);
+        // Seeked back while the end was still being reported (no offer yet to drop then): drop it now.
+        if (SeekedBackFromEnd(_player.State)) ResumeAfterEnd();
     }
 
     private void OnCountdownTick()

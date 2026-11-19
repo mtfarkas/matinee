@@ -152,4 +152,39 @@ public sealed class SettingsStoreTests : IDisposable
         await store.UpdateAsync(s => s with { Volume = 30 }, CancellationToken.None);
         Assert.Equal(30, store.Load().Volume);
     }
+
+    [Fact]
+    public async Task FileHoldsOnlyChangedSettings()
+    {
+        var store = new SettingsStore(_dir);
+        await store.SaveAsync(AppSettings.Default with { Volume = 40 }, CancellationToken.None);
+
+        var json = await File.ReadAllTextAsync(Path.Combine(_dir, "settings.json"));
+        Assert.Contains("\"Volume\"", json);
+        Assert.DoesNotContain("SeekStepSeconds", json);
+        Assert.DoesNotContain("IntroKeywords", json);
+        Assert.DoesNotContain("DefaultTracks", json);
+        Assert.Equal(AppSettings.Default with { Volume = 40 }, store.Load());
+    }
+
+    [Fact]
+    public async Task UnknownSubtitleModeLoadsAsOff()
+    {
+        Directory.CreateDirectory(_dir);
+        await File.WriteAllTextAsync(Path.Combine(_dir, "settings.json"),
+            """{"DefaultTracks":{"AudioLanguage":null,"SubtitleMode":7,"SubtitleLanguage":null}}""");
+
+        Assert.Equal(SubtitleMode.Off, new SettingsStore(_dir).Load().DefaultTracks.SubtitleMode);
+    }
+
+    [Fact]
+    public async Task FailedSaveLeavesNoTmpFile()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "settings.json")); // the move onto it fails
+
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            new SettingsStore(_dir).SaveAsync(AppSettings.Default with { Volume = 40 }, CancellationToken.None));
+
+        Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+    }
 }

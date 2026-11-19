@@ -1,0 +1,42 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Matinee.App.Features.Details;
+using Matinee.Core;
+
+namespace Matinee.App.Tests;
+
+public sealed class DetailsViewTests : IDisposable
+{
+    private readonly ShellFixture _f = new();
+
+    public void Dispose() => _f.Dispose();
+
+    private static readonly AudioTrack Eng = new(1, "eng", "English", true);
+    private static readonly AudioTrack Jpn = new(2, "jpn", "Japanese", false);
+    private static readonly SubtitleTrack EngFull = new(3, "eng", "English - SUBRIP", false, false, false, null);
+
+    [AvaloniaFact]
+    public async Task TearingDownThePickersKeepsSeriesMemory()
+    {
+        var remembered = new TrackPreference("jpn", SubtitleMode.Full, "eng", "Basic");
+        _f.Memory.Set("series-1", remembered);
+        var item = new MediaItem("ep-1", "The Trial", MediaItemKind.Episode, "series-1", "Show", 2, 5, TimeSpan.FromMinutes(44), null, false);
+        _f.Server.Details = _ => new MediaItemDetails(item, "Overview.", 2018, [], null,
+            new PlaybackSource(item.Id, "ms", new Uri("http://fake/Videos/ep-1/stream"), new Dictionary<string, string>(),
+                10_000_000, TimeSpan.FromMinutes(44), [Eng, Jpn], [EngFull], []));
+        var page = new DetailsViewModel(item, _f.Context);
+        await page.OnNavigatedToAsync(CancellationToken.None);
+
+        var window = new Window { Width = 1200, Height = 900, Content = new DetailsView { DataContext = page } };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.Content = null; // the page leaves: its ComboBoxes are torn down
+        Dispatcher.UIThread.RunJobs();
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(remembered, _f.Memory.Get("series-1"));
+        Assert.Null(page.PendingSave);
+    }
+}

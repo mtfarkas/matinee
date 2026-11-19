@@ -44,9 +44,17 @@ public sealed class PlayerFixture : IDisposable
         Launcher = new PlayerLauncher(Root, CreatePlayer);
     }
 
+    // Inline on the UI thread (the tests drive everything there), else posted to it, like the app's dispatcher post:
+    // a real-time timer (the controls' auto-hide) firing after a test must not touch views from the thread pool.
+    private static void OnUi(Action action)
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) action();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(action);
+    }
+
     public PlayerViewModel CreatePlayer(PlayRequest request) =>
         new(request, p => new PlaybackSession(p, Shell.Server, Shell.Context.Planner, Shell.Memory, Shell.Settings.Load,
-                TimeProvider.System, a => a()), Shell.Settings, TimeProvider.System, a => a())
+                TimeProvider.System, OnUi), Shell.Settings, TimeProvider.System, OnUi)
         {
             PlayerFactory = hwnd => PlayerFactory(hwnd),
         };

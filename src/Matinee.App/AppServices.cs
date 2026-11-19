@@ -17,6 +17,7 @@ using Matinee.Core.Settings;
 using Matinee.Core.Tracks;
 using Matinee.Jellyfin;
 using Matinee.Mpv;
+using Matinee.App.Diagnostics;
 
 namespace Matinee.App;
 
@@ -133,8 +134,10 @@ public sealed class AppServices
         return login;
     }
 
+    private void OnSignedIn(JellyfinSession session, PublicServerInfo server) => SignedInAsync(session, server).Forget();
+
     /// <summary>Stores what's needed to skip login next time (token via the secret store), then opens the shell.</summary>
-    private async void OnSignedIn(JellyfinSession session, PublicServerInfo server)
+    private async Task SignedInAsync(JellyfinSession session, PublicServerInfo server)
     {
         var account = new SavedAccount(server.ServerUri, server.ServerName, session.UserId, session.UserName ?? "");
         try
@@ -151,7 +154,7 @@ public sealed class AppServices
         {
             await Accounts.SaveAsync(account, CancellationToken.None);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // The session works for this run; next start just asks to sign in again.
         }
@@ -235,11 +238,4 @@ public sealed class AppServices
         Server = null;
         Root.ShowLogin(null);
     }
-}
-
-/// <summary>Temporary root content until the login and shell screens exist.</summary>
-public sealed class PlaceholderScreenViewModel(string title, string? message) : ObservableObject
-{
-    public string Title { get; } = title;
-    public string? Message { get; } = message;
 }

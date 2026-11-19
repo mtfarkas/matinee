@@ -251,6 +251,41 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
     }
 
     [Fact]
+    public async Task SeekBackDuringTheEndReportCancelsAutoplay()
+    {
+        var session = await Play(E1);
+        var stopped = new TaskCompletionSource();
+        Server.BeforeCall = (member, _) => member == Stopped ? stopped.Task : Task.CompletedTask;
+
+        At(TimeSpan.FromMinutes(24), TimeSpan.FromMinutes(24));
+        Player.RaiseEnded();
+        At(TimeSpan.FromSeconds(60)); // seeked back while the end is still being reported
+        stopped.SetResult();
+        await session.PendingEnd!;
+
+        Assert.Null(session.Next);
+        Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Single(Player.Loads);
+    }
+
+    [Fact]
+    public async Task QueuedCountdownTickAfterPlayNowDoesNothing()
+    {
+        var queued = new List<Action>();
+        var session = new PlaybackSession(Player, Server, Planner(), Memory, () => Settings, Time, queued.Add);
+        await session.StartAsync(Request(E1), CancellationToken.None);
+        await EndOfFile(session);
+
+        Time.Advance(TimeSpan.FromSeconds(10)); // every tick, the last one included, is queued and not yet run
+        await session.PlayNextNowAsync();
+        Assert.Equal(2, Player.Loads.Count);
+
+        foreach (var action in queued.ToList()) action();
+        if (session.PendingSwitch is { } pending) await pending;
+        Assert.Equal(2, Player.Loads.Count);
+    }
+
+    [Fact]
     public async Task StopDuringEndOfFileReportCancelsUpNext()
     {
         var session = await Play(E1);

@@ -9,10 +9,14 @@ public partial class HomeView : UserControl
     public HomeView() => InitializeComponent();
 
     /// <summary>The cold-start finish line: Home's rows loaded and the next frame drawn with them.</summary>
-    protected override async void OnLoaded(RoutedEventArgs e)
+    protected override void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
-        if (DataContext is not HomeViewModel { CurrentLoad: { } load }) return;
+        if (DataContext is HomeViewModel { CurrentLoad: { } load }) MarkWhenLoadedAsync(load).Forget();
+    }
+
+    private async Task MarkWhenLoadedAsync(Task load)
+    {
         try
         {
             await load;

@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Matinee.App.Navigation;
+using Matinee.App.Diagnostics;
 
 namespace Matinee.App;
 
@@ -79,9 +80,17 @@ public partial class MainWindow : Window
         if (Root?.Player is { } player && !_closeAfterPlayer)
         {
             e.Cancel = true;
-            _ = ClosePlayerThenWindowAsync(player);
+            ClosePlayerThenWindowAsync(player).Forget();
         }
         base.OnClosing(e);
+    }
+
+    /// <summary>The shell's pages are closed, so one with unsaved input (typed keywords) saves it. Best effort: the
+    /// save is started, not awaited.</summary>
+    protected override void OnClosed(EventArgs e)
+    {
+        (Root?.Current as IClosable)?.Close();
+        base.OnClosed(e);
     }
 
     private async Task ClosePlayerThenWindowAsync(Features.Player.PlayerViewModel player)

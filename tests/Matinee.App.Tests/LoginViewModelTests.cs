@@ -179,6 +179,26 @@ public class LoginViewModelTests
     }
 
     [Fact]
+    public async Task QuickConnectPollTimeoutKeepsPolling()
+    {
+        var vm = await AtCredentials();
+        _http.EnqueueOk("""{"Secret":"sec","Code":"123456"}""")
+            .EnqueueException(new TaskCanceledException("HttpClient.Timeout of 15 seconds elapsed"))
+            .EnqueueOk("""{"Authenticated":true}""")
+            .EnqueueOk(AuthResult);
+        await vm.StartQuickConnectCommand.ExecuteAsync(null);
+
+        _time.Advance(LoginViewModel.PollInterval);
+        await vm.PollingSettled();
+        Assert.Null(vm.ErrorMessage);
+        Assert.Equal(LoginStep.QuickConnect, vm.Step);
+
+        _time.Advance(LoginViewModel.PollInterval);
+        await vm.PollingSettled();
+        Assert.Single(_signedIn);
+    }
+
+    [Fact]
     public async Task CancelQuickConnectStopsPolling()
     {
         var vm = await AtCredentials();

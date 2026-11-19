@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Matinee.App.Features.Cards;
 using Matinee.App.Features.Shell;
 using Matinee.Core;
+using Matinee.App.Diagnostics;
 
 namespace Matinee.App.Features.Library;
 
@@ -57,7 +58,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     {
         if (error is Jellyfin.AuthExpiredException)
         {
-            _ = Context.Guard.RunAsync(() => Task.FromException(error));
+            Context.Guard.RunAsync(() => Task.FromException(error)).Forget();
             return;
         }
         ITimer? timer = null;

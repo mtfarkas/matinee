@@ -17,6 +17,9 @@ public sealed class DiskImageCacheTests : IDisposable
         private int _requests;
 
         public bool Blocking { get; init; }
+        /// <summary>A held request ignores its cancellation (a server slow to notice a dropped request), so a cancelled
+        /// download stays in flight until released.</summary>
+        public bool IgnoreCancellation { get; init; }
         public int Size { get; init; } = 1000;
         public HashSet<string> Missing { get; } = [];
         public int MaxInFlight { get; private set; }
@@ -31,7 +34,7 @@ public sealed class DiskImageCacheTests : IDisposable
             lock (this) MaxInFlight = Math.Max(MaxInFlight, now);
             try
             {
-                if (Blocking) await _gate.Task.WaitAsync(ct);
+                if (Blocking) await (IgnoreCancellation ? _gate.Task : _gate.Task.WaitAsync(ct));
                 if (Missing.Contains(request.RequestUri!.AbsolutePath)) return new HttpResponseMessage(HttpStatusCode.NotFound);
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[Size]) };
             }
@@ -153,5 +156,48 @@ public sealed class DiskImageCacheTests : IDisposable
         Assert.False(File.Exists(a));
         Assert.True(File.Exists(b));
         Assert.True(File.Exists(c));
+    }
+
+    [Fact]
+    public async Task JoiningACancelledDownloadStartsANewOne()
+    {
+        // Scrolling past a poster and straight back: the first load is cancelled, then asked for again before its
+        // download has cleaned up.
+        var server = new ImageServer { Blocking = true, IgnoreCancellation = true };
+        var cache = Create(server);
+        using var cts = new CancellationTokenSource();
+
+        var leaving = cache.GetFileAsync(Url("a"), "a", cts.Token);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => leaving);
+        var back = cache.GetFileAsync(Url("a"), "a", CancellationToken.None);
+        server.Release();
+
+        Assert.NotNull(await back);
+        Assert.Equal(2, server.Requests);
+    }
+
+    [Fact]
+    public async Task ConcurrentEvictionsCountEachFileOnce()
+    {
+        var server = new ImageServer { Size = 1024 };
+        var cache = Create(server, capacity: 10 * 1024);
+
+        await Task.WhenAll(Enumerable.Range(0, 40).Select(i =>
+            Task.Run(() => cache.GetFileAsync(Url($"k{i}"), $"k{i}", CancellationToken.None))));
+
+        var onDisk = Directory.GetFiles(_dir.Path, "*.img").Sum(f => new FileInfo(f).Length);
+        Assert.Equal(onDisk, cache.TrackedBytes);
+        Assert.True(onDisk <= 10 * 1024, $"{onDisk} bytes on disk");
+    }
+
+    [Fact]
+    public async Task UnwritableCacheReturnsNull()
+    {
+        var server = new ImageServer();
+        var cache = Create(server);
+        Directory.CreateDirectory(Path.Combine(_dir.Path, "a.img")); // the file can't be moved into place
+
+        Assert.Null(await cache.GetFileAsync(Url("a"), "a", CancellationToken.None));
     }
 }
