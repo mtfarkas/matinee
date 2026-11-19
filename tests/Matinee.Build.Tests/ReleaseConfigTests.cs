@@ -58,6 +58,24 @@ public class ReleaseConfigTests
     }
 
     [Fact]
+    public void ReleaseIsPublishedOnlyAfterItsPackagesAreAttached()
+    {
+        // release-please creates a draft (with its tag, so it can find its last release); the release job publishes it
+        // as its last step, after the upload.
+        var package = Json("release-please-config.json").GetProperty("packages").GetProperty(".");
+        Assert.True(package.GetProperty("draft").GetBoolean());
+        Assert.True(package.GetProperty("force-tag-creation").GetBoolean());
+
+        var workflow = File.ReadAllText(Repo.PathOf(".github/workflows/release-please.yml")).Replace("\r\n", "\n");
+        var job = workflow[workflow.IndexOf("\n  release:", StringComparison.Ordinal)..];
+        var upload = job.IndexOf("gh release upload", StringComparison.Ordinal);
+        var publish = job.IndexOf("--draft=false", StringComparison.Ordinal);
+        Assert.True(upload >= 0, "release job does not upload the packages");
+        Assert.True(publish > upload, "release job does not publish the release after uploading");
+        Assert.DoesNotContain("- name:", job[publish..]);
+    }
+
+    [Fact]
     public void PullRequestWorkflowDoesNotPackage()
     {
         // Only the release workflow produces a package; ci.yml checks.

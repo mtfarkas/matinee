@@ -1,7 +1,8 @@
 name: release
 
-# The only workflow that builds a package. release-please keeps a release PR open; when it is merged, the packages are
-# built (package), then attached to the GitHub release (release).
+# The only workflow that builds a package. release-please keeps a release PR open; when it is merged, it creates the
+# GitHub release as a draft, the packages are built (package), attached to it, and only then is it published (release).
+# The tag is created with the draft (force-tag-creation), since release-please finds its last release by it.
 
 on:
   push:
@@ -168,3 +169,9 @@ jobs:
               gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
             fi
           done
+
+      # Last, so the release appears only with its packages and notes in place. A no-op for a rebuild of a published
+      # release; a draft whose run failed is published by a manual rebuild of its tag.
+      - name: Publish the release
+        shell: bash
+        run: gh release edit "$TAG" --draft=false
