@@ -28,7 +28,7 @@ public class StartupTraceTests
         Assert.Matches(@"^services \d+ ms$", lines[1]);
     }
 
-    private static async Task<bool> HomeMarked(Action<ShellFixture> arrange)
+    private static async Task<bool> HomeMarked(Action<ShellFixture> arrange, Action<HomeViewModel>? whileLoading = null)
     {
         using var f = new ShellFixture();
         arrange(f);
@@ -42,6 +42,8 @@ public class StartupTraceTests
             home.Open();
             var window = new Window { Content = new HomeView { DataContext = home }, Width = 1280, Height = 800 };
             window.Show();
+            Dispatcher.UIThread.RunJobs();
+            whileLoading?.Invoke(home);
             await home.CurrentLoad!;
             for (var i = 0; i < 5; i++)
             {
@@ -64,4 +66,17 @@ public class StartupTraceTests
     [AvaloniaFact]
     public async Task HomeThatFailedIsNotMarkedInteractive() =>
         Assert.False(await HomeMarked(f => f.Server.Throws["GetLibrariesAsync"] = new HttpRequestException("down")));
+
+    [AvaloniaFact]
+    public async Task HomeClosedWhileLoadingIsNotMarkedInteractive()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Assert.False(await HomeMarked(
+            f => f.Server.BeforeCall = (member, _) => member == "GetNextUpAsync" ? gate.Task : Task.CompletedTask,
+            home =>
+            {
+                home.Close(); // the window closed during startup
+                gate.SetResult();
+            }));
+    }
 }
