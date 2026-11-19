@@ -323,10 +323,16 @@ public sealed partial class PlayerViewModel : ObservableObject
         }
     }
 
+    /// <summary>A duration that moves by less than this doesn't move the marks visibly: they aren't rebuilt.</summary>
+    private static readonly TimeSpan MarkDurationTolerance = TimeSpan.FromSeconds(1);
+
+    private static bool SameDuration(TimeSpan? a, TimeSpan? b) =>
+        a is { } x && b is { } y ? (x - y).Duration() < MarkDurationTolerance : a is null && b is null;
+
     private void UpdateMarks(PlayerState state)
     {
         var inputs = (Duration(state), _session?.Segments, Current.Source);
-        if (inputs.Item1 == _marksBuiltFrom.Duration && ReferenceEquals(inputs.Item2, _marksBuiltFrom.Segments)
+        if (SameDuration(inputs.Item1, _marksBuiltFrom.Duration) && ReferenceEquals(inputs.Item2, _marksBuiltFrom.Segments)
             && ReferenceEquals(inputs.Item3, _marksBuiltFrom.Source)) return;
         _marksBuiltFrom = inputs;
         if (inputs.Item1 is not { } d || d <= TimeSpan.Zero)

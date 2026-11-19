@@ -381,6 +381,20 @@ public sealed class PlayerViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task MarksIgnoreSubSecondDurationChanges()
+    {
+        var vm = await Started();
+        Emit(s => s with { Duration = TimeSpan.FromMinutes(24) });
+        var marks = vm.Marks;
+
+        Emit(s => s with { Duration = TimeSpan.FromMinutes(24) + TimeSpan.FromMilliseconds(400) });
+        Assert.Same(marks, vm.Marks);
+
+        Emit(s => s with { Duration = TimeSpan.FromMinutes(25) });
+        Assert.NotSame(marks, vm.Marks);
+    }
+
+    [Fact]
     public async Task EpisodeMenuIsNotRebuiltOnCountdownTicks()
     {
         var vm = await Started();
