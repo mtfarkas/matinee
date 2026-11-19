@@ -191,7 +191,7 @@ public sealed class PlaybackSession
     private static readonly TimeSpan EndTolerance = TimeSpan.FromSeconds(5);
 
     private bool SeekedBackFromEnd(PlayerState state) =>
-        (state.Duration ?? Current.Source.Duration) is { } duration && duration > TimeSpan.Zero
+        state.KnownDuration(Current.Source) is { } duration && duration > TimeSpan.Zero
         && state.Position < duration - EndTolerance;
 
     /// <summary>The user went back from the end screen: drop the offer and keep watching. The end already reported
@@ -210,7 +210,7 @@ public sealed class PlaybackSession
     private void TryResolveSegments(PlayerState state)
     {
         if (_segmentsResolved || _serverSegments is null) return;
-        var duration = state.Duration ?? (Current.Source.Duration > TimeSpan.Zero ? Current.Source.Duration : (TimeSpan?)null);
+        var duration = state.KnownDuration(Current.Source);
         if (duration is null) return;
         _segmentsResolved = true;
         Segments = SegmentDetector.Resolve(_serverSegments, Current.Source.Chapters, duration.Value, _settings().ChapterKeywords);

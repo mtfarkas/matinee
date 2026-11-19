@@ -381,6 +381,23 @@ public sealed class PlayerViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task EpisodeMenuIsNotRebuiltOnCountdownTicks()
+    {
+        var vm = await Started();
+        Emit(s => s with { Position = TimeSpan.FromMinutes(24), Duration = TimeSpan.FromMinutes(24) });
+        _player.RaiseEnded();
+        await Task.Yield();
+        var menu = vm.EpisodeMenu;
+        var marks = vm.Marks;
+
+        _time.Advance(TimeSpan.FromSeconds(3));
+
+        Assert.Equal("Up next in 7", vm.UpNextLabel);
+        Assert.Same(menu, vm.EpisodeMenu);
+        Assert.Same(marks, vm.Marks);
+    }
+
+    [Fact]
     public async Task CloseSavesVolumeAndDisposesPlayerOnce()
     {
         var vm = await Started();

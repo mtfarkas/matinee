@@ -34,6 +34,10 @@ public sealed partial class PlayerViewModel : ObservableObject
     private Task? _close;
     private string? _optionsItemId;
     private bool _syncing;
+    // What Marks and EpisodeMenu were last built from: they're rebuilt only when these change, not on every session
+    // change (a countdown tick, a segment entered).
+    private (TimeSpan? Duration, IReadOnlyList<SkipSegment>? Segments, PlaybackSource? Source) _marksBuiltFrom;
+    private (IReadOnlyList<MediaItem>? Episodes, string? CurrentId) _menuBuiltFrom;
 
     public PlayerViewModel(PlayRequest request, Func<IPlayer, PlaybackSession> createSession, SettingsStore settings,
         TimeProvider time, Action<Action>? post = null)
@@ -295,13 +299,11 @@ public sealed partial class PlayerViewModel : ObservableObject
             _syncing = false;
         }
         BufferingLabel = Labels.Buffering(state.IsBuffering, state.BufferedAhead, state.DownloadSpeed);
-        var hadDuration = Marks.Count > 0 || DurationLabel != "--:--";
         UpdateClock(state);
-        if (!hadDuration && Duration(state) is not null) UpdateMarks(state);
+        UpdateMarks(state);
     }
 
-    private TimeSpan? Duration(PlayerState state) =>
-        state.Duration ?? (Current.Source.Duration > TimeSpan.Zero ? Current.Source.Duration : null);
+    private TimeSpan? Duration(PlayerState state) => state.KnownDuration(Current.Source);
 
     private void UpdateClock(PlayerState state)
     {
@@ -323,7 +325,11 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     private void UpdateMarks(PlayerState state)
     {
-        if (Duration(state) is not { } d || d <= TimeSpan.Zero)
+        var inputs = (Duration(state), _session?.Segments, Current.Source);
+        if (inputs.Item1 == _marksBuiltFrom.Duration && ReferenceEquals(inputs.Item2, _marksBuiltFrom.Segments)
+            && ReferenceEquals(inputs.Item3, _marksBuiltFrom.Source)) return;
+        _marksBuiltFrom = inputs;
+        if (inputs.Item1 is not { } d || d <= TimeSpan.Zero)
         {
             Marks = [];
             return;
@@ -395,7 +401,12 @@ public sealed partial class PlayerViewModel : ObservableObject
             _ => null,
         };
         if (_player is not null) UpdateMarks(_player.State);
-        EpisodeMenu = BuildEpisodeMenu(_session.Episodes, _session.Current.Item.Id);
+        var menuInputs = (_session.Episodes, _session.Current.Item.Id);
+        if (!ReferenceEquals(menuInputs.Episodes, _menuBuiltFrom.Episodes) || menuInputs.Id != _menuBuiltFrom.CurrentId)
+        {
+            _menuBuiltFrom = menuInputs;
+            EpisodeMenu = BuildEpisodeMenu(menuInputs.Episodes, menuInputs.Id);
+        }
         var next = _session.Next;
         UpNextTitle = next is null ? null : Labels.CodeAndName(next.Episode);
         HasCountdown = next?.CountdownLeft is not null;
