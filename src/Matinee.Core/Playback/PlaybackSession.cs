@@ -298,6 +298,8 @@ public sealed class PlaybackSession
         Next = new UpNext(next, autoplay ? Countdown : null);
         Changed?.Invoke();
         if (autoplay) _countdown = _time.CreateTimer(_ => Post(OnCountdownTick), null, Tick, Tick);
+        // Seeked back while the end was still being reported (no offer yet to drop then): drop it now.
+        if (SeekedBackFromEnd(_player.State)) ResumeAfterEnd();
     }
 
     private void OnCountdownTick()
