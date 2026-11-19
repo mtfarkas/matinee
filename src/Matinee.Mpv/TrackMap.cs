@@ -24,7 +24,8 @@ public static class TrackMap
         if (track is null) return null;
         if (track.IsExternal)
         {
-            var url = track.ExternalUri?.ToString();
+            // The escaped form, as it was given to mpv (sub-files): ToString() would unescape a space.
+            var url = track.ExternalUri?.AbsoluteUri;
             return url is null ? null : tracks.FirstOrDefault(t => t is { Type: "sub", External: true } && t.ExternalFilename == url)?.Id;
         }
         var position = subs.Where(t => !t.IsExternal).OrderBy(t => t.Index).Select(t => t.Index).ToList().IndexOf(serverIndex);

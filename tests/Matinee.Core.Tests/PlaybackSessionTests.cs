@@ -63,6 +63,38 @@ public abstract class PlaybackSessionTestBase : IDisposable
 public sealed class PlaybackSessionTests : PlaybackSessionTestBase
 {
     [Fact]
+    public async Task PlayingIsReportedBeforeSegmentsArrive()
+    {
+        // A slow segments fetch (the Pi, busy) mustn't hold up the start report.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Server.BeforeCall = (member, _) => member == nameof(IMediaServer.GetSegmentsAsync) ? release.Task : Task.CompletedTask;
+        Server.Segments = _ => [new SkipSegment(SegmentKind.Intro, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(100))];
+        var session = Session();
+        var changed = 0;
+
+        await session.StartAsync(Request(Episode()), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        session.Changed += () => changed++;
+
+        Assert.Equal(1, Count(Playing));
+        Assert.Empty(session.Segments);
+
+        release.SetResult();
+        await WaitFor(() => session.Segments.Count == 1);
+        Assert.Equal([new SkipSegment(SegmentKind.Intro, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(100))], session.Segments);
+        Assert.True(changed > 0);
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until) Assert.Fail("Timed out");
+            await Task.Delay(10);
+        }
+    }
+
+    [Fact]
     public async Task StartLoadsStreamHeadersTracksAndStartPosition()
     {
         var request = Request(Episode(), start: TimeSpan.FromMinutes(3));

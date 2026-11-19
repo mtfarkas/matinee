@@ -24,9 +24,9 @@ public sealed class MpvPlayer : IPlayer
     private readonly Thread _events;
     private readonly Lock _gate = new();
 
+    private readonly PostThrottle _throttle;
+
     private PlayerState _state = PlayerState.Initial;
-    private int _postPending;
-    private long _lastPostTicks;
     private int _disposed;
 
     // Guarded by _gate.
@@ -41,11 +41,20 @@ public sealed class MpvPlayer : IPlayer
         _mpv = mpv;
         _options = options;
         _post = post;
+        _throttle = new PostThrottle(post, TimeProvider.System, PositionPostInterval);
         _events = new Thread(EventLoop) { IsBackground = true, Name = "mpv events" };
     }
 
     /// <summary>For tests: the underlying handle.</summary>
     internal MpvHandle Handle => _mpv;
+
+    /// <summary>How long <see cref="DisposeAsync"/> waits for the event thread (tests shorten it).</summary>
+    internal static TimeSpan JoinTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>True once the handle has been destroyed (mpv_terminate_destroy ran).</summary>
+    internal bool Destroyed => Volatile.Read(ref _destroyed);
+
+    private bool _destroyed;
 
     public PlayerState State => Volatile.Read(ref _state);
 
@@ -140,10 +149,11 @@ public sealed class MpvPlayer : IPlayer
         foreach (var (name, value) in media.Headers)
             _mpv.Command("change-list", "http-header-fields", "append", $"{name}: {value}");
         _mpv.SetStringList("sub-files", media.Subtitles.Where(s => s is { IsExternal: true, ExternalUri: not null })
-            .Select(s => s.ExternalUri!.ToString()).ToList());
+            .Select(s => s.ExternalUri!.AbsoluteUri).ToList());
         _mpv.SetProperty("start", media.Start.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture));
         _mpv.SetProperty("pause", "yes");
-        _mpv.Command("loadfile", media.StreamUri.ToString(), "replace");
+        // Escaped (AbsoluteUri, never ToString()): a space or a non-ASCII letter in a path must reach the server encoded.
+        _mpv.Command("loadfile", media.StreamUri.AbsoluteUri, "replace");
 
         await using (ct.Register(() =>
         {
@@ -316,15 +326,14 @@ public sealed class MpvPlayer : IPlayer
         }
         if (next == s) return;
         Volatile.Write(ref _state, next);
-        SchedulePost(positionOnly: prop is Prop.TimePos or Prop.CacheDuration or Prop.CacheTime or Prop.CacheSpeed);
+        _throttle.Signal(positionOnly: prop is Prop.TimePos or Prop.CacheDuration or Prop.CacheTime or Prop.CacheSpeed,
+            () => StateChanged?.Invoke(State));
     }
 
     /// <summary>How far before the end an end of file still counts as the real end.</summary>
     private static readonly TimeSpan EndTolerance = TimeSpan.FromSeconds(5);
 
-    /// <summary>mpv reports a connection that dropped mid-file as an ordinary end of file (it plays out the cache, then
-    /// eof-reached). Only an end of file at the end of the duration is <see cref="Ended"/>; earlier, it's
-    /// <see cref="Failed"/> (otherwise the item would be reported watched and the next episode would start).</summary>
+    /// <summary>Seeked back from the end: the next end is a new one.</summary>
     private void ResetEnded()
     {
         lock (_gate)
@@ -333,6 +342,9 @@ public sealed class MpvPlayer : IPlayer
         }
     }
 
+    /// <summary>mpv reports a connection that dropped mid-file as an ordinary end of file (it plays out the cache, then
+    /// eof-reached). Only an end of file at the end of the duration is <see cref="Ended"/>; earlier, it's
+    /// <see cref="Failed"/> (otherwise the item would be reported watched and the next episode would start).</summary>
     private void RaiseEndedOnce()
     {
         lock (_gate)
@@ -345,21 +357,6 @@ public sealed class MpvPlayer : IPlayer
             _post(() => Failed?.Invoke("The stream stopped before the end."));
         else
             _post(() => Ended?.Invoke());
-    }
-
-    /// <summary>At most one post in flight; the posted action reads the latest snapshot. Position-only changes (every
-    /// frame while playing) are posted at most every 250 ms.</summary>
-    private void SchedulePost(bool positionOnly)
-    {
-        var now = Environment.TickCount64;
-        if (positionOnly && now - Volatile.Read(ref _lastPostTicks) < PositionPostInterval.TotalMilliseconds) return;
-        if (Interlocked.Exchange(ref _postPending, 1) == 1) return;
-        Volatile.Write(ref _lastPostTicks, now);
-        _post(() =>
-        {
-            Volatile.Write(ref _postPending, 0);
-            StateChanged?.Invoke(State);
-        });
     }
 
     private void TrySetProperty(string name, string value)
@@ -388,13 +385,15 @@ public sealed class MpvPlayer : IPlayer
         }
     }
 
-    /// <summary>Quits mpv, waits for the event thread to see the shutdown, then destroys the handle off the caller's
-    /// thread. Idempotent.</summary>
+    /// <summary>Quits mpv and waits (at most <see cref="JoinTimeout"/>) for the event thread to see the shutdown, then
+    /// destroys the handle off the caller's thread. The handle is never destroyed while that thread may still be in
+    /// mpv_wait_event: if it hasn't stopped in time (held up in a post), this returns and the destroy waits for it in
+    /// the background. Idempotent.</summary>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         lock (_gate) _load?.TrySetCanceled();
-        await Task.Run(() =>
+        var joined = await Task.Run(() =>
         {
             try
             {
@@ -402,10 +401,26 @@ public sealed class MpvPlayer : IPlayer
             }
             catch (MpvException)
             {
-                _mpv.Wakeup();
+                // Shutting down already: the wakeup below still ends a wait.
             }
-            _events.Join(TimeSpan.FromSeconds(5));
-            _mpv.Dispose();
+            _mpv.Wakeup();
+            return _events.Join(JoinTimeout);
         }).ConfigureAwait(false);
+        if (joined)
+        {
+            Destroy();
+            return;
+        }
+        _ = Task.Run(() =>
+        {
+            _events.Join();
+            Destroy();
+        });
+    }
+
+    private void Destroy()
+    {
+        _mpv.Dispose();
+        Volatile.Write(ref _destroyed, true);
     }
 }

@@ -62,4 +62,14 @@ public class TrackMapTests
         var audio = new[] { Audio(1, "und"), Audio(2, "und") };
         Assert.Equal(2, TrackMap.ToMpvAudio(2, audio, [Mpv(1, "audio"), Mpv(2, "audio")]));
     }
+
+    [Fact]
+    public void ExternalSubtitleMapsByEscapedUrl()
+    {
+        // mpv's external-filename is the escaped URL it was given.
+        var subs = new[] { Sub(0, "eng", new Uri("http://x/a%20b.srt")) };
+        var tracks = new[] { Mpv(1, "audio"), Mpv(2, "sub", external: true, file: "http://x/a%20b.srt") };
+
+        Assert.Equal(2, TrackMap.ToMpvSubtitle(0, subs, tracks));
+    }
 }
