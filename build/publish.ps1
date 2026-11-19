@@ -22,8 +22,10 @@ function Fail([string] $reason) {
 
 Push-Location $repo
 try {
-    [xml] $project = Get-Content 'src/Matinee.App/Matinee.App.csproj'
-    $version = ($project.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+    # The first <Version> element anywhere in the project (a PropertyGroup pipeline breaks on groups without one under
+    # StrictMode).
+    $versionNode = Select-Xml -Path 'src/Matinee.App/Matinee.App.csproj' -XPath '//Version' | Select-Object -First 1
+    $version = if ($versionNode) { $versionNode.Node.InnerText.Trim() } else { $null }
     if (-not $version) { Fail 'no <Version> in src/Matinee.App/Matinee.App.csproj' }
 
     $out = Join-Path $repo 'artifacts/publish/Matinee'
@@ -33,7 +35,10 @@ try {
         -p:PublishReadyToRun=true -p:DebugType=none -o $out
     if ($LASTEXITCODE -ne 0) { Fail "dotnet publish exited with $LASTEXITCODE" }
 
-    # DebugType=none covers our assemblies; SkiaSharp and HarfBuzzSharp ship native .pdb files of their own.
+    # DebugType=none covers our assemblies, so none of our symbols may be here; SkiaSharp and HarfBuzzSharp ship native
+    # .pdb files of their own, which are removed.
+    $ours = @(Get-ChildItem $out -Recurse -Filter 'Matinee*.pdb')
+    if ($ours.Count -gt 0) { Fail "our debug symbols in the package: $($ours.Name -join ', ')" }
     Get-ChildItem $out -Recurse -Filter '*.pdb' | Remove-Item -Force
 
     foreach ($file in 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'COPYING.GPL.txt', 'README.md') {
@@ -48,8 +53,6 @@ try {
     if (-not (Test-Path $libmpv)) { Fail 'libmpv-2.dll is missing' }
     $hash = (Get-FileHash $libmpv -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($hash -ne $pinnedLibmpvSha256) { Fail "libmpv-2.dll has sha256 $hash, expected the pinned $pinnedLibmpvSha256" }
-    $pdbs = @(Get-ChildItem $out -Recurse -Filter '*.pdb')
-    if ($pdbs.Count -gt 0) { Fail "debug symbols in the package: $($pdbs.Name -join ', ')" }
     foreach ($name in 'mpv.log', 'trace.log', 'perf-probe.json') {
         if (@(Get-ChildItem $out -Recurse -Filter $name).Count -gt 0) { Fail "$name must not be in the package" }
     }
@@ -84,7 +87,9 @@ try {
 
     $zip = Join-Path $repo "artifacts/Matinee-$version-win-x64.zip"
     if (Test-Path $zip) { Remove-Item $zip -Force }
-    Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip
+    # ZipFile, not Compress-Archive: Windows PowerShell 5.1's Compress-Archive writes backslashes into entry names.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($out, $zip)
     $sizeMb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
     Write-Host "$zip ($sizeMb MB)"
 }

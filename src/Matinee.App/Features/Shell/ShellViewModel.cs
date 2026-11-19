@@ -15,11 +15,15 @@ using Matinee.Core.Playback;
 namespace Matinee.App.Features.Shell;
 
 /// <summary>A rail entry. <see cref="IconKey"/> names a geometry in Theme/Icons.axaml.</summary>
-public sealed partial class RailItem(string label, string iconKey, Func<PageViewModel> create) : ObservableObject
+public sealed partial class RailItem(string label, string iconKey, Func<PageViewModel> create, MediaLibrary? library = null)
+    : ObservableObject
 {
     public string Label { get; } = label;
     public string IconKey { get; } = iconKey;
     public Func<PageViewModel> Create { get; } = create;
+
+    /// <summary>The library a library entry opens; null for Home, Search and Settings.</summary>
+    public MediaLibrary? Library { get; } = library;
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -178,5 +182,6 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
             LibraryKind.Shows => "IconShows",
             _ => "IconFolder",
         },
-        () => new LibraryViewModel(library, _context, this));
+        () => new LibraryViewModel(library, _context, this),
+        library);
 }

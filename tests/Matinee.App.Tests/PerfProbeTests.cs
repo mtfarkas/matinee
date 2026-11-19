@@ -1,0 +1,57 @@
+using System.Text.Json;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Matinee.App.Diagnostics;
+using Matinee.Core;
+using Matinee.Core.Account;
+
+namespace Matinee.App.Tests;
+
+public sealed class PerfProbeTests : IDisposable
+{
+    private readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public void ChooseLibraryPicksTheLargestByIdNotName()
+    {
+        var small = new MediaLibrary("lib-1", "Movies", LibraryKind.Movies);
+        var large = new MediaLibrary("lib-2", "Movies", LibraryKind.Movies);
+
+        Assert.Equal("lib-2", PerfProbe.ChooseLibrary([(small, 3), (large, 9)])?.Id);
+    }
+
+    [Fact]
+    public void ChooseLibraryOfNothingIsNull() => Assert.Null(PerfProbe.ChooseLibrary([]));
+
+    /// <summary>Every request fails: the server is down.</summary>
+    private sealed class DownServer : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromException<HttpResponseMessage>(new HttpRequestException("refused"));
+    }
+
+    [AvaloniaFact]
+    public async Task ProbeGivesUpWhenHomeNeverLoads()
+    {
+        await new AccountStore(_dir.Path).SaveAsync(
+            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+        var http = new DownServer();
+        var services = AppServices.Create(new AppEnvironment(_dir.Path, new InMemorySecretStore("tok-abc"), http, http, TimeProvider.System));
+        var window = new MainWindow { DataContext = services.Root };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var probe = new PerfProbe(services, window).StartAsync(TimeSpan.FromMilliseconds(300));
+        while (!probe.IsCompleted)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(20);
+        }
+        await probe;
+
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_dir.Path, "perf-probe.json")));
+        Assert.Equal("Home didn't load.", json.RootElement.GetProperty("error").GetString());
+    }
+}
