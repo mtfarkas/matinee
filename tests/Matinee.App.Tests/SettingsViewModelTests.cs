@@ -90,4 +90,30 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Null(_secrets.Token);
         Assert.Equal(RootScreen.Login, services.Root.Screen);
     }
+
+    [Fact]
+    public async Task ReenteringSettingsWaitsForTheSaveInFlight()
+    {
+        // Closing Settings starts exactly such a save (its keywords); a page opened at once must show what it saved.
+        using var f = new ShellFixture();
+        using var gate = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var save = Task.Run(() => f.Settings.UpdateAsync(s =>
+        {
+            entered.TrySetResult();
+            gate.Wait();
+            return s with { IntroKeywords = ["prologue"] };
+        }, CancellationToken.None));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var vm = new SettingsViewModel(f.Context);
+        var opening = vm.OnNavigatedToAsync(CancellationToken.None);
+        await Task.Delay(100);
+        Assert.False(opening.IsCompleted);
+
+        gate.Set();
+        await opening.WaitAsync(TimeSpan.FromSeconds(5));
+        await save;
+        Assert.Equal("prologue", vm.IntroKeywordsText);
+    }
 }

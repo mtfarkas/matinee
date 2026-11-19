@@ -187,4 +187,28 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
     }
+
+    [Fact]
+    public async Task FlushWaitsForAnUpdateInFlight()
+    {
+        var store = new SettingsStore(_dir);
+        using var gate = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var update = Task.Run(() => store.UpdateAsync(s =>
+        {
+            entered.TrySetResult();
+            gate.Wait();
+            return s with { SeekStepSeconds = 30 };
+        }, CancellationToken.None));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var flush = store.FlushAsync(CancellationToken.None);
+        await Task.Delay(100);
+        Assert.False(flush.IsCompleted);
+
+        gate.Set();
+        await flush.WaitAsync(TimeSpan.FromSeconds(5));
+        await update;
+        Assert.Equal(30, store.Load().SeekStepSeconds);
+    }
 }
