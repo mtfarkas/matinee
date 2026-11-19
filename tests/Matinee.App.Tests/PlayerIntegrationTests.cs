@@ -14,6 +14,7 @@ using Matinee.App.Playback;
 using Matinee.Core;
 using Matinee.Core.Playback;
 using Matinee.Tests.Fakes;
+using Matinee.Core.Threading;
 
 namespace Matinee.App.Tests;
 
@@ -44,20 +45,24 @@ public sealed class PlayerFixture : IDisposable
         Launcher = new PlayerLauncher(Root, CreatePlayer);
     }
 
-    // Inline on the UI thread (the tests drive everything there), else posted to it, like the app's dispatcher post:
-    // a real-time timer (the controls' auto-hide) firing after a test must not touch views from the thread pool.
-    private static void OnUi(Action action)
-    {
-        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) action();
-        else Avalonia.Threading.Dispatcher.UIThread.Post(action);
-    }
+    // The UI context of the test that made this fixture (each headless test has its own dispatcher). Work from a
+    // real-time timer (the controls' auto-hide, the up-next countdown) runs there, inline when already on it, like the
+    // app's dispatcher post; Dispatcher.UIThread could name another test's dispatcher by the time a late timer fires.
+    private readonly UiContext _ui = UiContext.Capture();
+    private readonly List<PlayerViewModel> _players = [];
 
-    public PlayerViewModel CreatePlayer(PlayRequest request) =>
-        new(request, p => new PlaybackSession(p, Shell.Server, Shell.Context.Planner, Shell.Memory, Shell.Settings.Load,
-                TimeProvider.System, OnUi), Shell.Settings, TimeProvider.System, OnUi)
+    private void OnUi(Action action) => _ui.Run(action);
+
+    public PlayerViewModel CreatePlayer(PlayRequest request)
+    {
+        var player = new PlayerViewModel(request, p => new PlaybackSession(p, Shell.Server, Shell.Context.Planner, Shell.Memory,
+                Shell.Settings.Load, TimeProvider.System, OnUi), Shell.Settings, TimeProvider.System, OnUi)
         {
             PlayerFactory = hwnd => PlayerFactory(hwnd),
         };
+        _players.Add(player);
+        return player;
+    }
 
     public async Task<DetailsViewModel> OpenDetailsAsync()
     {
@@ -79,7 +84,13 @@ public sealed class PlayerFixture : IDisposable
         return player;
     }
 
-    public void Dispose() => Shell.Dispose();
+    /// <summary>Closes every player this fixture made: closing disposes its timers at once, so none fires into a later
+    /// test.</summary>
+    public void Dispose()
+    {
+        foreach (var player in _players) _ = player.CloseAsync();
+        Shell.Dispose();
+    }
 }
 
 public sealed class PlayerIntegrationTests : IDisposable
