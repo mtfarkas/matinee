@@ -45,9 +45,11 @@ jobs:
 
       - name: Build and test
         run: |
+          status=0
           for project in Core Jellyfin Build; do
-            dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults
+            dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults || status=1
           done
+          exit $status
 
       - name: Upload test results
         if: failure()
@@ -84,9 +86,11 @@ jobs:
       - name: Test
         shell: bash
         run: |
+          status=0
           for project in Mpv App; do
-            dotnet test "tests/Matinee.$project.Tests" -c Release --no-build --logger trx --results-directory TestResults
+            dotnet test "tests/Matinee.$project.Tests" -c Release --no-build --logger trx --results-directory TestResults || status=1
           done
+          exit $status
 
       - name: Upload test results
         if: failure()

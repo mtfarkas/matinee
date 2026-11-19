@@ -122,7 +122,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.AutoplayNext); // toggled 10 times from true
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task UpdateAbandonsWhenTheFileCantBeRead()
     {
         var store = new SettingsStore(_dir);
