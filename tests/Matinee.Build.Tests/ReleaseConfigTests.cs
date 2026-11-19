@@ -76,6 +76,22 @@ public class ReleaseConfigTests
     }
 
     [Fact]
+    public void ReleaseUploadsTheSignedManifestAndSums()
+    {
+        // The signing step runs before the upload, from the secret, and every file it writes is uploaded.
+        var workflow = File.ReadAllText(Repo.PathOf(".github/workflows/release-please.yml")).Replace("\r\n", "\n");
+        var job = workflow[workflow.IndexOf("\n  release:", StringComparison.Ordinal)..];
+        var sign = job.IndexOf("-- release-assets", StringComparison.Ordinal);
+        var upload = job.IndexOf("gh release upload", StringComparison.Ordinal);
+        Assert.True(sign >= 0 && upload > sign, "release job does not sign before uploading");
+        Assert.Contains("RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}", job);
+
+        var uploadLine = job[upload..job.IndexOf('\n', upload)];
+        foreach (var file in new[] { "Matinee-*.zip", "SHA256SUMS.txt", "SHA256SUMS.txt.sig", "release.json", "release.json.sig" })
+            Assert.Contains($" {file} ", uploadLine);
+    }
+
+    [Fact]
     public void PullRequestWorkflowDoesNotPackage()
     {
         // Only the release workflow produces a package; ci.yml checks.
