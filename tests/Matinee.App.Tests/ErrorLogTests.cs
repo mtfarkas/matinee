@@ -115,4 +115,20 @@ public sealed class ErrorLogTests : IDisposable
         Assert.Contains(lines, l => l.Contains("[mpv] (5 more entries skipped in the last minute)"));
         Assert.Contains(lines, l => l.Contains("[mpv] later"));
     }
+
+    [Fact]
+    public void FailedRolloverStillWritesTheEntry()
+    {
+        var log = Log(capacity: 200);
+        var dir = Path.GetDirectoryName(log.FilePath)!;
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "matinee.1.log"), "older");
+        // Held open without delete sharing (an editor, a scanner): the rename onto it fails.
+        using var held = new FileStream(Path.Combine(dir, "matinee.1.log"), FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        for (var i = 0; i < 5; i++) log.Write("t", $"entry {i} " + new string('x', 40));
+
+        var text = File.ReadAllText(log.FilePath);
+        for (var i = 0; i < 5; i++) Assert.Contains($"entry {i} ", text);
+    }
 }

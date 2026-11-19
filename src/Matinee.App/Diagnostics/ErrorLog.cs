@@ -95,8 +95,7 @@ public sealed class ErrorLog(string directory, TimeProvider time, long capacityB
             {
                 Directory.CreateDirectory(directory);
                 var size = new FileInfo(FilePath) is { Exists: true } current ? current.Length : 0;
-                if (size > 0 && size + Encoding.UTF8.GetByteCount(entry) > capacityBytes)
-                    File.Move(FilePath, PreviousPath, overwrite: true);
+                if (size > 0 && size + Encoding.UTF8.GetByteCount(entry) > capacityBytes) TryRollOver();
                 File.AppendAllText(FilePath, entry, Encoding.UTF8);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -104,6 +103,19 @@ public sealed class ErrorLog(string directory, TimeProvider time, long capacityB
                 // A full disk, a read-only folder, the file open elsewhere: the entry is lost, the app carries on.
                 // (Anything else reaches the catch-all in Write.)
             }
+        }
+    }
+
+    /// <summary>Under the gate. When matinee.1.log can't be replaced (held open without delete sharing), the entry still
+    /// goes into matinee.log, which grows past the cap until a later rollover succeeds: losing entries is worse.</summary>
+    private void TryRollOver()
+    {
+        try
+        {
+            File.Move(FilePath, PreviousPath, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
         }
     }
 }
