@@ -210,4 +210,19 @@ public sealed class MpvPlayerTests : IDisposable
         await player.DisposeAsync();
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"took {sw.Elapsed}");
     }
+
+    [Fact]
+    public async Task EndedFiresAgainAfterSeekingBackFromTheEnd()
+    {
+        await using var player = CreatePlayer();
+        var ended = 0;
+        player.Ended += () => Interlocked.Increment(ref ended);
+        await player.LoadAsync(Media(TimeSpan.FromSeconds(5)), CancellationToken.None).WaitAsync(Timeout);
+        await Eventually(() => Volatile.Read(ref ended) == 1, "first Ended");
+
+        player.Seek(TimeSpan.FromSeconds(4.5));
+        player.SetPaused(false);
+
+        await Eventually(() => Volatile.Read(ref ended) == 2, "second Ended");
+    }
 }

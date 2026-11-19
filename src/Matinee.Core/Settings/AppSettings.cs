@@ -26,4 +26,36 @@ public sealed record AppSettings
 
     /// <summary>The player's volume (0–100), kept from the last playback.</summary>
     public int Volume { get; init; } = 100;
+
+    /// <summary>Chapter names (lowercase) that mark an intro, when the server has no media segments.</summary>
+    public IReadOnlyList<string> IntroKeywords { get; init; } = Segments.ChapterKeywords.Default.Intro;
+
+    /// <summary>Chapter names (lowercase) that mark credits, when the server has no media segments.</summary>
+    public IReadOnlyList<string> OutroKeywords { get; init; } = Segments.ChapterKeywords.Default.Outro;
+
+    public Segments.ChapterKeywords ChapterKeywords => new(IntroKeywords, OutroKeywords);
+
+    // Value equality, lists included (a record would compare the lists by reference).
+    public bool Equals(AppSettings? other) =>
+        other is not null
+        && DefaultTracks == other.DefaultTracks
+        && SeekStepSeconds == other.SeekStepSeconds
+        && AutoplayNext == other.AutoplayNext
+        && HardwareDecoding == other.HardwareDecoding
+        && SubtitleScale.Equals(other.SubtitleScale)
+        && CacheMiB == other.CacheMiB
+        && Volume == other.Volume
+        && IntroKeywords.SequenceEqual(other.IntroKeywords)
+        && OutroKeywords.SequenceEqual(other.OutroKeywords);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(DefaultTracks, SeekStepSeconds, AutoplayNext, HardwareDecoding, SubtitleScale, CacheMiB, Volume);
+}
+
+/// <summary>The range every setting is clamped to when loaded (a hand edit or an older version can hold anything).</summary>
+public static class SettingsLimits
+{
+    public const int MinSeekStep = 1, MaxSeekStep = 600;
+    public const int MinCacheMiB = 32, MaxCacheMiB = 4096;
+    public const double MinSubtitleScale = 0.5, MaxSubtitleScale = 2.0; // the Settings slider's range (50–200 %)
 }

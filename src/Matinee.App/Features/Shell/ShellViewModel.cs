@@ -49,7 +49,7 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         _context = context;
         Home = new RailItem("Home", "IconHome", () => new HomeViewModel(_context, this));
         Search = new RailItem("Search", "IconSearch", () => new SearchViewModel(_context, this));
-        SettingsItem = new RailItem("Settings", "IconSettings", () => new AccountViewModel(_context));
+        SettingsItem = new RailItem("Settings", "IconSettings", () => new SettingsViewModel(_context));
         Rail = [Home, Search];
         Pages.PropertyChanged += (_, e) =>
         {
@@ -82,8 +82,16 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
     [RelayCommand]
     private void Select(RailItem item)
     {
-        if (Selected == item) Pages.PopToRoot();
-        else Selected = item;
+        if (Selected == item)
+        {
+            Pages.PopToRoot();
+            // Ctrl+F (or a click) on Search while it's open: back to the search box.
+            (Pages.Current as SearchViewModel)?.RequestFocus();
+        }
+        else
+        {
+            Selected = item;
+        }
     }
 
     /// <summary>Shows Home and fills the rail with the server's libraries.</summary>

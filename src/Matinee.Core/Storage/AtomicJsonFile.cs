@@ -11,10 +11,25 @@ public static class AtomicJsonFile
     {
         try
         {
-            using var stream = File.OpenRead(path);
+            return ReadStrict(path, type);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>For read-modify-write: a missing or corrupt file reads as null (start from defaults), but a file that
+    /// exists and can't be read throws, so the caller doesn't overwrite what it couldn't see.</summary>
+    public static T? ReadStrict<T>(string path, JsonTypeInfo<T> type) where T : class
+    {
+        try
+        {
+            // Share everything, so a concurrent reader never blocks a writer's replace.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             return JsonSerializer.Deserialize(stream, type);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or JsonException)
         {
             return null;
         }

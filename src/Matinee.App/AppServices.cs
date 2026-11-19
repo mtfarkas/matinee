@@ -93,6 +93,7 @@ public sealed class AppServices
     {
         var services = new AppServices(env);
         services.Start();
+        Diagnostics.StartupTrace.Mark("services");
         return services;
     }
 

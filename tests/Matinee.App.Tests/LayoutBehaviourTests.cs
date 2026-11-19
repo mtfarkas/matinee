@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Layout;
@@ -169,6 +170,75 @@ public sealed class LayoutBehaviourTests : IDisposable
             var radius = badge.Bounds.Width / 2;
             foreach (var corner in new[] { ink.TopLeft, ink.TopRight, ink.BottomLeft, ink.BottomRight })
                 Assert.True(Point.Distance(corner, new Point(radius, radius)) <= radius, $"{corner} is outside the badge");
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task LoadingPageShowsTheProgressLine()
+    {
+        var release = new TaskCompletionSource();
+        _f.Server.BeforeCall = (member, _) => member == nameof(IMediaServer.GetNextUpAsync) ? release.Task : Task.CompletedTask;
+        var shell = new ShellViewModel(_f.Context);
+        var window = Show(new ShellView { DataContext = shell });
+        _ = shell.StartAsync();
+        Dispatcher.UIThread.RunJobs();
+        var line = window.GetVisualDescendants().OfType<ProgressBar>().First(p => p.Name == "PageLoading");
+
+        Assert.True(line.IsVisible);
+
+        release.SetResult();
+        await shell.Pages.Current!.CurrentLoad!;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(line.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlFOnSearchRefocusesTheBox()
+    {
+        var shell = new ShellViewModel(_f.Context);
+        var window = Show(new ShellView { DataContext = shell });
+        await shell.StartAsync();
+        shell.SelectCommand.Execute(shell.Search);
+        Dispatcher.UIThread.RunJobs();
+        var box = window.GetVisualDescendants().OfType<TextBox>().First(t => t.Name == "QueryBox");
+        box.Text = "blade";
+        window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("rail")).Focus();
+        Assert.False(box.IsFocused);
+
+        window.KeyPress(Avalonia.Input.Key.F, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.F, "f");
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(box.IsFocused);
+        Assert.Equal((0, 5), (Math.Min(box.SelectionStart, box.SelectionEnd), Math.Max(box.SelectionStart, box.SelectionEnd)));
+    }
+
+    [AvaloniaFact]
+    public void ScalingChangeReloadsPostersAtTheNewSize()
+    {
+        var http = new Matinee.Jellyfin.Tests.StubHttpHandler();
+        for (var i = 0; i < 4; i++) http.Enqueue(System.Net.HttpStatusCode.NotFound);
+        var loader = new Matinee.App.Images.ImageLoader(() => _f.Server,
+            new Matinee.App.Images.DiskImageCache(Path.Combine(_f.DataDirectory, "images"), new HttpClient(http)),
+            new Matinee.App.Images.DisplayTrackedCache<string, Avalonia.Media.Imaging.Bitmap>(1 << 20, _ => 1));
+        var previous = Matinee.App.Images.RemoteImage.Loader;
+        Matinee.App.Images.RemoteImage.Loader = loader;
+        try
+        {
+            var image = new Image();
+            Matinee.App.Images.RemoteImage.SetDecodeWidth(image, 150);
+            Matinee.App.Images.RemoteImage.SetSource(image, new ImageRef("m1", ImageKind.Primary, "t"));
+            var window = Show(image, 400, 400);
+            SpinWait.SpinUntil(() => { Dispatcher.UIThread.RunJobs(); return http.Requests.Count >= 1; }, TimeSpan.FromSeconds(5));
+            Assert.Contains("maxWidth=160", http.Requests[0].Query);
+
+            window.SetRenderScaling(1.5);
+            SpinWait.SpinUntil(() => { Dispatcher.UIThread.RunJobs(); return http.Requests.Count >= 2; }, TimeSpan.FromSeconds(5));
+
+            Assert.Contains(http.Requests, r => r.Query.Contains("maxWidth=240"));
+        }
+        finally
+        {
+            Matinee.App.Images.RemoteImage.Loader = previous;
         }
     }
 }

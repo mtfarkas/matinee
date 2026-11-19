@@ -15,6 +15,11 @@ public sealed record SearchGroup(string Title, CardShape Shape, IReadOnlyList<Me
 /// search in flight. Results are grouped Movies, Shows, Episodes.</summary>
 public sealed partial class SearchViewModel(ShellContext context, ShellViewModel shell) : ServerPageViewModel(context)
 {
+    /// <summary>The view focuses the search box (Ctrl+F while Search is already open).</summary>
+    public event Action? FocusRequested;
+
+    public void RequestFocus() => FocusRequested?.Invoke();
+
     public static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
     private const int Limit = 40;
     private const int MinimumLength = 2;

@@ -63,6 +63,17 @@ public static class Labels
         return string.Join(" · ", parts);
     }
 
+    /// <summary>"Off", "Forced only", "Full".</summary>
+    public static string SubtitleMode(SubtitleMode mode) => mode switch
+    {
+        Core.SubtitleMode.ForcedOnly => "Forced only",
+        Core.SubtitleMode.Full => "Full",
+        _ => "Off",
+    };
+
+    /// <summary>For XAML: a subtitle mode's label.</summary>
+    public static Avalonia.Data.Converters.FuncValueConverter<SubtitleMode, string> SubtitleModeLabel { get; } = new(SubtitleMode);
+
     /// <summary>Watched fraction for a progress bar, or null when there's no resume point or runtime.</summary>
     public static double? Progress(MediaItem item) =>
         item is { ResumePosition: { } resume, Runtime: { } runtime } && resume > TimeSpan.Zero && runtime > TimeSpan.Zero

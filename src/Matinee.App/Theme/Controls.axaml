@@ -221,4 +221,16 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
     <Setter Property="Padding" Value="16,10" />
   </Style>
+
+  <!-- Settings toggles: Fluent's switch, on-state in Accent. -->
+  <Style Selector="ToggleSwitch">
+    <Style.Resources>
+      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#F0B44C" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#F5C46A" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#D99E3A" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#111318" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#111318" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#111318" />
+    </Style.Resources>
+  </Style>
 </Styles>

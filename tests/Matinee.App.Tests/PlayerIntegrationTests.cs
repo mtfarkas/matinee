@@ -334,4 +334,52 @@ public sealed class KeyRoutingTests : IDisposable
         Assert.False(_f.Player.State.IsPaused);
         Assert.True(player.IsFullscreen);
     }
+
+    [AvaloniaFact]
+    public async Task AltLeftWhilePlayingClosesPlayer()
+    {
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        await _f.PlayAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyPress(Key.Left, RawInputModifiers.Alt, PhysicalKey.ArrowLeft, null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(_f.Root.Player);
+        Assert.Equal(1, _f.Player.DisposeCount);
+    }
+
+    [AvaloniaFact]
+    public async Task MouseBackOnOverlayClosesPlayer()
+    {
+        await _f.OpenDetailsAsync();
+        var main = Window();
+        var player = await _f.PlayAsync();
+        var overlay = new PlayerOverlayWindow { Width = 800, Height = 600, DataContext = player };
+        overlay.Show(main);
+        Dispatcher.UIThread.RunJobs();
+
+        overlay.MouseDown(new Avalonia.Point(400, 300), MouseButton.XButton1, RawInputModifiers.None);
+        overlay.MouseUp(new Avalonia.Point(400, 300), MouseButton.XButton1, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(_f.Root.Player);
+    }
+
+    [AvaloniaFact]
+    public async Task AltLeftOnOverlayClosesPlayer()
+    {
+        await _f.OpenDetailsAsync();
+        var main = Window();
+        var player = await _f.PlayAsync();
+        var overlay = new PlayerOverlayWindow { Width = 800, Height = 600, DataContext = player };
+        overlay.Show(main);
+        Dispatcher.UIThread.RunJobs();
+
+        overlay.KeyPress(Key.Left, RawInputModifiers.Alt, PhysicalKey.ArrowLeft, null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(_f.Root.Player);
+    }
 }

@@ -6,8 +6,8 @@ direct-plays through mpv and never asks the server to transcode.
 Matinee is for people whose server can't, or shouldn't, transcode (a Raspberry Pi, say). It aims for an
 Infuse-like experience: quick to open, light on resources, and out of the way while you watch.
 
-> **Status: early development.** Signing in, browsing and playback work. A settings page, a performance pass and
-> packaging come next. Windows 10/11 x64 first.
+> **Status: v1 feature-complete, early.** Signing in, browsing, playback, settings and a portable Windows package
+> work. Windows 10/11 x64 first.
 
 ## Features
 
@@ -33,9 +33,16 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
   - Playback start, progress, pause and stop are reported to the server, so resume points and watched marks match
     the web app.
   - While stalled, a buffering line shows how much is buffered and the download speed.
+- **Settings:**
+  - seek step, autoplay, hardware decoding;
+  - default audio and subtitle languages (used for movies, and for a show until you pick its tracks);
+  - subtitle size, network cache size;
+  - the chapter names that count as intros and credits;
+  - the account, and the version.
 
-**Planned:**
-- A settings page, a performance pass, and packaging.
+  Changes apply from the next video.
+- Fast to open: an interactive Home in about 0.8 s on a fast PC with a warm image cache, using about 70 MB of memory
+  while browsing (see [the performance notes](docs/superpowers/notes/2026-11-18-perf-pass.md)).
 
 ## Player keys
 
@@ -56,6 +63,15 @@ A single click on the video never pauses.
 - A Jellyfin server, version 10.10 or newer
 - To build: the [.NET 10 SDK](https://dotnet.microsoft.com/download)
 
+## Install
+
+Unzip `Matinee-<version>-win-x64.zip` anywhere and run `Matinee.exe`. It needs no installer and no .NET runtime:
+the package is self-contained and includes libmpv. To update, replace the folder; your settings and sign-in live in
+`%LOCALAPPDATA%\Matinee` and stay. There's no auto-update in v1.
+
+The package includes libmpv, which is GPL-3.0-or-later, so the package as a whole is distributed under the GPL;
+Matinee's own code stays MIT. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 ## Build and run
 
 ```bash
@@ -73,6 +89,24 @@ dotnet test Matinee.slnx
 Matinee keeps its local data in `%LOCALAPPDATA%\Matinee`: settings (including the player's seek step, autoplay,
 hardware decoding, subtitle size, cache size and last volume), the account (without the token), per-show track
 memory, the token encrypted with DPAPI, and the image cache. mpv never writes a log file.
+
+### Package
+
+```bash
+powershell -File build/publish.ps1
+```
+
+This writes `artifacts/Matinee-<version>-win-x64.zip`: self-contained, ReadyToRun, with libmpv, the licence, the
+GPL text and the third-party notices. It checks the result, including that the libmpv source for this build is kept
+in `lib\mpv\source\` (the GPL asks that it be available to whoever gets the zip).
+
+### Measuring
+
+- `MATINEE_TRACE=1` writes the startup timings to `%LOCALAPPDATA%\Matinee\trace.log`.
+- `Matinee.exe --perf-probe` measures startup, scrolling through the largest library and memory, writes
+  `%LOCALAPPDATA%\Matinee\perf-probe.json`, and closes. It needs a saved sign-in.
+
+Both files hold numbers only.
 
 ### libmpv
 

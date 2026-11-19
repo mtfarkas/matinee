@@ -19,7 +19,7 @@
 
   <!-- Copied to every project that references this one (the app and the tests). -->
   <ItemGroup>
-    <None Include="$(MpvDll)" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" Condition="Exists('$(MpvDll)')" />
+    <None Include="$(MpvDll)" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="Exists('$(MpvDll)')" />
   </ItemGroup>
 
   <Target Name="CheckLibMpv" BeforeTargets="BeforeBuild">

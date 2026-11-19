@@ -309,7 +309,11 @@ public sealed class MpvPlayer : IPlayer
             Prop.Volume => s with { Volume = value is double v ? (int)Math.Round(v) : s.Volume },
             _ => s,
         };
-        if (prop == Prop.EofReached && flag) RaiseEndedOnce();
+        if (prop == Prop.EofReached)
+        {
+            if (flag) RaiseEndedOnce();
+            else ResetEnded(); // seeked back from the end: the next end is a new one
+        }
         if (next == s) return;
         Volatile.Write(ref _state, next);
         SchedulePost(positionOnly: prop is Prop.TimePos or Prop.CacheDuration or Prop.CacheTime or Prop.CacheSpeed);
@@ -321,6 +325,14 @@ public sealed class MpvPlayer : IPlayer
     /// <summary>mpv reports a connection that dropped mid-file as an ordinary end of file (it plays out the cache, then
     /// eof-reached). Only an end of file at the end of the duration is <see cref="Ended"/>; earlier, it's
     /// <see cref="Failed"/> (otherwise the item would be reported watched and the next episode would start).</summary>
+    private void ResetEnded()
+    {
+        lock (_gate)
+        {
+            if (_loaded) _endedRaised = false;
+        }
+    }
+
     private void RaiseEndedOnce()
     {
         lock (_gate)

@@ -77,4 +77,79 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(custom, new SettingsStore(_dir).Load());
     }
+
+    [Fact]
+    public async Task OutOfRangeValuesAreClamped()
+    {
+        Directory.CreateDirectory(_dir);
+        await File.WriteAllTextAsync(Path.Combine(_dir, "settings.json"),
+            """{ "SeekStepSeconds": 0, "CacheMiB": -1, "SubtitleScale": 40, "Volume": 300 }""");
+
+        var settings = new SettingsStore(_dir).Load();
+
+        Assert.Equal(1, settings.SeekStepSeconds);
+        Assert.Equal(32, settings.CacheMiB);
+        Assert.Equal(2.0, settings.SubtitleScale);
+        Assert.Equal(100, settings.Volume);
+    }
+
+    [Fact]
+    public async Task KeywordsRoundTripAndNullMeansDefault()
+    {
+        var store = new SettingsStore(_dir);
+        await store.SaveAsync(AppSettings.Default with { IntroKeywords = ["op"], OutroKeywords = [] }, CancellationToken.None);
+
+        var loaded = store.Load();
+        Assert.Equal(["op"], loaded.IntroKeywords);
+        Assert.Empty(loaded.OutroKeywords);
+
+        await File.WriteAllTextAsync(Path.Combine(_dir, "settings.json"), """{ "IntroKeywords": null, "OutroKeywords": [" ED ", ""] }""");
+        loaded = store.Load();
+        Assert.Equal(Segments.ChapterKeywords.Default.Intro, loaded.IntroKeywords);
+        Assert.Equal(["ed"], loaded.OutroKeywords);
+    }
+
+    [Fact]
+    public async Task ConcurrentUpdatesKeepBothChanges()
+    {
+        var store = new SettingsStore(_dir);
+        await Task.WhenAll(Enumerable.Range(1, 20).Select(i => i % 2 == 0
+            ? store.UpdateAsync(s => s with { Volume = s.Volume - 1 }, CancellationToken.None)
+            : store.UpdateAsync(s => s with { AutoplayNext = !s.AutoplayNext }, CancellationToken.None)));
+
+        var settings = store.Load();
+        Assert.Equal(90, settings.Volume); // ten decrements from 100: none lost
+        Assert.True(settings.AutoplayNext); // toggled 10 times from true
+    }
+
+    [Fact]
+    public async Task UpdateAbandonsWhenTheFileCantBeRead()
+    {
+        var store = new SettingsStore(_dir);
+        await store.SaveAsync(AppSettings.Default with { SeekStepSeconds = 30, AutoplayNext = false }, CancellationToken.None);
+        var path = Path.Combine(_dir, "settings.json");
+
+        // Another process holds the file: reads fail (sharing violation), a replace would still work.
+        await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Delete))
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => store.UpdateAsync(s => s with { Volume = 40 }, CancellationToken.None));
+        }
+
+        var settings = store.Load();
+        Assert.Equal(30, settings.SeekStepSeconds);
+        Assert.False(settings.AutoplayNext);
+        Assert.Equal(100, settings.Volume);
+    }
+
+    [Fact]
+    public async Task UpdateOnAMissingOrCorruptFileStartsFromDefaults()
+    {
+        var store = new SettingsStore(_dir);
+        await store.UpdateAsync(s => s with { Volume = 40 }, CancellationToken.None);
+        Assert.Equal(40, store.Load().Volume);
+
+        await File.WriteAllTextAsync(Path.Combine(_dir, "settings.json"), "{not json");
+        await store.UpdateAsync(s => s with { Volume = 30 }, CancellationToken.None);
+        Assert.Equal(30, store.Load().Volume);
+    }
 }

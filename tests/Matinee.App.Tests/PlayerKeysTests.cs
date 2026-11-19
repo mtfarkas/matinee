@@ -20,10 +20,13 @@ public class PlayerKeysTests
     public void KeysMapToCommands(Key key, PlayerCommand expected) => Assert.Equal(expected, PlayerKeys.Map(key, KeyModifiers.None));
 
     [Fact]
+    public void AltLeftIsBack() => Assert.Equal(PlayerCommand.Back, PlayerKeys.Map(Key.Left, KeyModifiers.Alt));
+
+    [Fact]
     public void UnmappedKeyIsNull()
     {
         Assert.Null(PlayerKeys.Map(Key.A, KeyModifiers.None));
         Assert.Null(PlayerKeys.Map(Key.F, KeyModifiers.Control));
-        Assert.Null(PlayerKeys.Map(Key.Left, KeyModifiers.Alt));
+        Assert.Null(PlayerKeys.Map(Key.Right, KeyModifiers.Alt));
     }
 }

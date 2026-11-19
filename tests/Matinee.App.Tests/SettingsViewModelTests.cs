@@ -7,7 +7,7 @@ using Matinee.Jellyfin.Tests;
 
 namespace Matinee.App.Tests;
 
-public sealed class AccountViewModelTests : IDisposable
+public sealed class SettingsViewModelTests : IDisposable
 {
     private readonly TempDir _dir = new();
     private readonly InMemorySecretStore _secrets = new("tok-abc");
@@ -15,13 +15,13 @@ public sealed class AccountViewModelTests : IDisposable
 
     public void Dispose() => _dir.Dispose();
 
-    private async Task<(AppServices Services, AccountViewModel Account)> SignedIn()
+    private async Task<(AppServices Services, SettingsViewModel Account)> SignedIn()
     {
         await new AccountStore(_dir.Path).SaveAsync(
             new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
         var services = AppServices.Create(new AppEnvironment(_dir.Path, _secrets, _http, _http, TimeProvider.System));
         var shell = Assert.IsType<ShellViewModel>(services.Root.Current);
-        return (services, Assert.IsType<AccountViewModel>(shell.SettingsItem.Create()));
+        return (services, Assert.IsType<SettingsViewModel>(shell.SettingsItem.Create()));
     }
 
     [AvaloniaFact]
