@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -89,6 +90,22 @@ public class ReleaseConfigTests
         var uploadLine = job[upload..job.IndexOf('\n', upload)];
         foreach (var file in new[] { "Matinee-*.zip", "SHA256SUMS.txt", "SHA256SUMS.txt.sig", "release.json", "release.json.sig" })
             Assert.Contains($" {file} ", uploadLine);
+    }
+
+    [Fact]
+    public void CommittedSigningKeyIsAP256PublicKeyOnly()
+    {
+        // The key the app will trust, and that release-assets checks the secret against. Only the public half may be in
+        // the repository.
+        var pem = File.ReadAllText(Repo.PathOf("build/release-signing.pub.pem"));
+        Assert.DoesNotContain("PRIVATE", pem, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(Regex.Matches(pem, "-----BEGIN "));
+        Assert.Equal("PUBLIC KEY", pem[PemEncoding.Find(pem).Label]);
+
+        using var key = ECDsa.Create();
+        key.ImportFromPem(pem);
+        Assert.Equal(ECCurve.NamedCurves.nistP256.Oid.Value, key.ExportParameters(includePrivateParameters: false).Curve.Oid.Value);
+        Assert.ThrowsAny<CryptographicException>(() => key.ExportParameters(includePrivateParameters: true));
     }
 
     [Fact]
