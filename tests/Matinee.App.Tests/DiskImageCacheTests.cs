@@ -21,6 +21,8 @@ public sealed class DiskImageCacheTests : IDisposable
         /// download stays in flight until released.</summary>
         public bool IgnoreCancellation { get; init; }
         public int Size { get; init; } = 1000;
+        /// <summary>The size of the n-th request's image (1-based); <see cref="Size"/> when null.</summary>
+        public Func<int, int>? SizeFor { get; init; }
         public HashSet<string> Missing { get; } = [];
         public int MaxInFlight { get; private set; }
         public int Requests => _requests;
@@ -29,14 +31,14 @@ public sealed class DiskImageCacheTests : IDisposable
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            Interlocked.Increment(ref _requests);
+            var number = Interlocked.Increment(ref _requests);
             var now = Interlocked.Increment(ref _inFlight);
             lock (this) MaxInFlight = Math.Max(MaxInFlight, now);
             try
             {
                 if (Blocking) await (IgnoreCancellation ? _gate.Task : _gate.Task.WaitAsync(ct));
                 if (Missing.Contains(request.RequestUri!.AbsolutePath)) return new HttpResponseMessage(HttpStatusCode.NotFound);
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[Size]) };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[SizeFor?.Invoke(number) ?? Size]) };
             }
             finally
             {
@@ -228,6 +230,45 @@ public sealed class DiskImageCacheTests : IDisposable
         Assert.Equal(2, server.Requests);
         Assert.Equal(Directory.GetFiles(_dir.Path, "*.img").Sum(f => new FileInfo(f).Length), cache.TrackedBytes);
         Assert.Equal(1000, cache.TrackedBytes);
+    }
+
+    [Fact]
+    public async Task EvictionSubtractsTheSizeOfTheFileItDeletes()
+    {
+        // While an eviction is choosing what to delete, a cancelled download of the same image lands with a different
+        // size: the eviction must uncount what it actually deletes, not the size it listed.
+        var server = new ImageServer { SizeFor = n => n == 2 ? 600 : 1000 };
+        var cache = Create(server, capacity: 1500);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var moves = 0;
+        cache.BeforeMove = async _ =>
+        {
+            if (Interlocked.Increment(ref moves) != 1) return;
+            entered.TrySetResult();
+            await gate.Task;
+        };
+        using var cts = new CancellationTokenSource();
+        var leaving = cache.GetFileAsync(Url("a"), "a", cts.Token); // request 1: 1000 bytes, held before its move
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => leaving);
+        var a = await cache.GetFileAsync(Url("a"), "a", CancellationToken.None); // request 2: 600 bytes
+        File.SetLastAccessTimeUtc(a!, DateTime.UtcNow.AddHours(-3));
+        var released = false;
+        cache.BeforeEvictDelete = path =>
+        {
+            if (released || path != a) return;
+            released = true;
+            gate.SetResult(); // the held download of "a" now lands its 1000 bytes over the 600
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            while (Directory.GetFiles(_dir.Path, "*.tmp").Length > 0 && DateTime.UtcNow < deadline) Thread.Sleep(10);
+        };
+
+        var b = await cache.GetFileAsync(Url("b"), "b", CancellationToken.None); // request 3: 1600 > 1500, evicts "a"
+
+        Assert.True(File.Exists(b));
+        Assert.Equal(Directory.GetFiles(_dir.Path, "*.img").Sum(f => new FileInfo(f).Length), cache.TrackedBytes);
     }
 
     [Fact]

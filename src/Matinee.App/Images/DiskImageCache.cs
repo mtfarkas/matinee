@@ -43,6 +43,9 @@ public sealed class DiskImageCache
     /// <summary>Called as an eviction starts, outside the gate (tests: make it fail).</summary>
     internal Action? BeforeEvict { get; set; }
 
+    /// <summary>Called with a file's path just before an eviction deletes it, outside the gate (tests).</summary>
+    internal Action<string>? BeforeEvictDelete { get; set; }
+
     /// <returns>The cached file's path, or null when the server has no such image or the download failed.</returns>
     public async Task<string?> GetFileAsync(Uri uri, string key, CancellationToken ct)
     {
@@ -177,9 +180,19 @@ public sealed class DiskImageCache
                 {
                     lock (_gate)
                         if (_totalBytes <= target) break;
-                    if (!TryDelete(file.FullName)) continue;
-                    deleted = true;
-                    lock (_gate) _totalBytes -= file.Length;
+                    BeforeEvictDelete?.Invoke(file.FullName);
+                    // Measured, deleted and uncounted as one step under the gate (a delete is cheap): a download of the
+                    // same image landing meanwhile (MovedIntoPlace, also under the gate) is then counted exactly once,
+                    // whichever goes first, and the listed size, which may be stale, is never used.
+                    lock (_gate)
+                    {
+                        var current = new FileInfo(file.FullName);
+                        if (!current.Exists) continue;
+                        var length = current.Length;
+                        if (!TryDelete(current.FullName)) continue;
+                        deleted = true;
+                        _totalBytes -= length;
+                    }
                 }
                 lock (_gate)
                 {
