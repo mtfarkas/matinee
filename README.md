@@ -74,7 +74,10 @@ Matinee's own code stays MIT. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.m
 
 ## Build and run
 
+Fetch libmpv first (once, and again whenever the pin in `build/deps.json` changes; see [libmpv](#libmpv)):
+
 ```bash
+powershell -File build/fetch-deps.ps1
 dotnet build Matinee.slnx
 dotnet run --project src/Matinee.App
 ```
@@ -110,10 +113,16 @@ Both files hold numbers only.
 
 ### libmpv
 
-libmpv isn't in this repository, and the build never downloads it. Get the pinned build: the
-`mpv-dev-x86_64-20261111-git-bcde6b93cc.7z` asset from
+libmpv isn't in this repository. `build/fetch-deps.ps1` gets the pinned build: it downloads it from this
+repository's [`deps-libmpv-20261111`](https://github.com/mtfarkas/matinee/releases/tag/deps-libmpv-20261111) release
+(an unchanged copy of shinchiro's build, next to its source), checks every file against the SHA-256 in
+`build/deps.json`, and puts `libmpv-2.dll` in `lib/mpv/` and the source archives in `lib/mpv/source/` (git-ignored). It
+uses `gh` when it's installed and signed in (needed while the repository is private), plain HTTPS otherwise. Files
+already in place with the right hash are left alone.
+
+To do it by hand instead: take the `mpv-dev-x86_64-20261111-git-bcde6b93cc.7z` asset from
 [shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake/releases), release `20261111`, and
-put its `libmpv-2.dll` in `lib/mpv/` (git-ignored).
+put its `libmpv-2.dll` in `lib/mpv/`.
 
 The build looks for the DLL in `%MATINEE_MPV_DIR%` when that's set, otherwise in the nearest `lib\mpv\` at or above
 the project folder (so git worktrees use the main checkout's copy). It stops with an error when the DLL is missing,
