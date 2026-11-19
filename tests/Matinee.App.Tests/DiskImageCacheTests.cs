@@ -159,6 +159,26 @@ public sealed class DiskImageCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task EvictionErrorStillReturnsTheDownloadedFile()
+    {
+        var server = new ImageServer { Size = 1000 };
+        var cache = Create(server, capacity: 1500);
+        var a = await cache.GetFileAsync(Url("a"), "a", CancellationToken.None);
+        File.SetLastAccessTimeUtc(a!, DateTime.UtcNow.AddHours(-3));
+        cache.BeforeEvict = () => throw new IOException("scan failed");
+
+        var b = await cache.GetFileAsync(Url("b"), "b", CancellationToken.None); // 2000 > 1500: eviction runs, and fails
+
+        Assert.NotNull(b);
+        Assert.True(File.Exists(b));
+        File.SetLastAccessTimeUtc(b!, DateTime.UtcNow.AddHours(-2));
+
+        cache.BeforeEvict = null;
+        await cache.GetFileAsync(Url("c"), "c", CancellationToken.None); // the next eviction runs again
+        Assert.False(File.Exists(a));
+    }
+
+    [Fact]
     public async Task JoiningACancelledDownloadStartsANewOne()
     {
         // Scrolling past a poster and straight back: the first load is cancelled, then asked for again before its

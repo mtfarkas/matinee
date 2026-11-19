@@ -40,6 +40,9 @@ public sealed class DiskImageCache
     /// <summary>Awaited with the final path once a download is written, just before it moves into place (tests).</summary>
     internal Func<string, Task>? BeforeMove { get; set; }
 
+    /// <summary>Called as an eviction starts, outside the gate (tests: make it fail).</summary>
+    internal Action? BeforeEvict { get; set; }
+
     /// <returns>The cached file's path, or null when the server has no such image or the download failed.</returns>
     public async Task<string?> GetFileAsync(Uri uri, string key, CancellationToken ct)
     {
@@ -101,7 +104,7 @@ public sealed class DiskImageCache
                 _downloads.Release();
             }
             if (BeforeMove is { } beforeMove) await beforeMove(path).ConfigureAwait(false);
-            if (MovedIntoPlace(tmp, path)) Evict();
+            if (MovedIntoPlace(tmp, path)) TryEvict();
             return path;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
@@ -140,6 +143,19 @@ public sealed class DiskImageCache
         }
     }
 
+    /// <summary>Eviction is best effort: the file that went over capacity is already in place and is returned either way;
+    /// a failed eviction is tried again by the next download that goes over.</summary>
+    private void TryEvict()
+    {
+        try
+        {
+            Evict();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     /// <summary>Removes least-recently-accessed files until the cache is at 90 % of capacity. One evictor at a time: a
     /// second call while one runs returns at once, and the running one checks again before it stops, so what was added
     /// meanwhile is covered.</summary>
@@ -152,6 +168,7 @@ public sealed class DiskImageCache
         }
         try
         {
+            BeforeEvict?.Invoke();
             var target = _capacity * 9 / 10;
             while (true)
             {
