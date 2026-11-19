@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.5.0](https://github.com/mtfarkas/matinee/compare/v0.4.1...v0.5.0) (2026-11-19)
+
+
+### Features
+
+* **diagnostics:** a local, size-capped, redacted error log for unexpected errors, playback failures and mpv warnings ([9cac4bf](https://github.com/mtfarkas/matinee/commit/9cac4bf7681bd72fac4ca88147dac554d3f69c52))
+
+
+### Bug fixes
+
+* **diagnostics:** a Home closed before it loaded isn't marked interactive ([6ac3ddb](https://github.com/mtfarkas/matinee/commit/6ac3ddbc5c0893ee393603e75b7e716a161977f8))
+* **diagnostics:** a Home that failed to load isn't marked interactive ([633453d](https://github.com/mtfarkas/matinee/commit/633453d1382778536d10bf2bcf9f62949d64659d))
+* **diagnostics:** a rollover that can't replace matinee.1.log no longer drops entries ([a50f0e1](https://github.com/mtfarkas/matinee/commit/a50f0e16ff46fd571d25c3b2cf19601952eccd68))
+* **diagnostics:** the error log never throws and caps each category at 20 entries a minute ([4b881fe](https://github.com/mtfarkas/matinee/commit/4b881fe15298c8c29d009dfb9593a8b11dcb9bbc))
+* **images:** a disk-cache eviction error no longer hides the image that was just downloaded ([30eb92a](https://github.com/mtfarkas/matinee/commit/30eb92a65d981cb4c28002a753d783518019e99d))
+* **images:** an image downloaded twice is counted once in the disk cache's size ([4427c9d](https://github.com/mtfarkas/matinee/commit/4427c9d623d025596f701042e0356f8f60e8b879))
+* **images:** eviction uncounts the size of the file it actually deletes ([c9ed1d8](https://github.com/mtfarkas/matinee/commit/c9ed1d8f74f97ab554173493ba5a2a7e0ad57a61))
+* **player:** seek-bar marks aren't rebuilt for sub-second duration changes ([e706171](https://github.com/mtfarkas/matinee/commit/e7061715d78a8b198ad52069fbfc449d1a308bde))
+* **settings:** reopening Settings waits for the save the last page started ([26fbe57](https://github.com/mtfarkas/matinee/commit/26fbe575f306ed8d72dc3957200283be6ff36e3c))
+* **ui:** an expired session goes to login even when token.bin can't be deleted ([39d9314](https://github.com/mtfarkas/matinee/commit/39d9314a3738606d697daf969f016ef3f9836029))
+* **ui:** Home and Series observe every request they start, so a failed load raises no stray notice ([da65cf2](https://github.com/mtfarkas/matinee/commit/da65cf250e978517d907e07edcf1444933164af3))
+* **ui:** Home's Recently added rows start as soon as the libraries arrive ([853de8b](https://github.com/mtfarkas/matinee/commit/853de8bd9fb977fe78a1eb6ee12a3735e49f5e8e))
+* **ui:** vertical scroll bar thumb moved opposite to scroll direction ([e87ea94](https://github.com/mtfarkas/matinee/commit/e87ea94ee0447e65acbca6c2dafc7ee7843075dd)), closes [#3](https://github.com/mtfarkas/matinee/issues/3)
+* **ui:** vertical scroll bar works in the opposite direction ([e40d6dd](https://github.com/mtfarkas/matinee/commit/e40d6dda905357bb796e34297fe781ddc3437933))
+
 ## [0.4.1](https://github.com/mtfarkas/matinee/compare/v0.4.0...v0.4.1) (2026-11-19)
 
 
