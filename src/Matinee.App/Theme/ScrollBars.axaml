@@ -9,6 +9,10 @@
     <Style Selector="^:vertical">
       <Setter Property="Width" Value="4" />
       <Setter Property="Margin" Value="0,4,3,4" />
+      <!-- Track maps value to position bottom-up unless reversed; Fluent's vertical bar sets this too. -->
+      <Style Selector="^ /template/ Track#PART_Track">
+        <Setter Property="IsDirectionReversed" Value="True" />
+      </Style>
     </Style>
     <Setter Property="Template">
       <ControlTemplate>
