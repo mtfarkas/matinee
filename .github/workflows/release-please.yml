@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write # the autorelease labels, by which release-please finds its merged release PR
       pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
@@ -103,18 +104,14 @@ jobs:
           gh release upload $env:TAG $zip artifacts/SHA256SUMS.txt --clobber
           if ($LASTEXITCODE -ne 0) { throw "gh release upload exited with $LASTEXITCODE" }
 
+      # The body goes through files byte for byte (bash redirection), not a PowerShell variable, which would split it
+      # into lines and re-encode it.
       - name: Add the libmpv source note
-        shell: pwsh
+        shell: bash
         run: |
-          $ErrorActionPreference = 'Stop'
-          $deps = Get-Content build/deps.json -Raw | ConvertFrom-Json
-          $release = $deps.platforms.'${{ matrix.rid }}'.release
-          $url = "https://github.com/$($deps.repository)/releases/tag/$release"
-          $body = gh release view $env:TAG --json body --jq .body
-          if ($LASTEXITCODE -ne 0) { throw "gh release view exited with $LASTEXITCODE" }
-          if ("$body" -notmatch [regex]::Escape($url)) {
-            $note = "The libmpv in this package is GPL-3.0-or-later; its source is in the [$release]($url) release."
-            Set-Content -Path notes.md -Value ("$body".TrimEnd() + "`n`n" + $note) -Encoding utf8
-            gh release edit $env:TAG --notes-file notes.md
-            if ($LASTEXITCODE -ne 0) { throw "gh release edit exited with $LASTEXITCODE" }
-          }
+          set -euo pipefail
+          gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/body.md"
+          pwsh -NoProfile -File build/release-notes.ps1 -BodyFile "$RUNNER_TEMP/body.md" -OutFile "$RUNNER_TEMP/notes.md" -Platform '${{ matrix.rid }}'
+          if ! cmp -s "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/notes.md"; then
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

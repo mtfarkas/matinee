@@ -117,7 +117,8 @@ libmpv isn't in this repository. `build/fetch-deps.ps1` gets the pinned build: i
 repository's [`deps-libmpv-20261111`](https://github.com/mtfarkas/matinee/releases/tag/deps-libmpv-20261111) release
 (an unchanged copy of shinchiro's build, next to its source), checks every file against the SHA-256 in
 `build/deps.json`, and puts `libmpv-2.dll` in `lib/mpv/` and the source archives in `lib/mpv/source/` (git-ignored). It
-uses `gh` when it's installed and signed in (needed while the repository is private), plain HTTPS otherwise. Files
+uses `gh` when it's installed and signed in (needed while the repository is private), and falls back to plain
+HTTPS when gh is missing or fails. Files
 already in place with the right hash are left alone.
 
 To do it by hand instead: take the `mpv-dev-x86_64-20261111-git-bcde6b93cc.7z` asset from

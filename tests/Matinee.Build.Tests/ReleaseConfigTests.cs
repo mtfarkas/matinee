@@ -41,4 +41,19 @@ public class ReleaseConfigTests
         Assert.Contains(AppCsproj, extraFiles);
         Assert.True(package.GetProperty("bump-minor-pre-major").GetBoolean());
     }
+
+    [Fact]
+    public void ReleasePleaseJobCanLabelItsPullRequests()
+    {
+        // release-please finds its merged release PR by the autorelease labels; labelling needs issues: write.
+        var workflow = File.ReadAllText(Repo.PathOf(".github/workflows/release-please.yml")).Replace("\r\n", "\n");
+        var start = workflow.IndexOf("\n  release-please:", StringComparison.Ordinal);
+        var end = workflow.IndexOf("\n  build:", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "release-please and build jobs not found");
+        var job = workflow[start..end];
+
+        Assert.Contains("contents: write", job);
+        Assert.Contains("issues: write", job);
+        Assert.Contains("pull-requests: write", job);
+    }
 }

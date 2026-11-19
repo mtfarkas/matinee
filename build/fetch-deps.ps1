@@ -18,7 +18,9 @@ param(
     [string] $Platform = 'win-x64',
     [string] $Manifest,
     [string] $Root,
-    [string] $AssetsDir
+    [string] $AssetsDir,
+    # Where release assets are served over HTTPS (tests point it at a local server).
+    [string] $DownloadBase = 'https://github.com'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -97,16 +99,24 @@ try {
             if (-not (Test-Path -LiteralPath $source)) { Fail "$name is not in $AssetsDir" }
             Copy-Item -LiteralPath $source -Destination $cached
         }
-        elseif (Find-Tool 'gh') {
-            Write-Host "downloading $name from $($deps.repository) release $($pin.release)"
-            & gh release download $pin.release -R $deps.repository -p $name -D $download --clobber | Out-Host
-            if ($LASTEXITCODE -ne 0) { Fail "could not download $name from $($deps.repository) release $($pin.release) (gh exit $LASTEXITCODE)" }
-        }
         else {
-            $url = "https://github.com/$($deps.repository)/releases/download/$($pin.release)/$name"
-            Write-Host "downloading $url"
-            try { Invoke-WebRequest -Uri $url -OutFile $cached -UseBasicParsing }
-            catch { Fail "could not download $name from ${url}: $($_.Exception.Message)" }
+            # gh first (it can read a private repository's releases); when it's missing, signed out or fails, HTTPS.
+            $viaGh = $false
+            if (Find-Tool 'gh') {
+                Write-Host "downloading $name from $($deps.repository) release $($pin.release)"
+                & gh release download $pin.release -R $deps.repository -p $name -D $download --clobber | Out-Host
+                if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $cached)) { $viaGh = $true }
+                else {
+                    Write-Host "gh could not download $name (exit $LASTEXITCODE); trying HTTPS"
+                    if (Test-Path -LiteralPath $cached) { Remove-Item -LiteralPath $cached -Force }
+                }
+            }
+            if (-not $viaGh) {
+                $url = "$DownloadBase/$($deps.repository)/releases/download/$($pin.release)/$name"
+                Write-Host "downloading $url"
+                try { Invoke-WebRequest -Uri $url -OutFile $cached -UseBasicParsing }
+                catch { Fail "could not download $name from ${url}: $($_.Exception.Message)" }
+            }
         }
 
         if (-not (Test-Path -LiteralPath $cached)) { Fail "$name was not downloaded" }

@@ -156,6 +156,57 @@ public sealed class FetchDepsTests : IDisposable
     }
 
     [Fact]
+    public async Task GhFailureFallsBackToHttps()
+    {
+        // gh on PATH but not signed in (it exits nonzero): the assets come over plain HTTPS instead.
+        var tools = Directory.CreateDirectory(Path.Combine(_fixture, "tools")).FullName;
+        File.WriteAllText(Path.Combine(tools, "gh.cmd"), "@exit /b 1\r\n");
+
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        var prefix = $"http://localhost:{port}/";
+        using var http = new System.Net.HttpListener();
+        http.Prefixes.Add(prefix);
+        http.Start();
+        var served = new List<string>();
+        var server = Task.Run(async () =>
+        {
+            while (http.IsListening)
+            {
+                System.Net.HttpListenerContext context;
+                try { context = await http.GetContextAsync(); }
+                catch (Exception) { return; }
+                var path = context.Request.Url!.AbsolutePath;
+                lock (served) served.Add(path);
+                var file = Path.Combine(_assets, Path.GetFileName(path));
+                if (path.StartsWith("/example/none/releases/download/deps-test/", StringComparison.Ordinal) && File.Exists(file))
+                {
+                    var bytes = await File.ReadAllBytesAsync(file);
+                    await context.Response.OutputStream.WriteAsync(bytes);
+                }
+                else
+                {
+                    context.Response.StatusCode = 404;
+                }
+                context.Response.Close();
+            }
+        });
+
+        var environment = new Dictionary<string, string> { ["PATH"] = tools + ";" + Environment.GetEnvironmentVariable("PATH") };
+        var (code, output) = Script.RunWith(environment, "build/fetch-deps.ps1",
+            "-Manifest", Manifest(), "-Root", _root, "-DownloadBase", prefix.TrimEnd('/'));
+        http.Stop();
+        await server;
+
+        Assert.True(code == 0, output);
+        Assert.Equal(DllBytes, File.ReadAllBytes(Dll));
+        Assert.Equal(SrcBytes, File.ReadAllBytes(Src));
+        Assert.Contains("/example/none/releases/download/deps-test/fake.zip", served);
+    }
+
+    [Fact]
     public void MissingAssetFailsNamingIt()
     {
         Place(Src, SrcBytes);
