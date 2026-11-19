@@ -129,6 +129,20 @@ the project folder (so git worktrees use the main checkout's copy). It stops wit
 or when its sha256 isn't the pinned
 `88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b`, and copies it next to the app and the tests.
 
+### CI and releases
+
+Every PR, and every push to `main`, runs `.github/workflows/ci.yml`: fetch the dependencies, build, run the tests,
+package with `build/publish.ps1`. The package is kept as a workflow artifact for a week.
+
+Versions come from the commit messages ([Conventional Commits](https://www.conventionalcommits.org/): `feat:`,
+`fix:`, `perf:` …). release-please keeps a release PR open that bumps the version in
+`src/Matinee.App/Matinee.App.csproj` and writes `CHANGELOG.md`. Merging it on GitHub tags `v<x.y.z>`, creates the
+release, and the `release` workflow attaches `Matinee-<x.y.z>-win-x64.zip` and its `SHA256SUMS.txt`. To rebuild a
+release's package, run the `release` workflow from the Actions tab with its tag.
+
+Repository settings this needs: *Settings → Actions → General → "Allow GitHub Actions to create and approve pull
+requests"*, and branch protection on `main` requiring PRs and the `ci / build (win-x64)` check.
+
 ## Project layout
 
 | Path | What it is |

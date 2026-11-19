@@ -1,0 +1,120 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to rebuild and re-upload (e.g. v0.5.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    # Needs no Windows.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    # Same steps as ci.yml's build job; keep the two in step. Runs for a release release-please just created, or for a
+    # manual rebuild of an existing tag.
+    needs: release-please
+    if: ${{ always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
+    name: build (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.release-please.outputs.tag_name }}
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: NuGet cache
+        uses: actions/cache@v6
+        with:
+          path: .nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Dependency cache
+        uses: actions/cache@v6
+        with:
+          path: lib/mpv
+          key: deps-${{ matrix.rid }}-${{ hashFiles('build/deps.json') }}
+
+      - name: Fetch dependencies
+        shell: pwsh
+        run: ./build/fetch-deps.ps1 -Platform ${{ matrix.rid }}
+
+      - name: Build
+        run: dotnet build Matinee.slnx -c Release
+
+      - name: Test
+        run: dotnet test Matinee.slnx -c Release --no-build
+
+      - name: Package
+        shell: pwsh
+        run: ./build/publish.ps1
+
+      - name: Upload to the release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:TAG -replace '^v', ''
+          $zip = "artifacts/Matinee-$version-${{ matrix.rid }}.zip"
+          if (-not (Test-Path $zip)) {
+            $found = (Get-ChildItem artifacts -Filter 'Matinee-*.zip' | Select-Object -ExpandProperty Name) -join ', '
+            throw "release $env:TAG built $found, expected Matinee-$version-${{ matrix.rid }}.zip"
+          }
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path artifacts/SHA256SUMS.txt -Value "$hash  $(Split-Path $zip -Leaf)" -Encoding ascii
+          gh release upload $env:TAG $zip artifacts/SHA256SUMS.txt --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload exited with $LASTEXITCODE" }
+
+      - name: Add the libmpv source note
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $deps = Get-Content build/deps.json -Raw | ConvertFrom-Json
+          $release = $deps.platforms.'${{ matrix.rid }}'.release
+          $url = "https://github.com/$($deps.repository)/releases/tag/$release"
+          $body = gh release view $env:TAG --json body --jq .body
+          if ($LASTEXITCODE -ne 0) { throw "gh release view exited with $LASTEXITCODE" }
+          if ("$body" -notmatch [regex]::Escape($url)) {
+            $note = "The libmpv in this package is GPL-3.0-or-later; its source is in the [$release]($url) release."
+            Set-Content -Path notes.md -Value ("$body".TrimEnd() + "`n`n" + $note) -Encoding utf8
+            gh release edit $env:TAG --notes-file notes.md
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit exited with $LASTEXITCODE" }
+          }
