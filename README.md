@@ -69,6 +69,9 @@ Unzip `Matinee-<version>-win-x64.zip` anywhere and run `Matinee.exe`. It needs n
 the package is self-contained and includes libmpv. To update, replace the folder; your settings and sign-in live in
 `%LOCALAPPDATA%\Matinee` and stay. There's no auto-update in v1.
 
+Errors are written to `%LOCALAPPDATA%\Matinee\logs\matinee.log`: kept under about 1 MB, with tokens removed, and never
+sent anywhere. Attach it to a bug report.
+
 The package includes libmpv, which is GPL-3.0-or-later, so the package as a whole is distributed under the GPL;
 Matinee's own code stays MIT. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

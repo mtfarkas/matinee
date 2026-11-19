@@ -1,0 +1,84 @@
+using Matinee.App.Diagnostics;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Matinee.App.Tests;
+
+public sealed class ErrorLogTests : IDisposable
+{
+    private readonly TempDir _dir = new();
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 19, 12, 0, 0, TimeSpan.Zero));
+
+    public void Dispose() => _dir.Dispose();
+
+    private ErrorLog Log(long capacity = 1024 * 1024) => new(Path.Combine(_dir.Path, "logs"), _time, capacity);
+
+    [Fact]
+    public void EntryHasUtcTimeCategoryAndText()
+    {
+        var log = Log();
+
+        log.Write("mpv", "hello");
+
+        Assert.Equal("2026-11-19T12:00:00.000Z [mpv] hello" + Environment.NewLine, File.ReadAllText(log.FilePath));
+    }
+
+    [Fact]
+    public void TokensAreRedactedOnEveryLine()
+    {
+        var log = Log();
+
+        log.Write("unhandled", new InvalidOperationException("outer", new HttpRequestException("Token=\"abc123\" failed")));
+
+        var text = File.ReadAllText(log.FilePath);
+        Assert.DoesNotContain("abc123", text);
+        Assert.Contains("Token=\"***\"", text);
+        Assert.Contains("HttpRequestException", text);
+    }
+
+    [Fact]
+    public void ExceptionIncludesTypeMessageInnerAndStack()
+    {
+        var log = Log();
+        Exception caught;
+        try
+        {
+            throw new InvalidOperationException("boom", new TimeoutException("slow"));
+        }
+        catch (Exception e)
+        {
+            caught = e;
+        }
+
+        log.Write("unhandled", caught);
+
+        var lines = File.ReadAllLines(log.FilePath);
+        Assert.StartsWith("2026-11-19T12:00:00.000Z [unhandled] System.InvalidOperationException: boom", lines[0]);
+        Assert.Contains(lines, l => l.Contains("TimeoutException: slow"));
+        Assert.Contains(lines, l => l.Contains(" at "));
+        Assert.All(lines.Skip(1), l => Assert.StartsWith("  ", l));
+    }
+
+    [Fact]
+    public void RollsOverKeepingOnePreviousFile()
+    {
+        var log = Log(capacity: 200);
+
+        for (var i = 0; i < 10; i++) log.Write("t", new string('x', 50));
+
+        var dir = Path.GetDirectoryName(log.FilePath)!;
+        Assert.True(File.Exists(Path.Combine(dir, "matinee.1.log")));
+        Assert.InRange(new FileInfo(log.FilePath).Length, 1, 200);
+        Assert.False(File.Exists(Path.Combine(dir, "matinee.2.log")));
+    }
+
+    [Fact]
+    public void UnwritableDirectoryNeverThrows()
+    {
+        var file = Path.Combine(_dir.Path, "not-a-dir");
+        File.WriteAllText(file, "x");
+        var log = new ErrorLog(file, _time);
+
+        log.Write("mpv", "hello");
+        log.Write("unhandled", new InvalidOperationException("boom"));
+    }
+}

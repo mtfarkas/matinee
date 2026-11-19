@@ -56,6 +56,7 @@ public sealed class AppServices
     private AppServices(AppEnvironment env)
     {
         Environment = env;
+        Log = new ErrorLog(Path.Combine(env.DataDirectory, "logs"), env.Time);
         Accounts = new AccountStore(env.DataDirectory);
         Settings = new SettingsStore(env.DataDirectory);
         TrackMemory = new TrackMemoryStore(env.DataDirectory);
@@ -72,6 +73,9 @@ public sealed class AppServices
     }
 
     public ImageLoader ImageLoader { get; }
+
+    /// <summary>Unexpected errors, playback failures and mpv's warnings (local, redacted, capped).</summary>
+    public ErrorLog Log { get; }
 
     public AppEnvironment Environment { get; }
     public RootViewModel Root { get; }
@@ -176,12 +180,14 @@ public sealed class AppServices
     {
         var server = (_signedIn ?? throw new InvalidOperationException("Playback needs a signed-in session.")).Server;
         var planner = new PlaybackPlanner(server, TrackMemory, () => Settings.Load().DefaultTracks);
-        return new PlayerViewModel(request,
-            player => new PlaybackSession(player, server, planner, TrackMemory, Settings.Load, Time),
+        var player = new PlayerViewModel(request,
+            p => new PlaybackSession(p, server, planner, TrackMemory, Settings.Load, Time),
             Settings, Time)
         {
             PlayerFactory = CreateMpvPlayer,
         };
+        player.Failed += message => Log.Write("playback", message);
+        return player;
     }
 
     private IPlayer CreateMpvPlayer(nint videoWindow)
@@ -190,7 +196,7 @@ public sealed class AppServices
         return MpvPlayer.Create(
             new ChildWindowSurface(videoWindow, ColorspaceHint),
             new PlayerOptions(settings.HardwareDecoding, settings.SubtitleScale, settings.CacheMiB,
-                Log: line => System.Diagnostics.Debug.WriteLine(line)),
+                Log: line => Log.Write("mpv", line)),
             action => Dispatcher.UIThread.Post(action));
     }
 
@@ -212,7 +218,11 @@ public sealed class AppServices
     }
 
     /// <summary>Last-resort handler for anything a command didn't catch: tell the user instead of crashing.</summary>
-    public void HandleUnhandled(Exception error) => Root.ShowNotice("Something went wrong.");
+    public void HandleUnhandled(Exception error)
+    {
+        Log.Write("unhandled", error);
+        Root.ShowNotice("Something went wrong.");
+    }
 
     /// <summary>Revokes the token on the server (best effort, at most a few seconds), forgets the account and token,
     /// and returns to login. Works offline. The device id is kept.</summary>
