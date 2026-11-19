@@ -121,6 +121,29 @@ public sealed class LayoutBehaviourTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task VerticalScrollBarThumbFollowsScrollDirection()
+    {
+        _f.Server.Episodes = _ => Enumerable.Range(1, 120).Select(Episode).ToList();
+        var shell = new ShellViewModel(_f.Context);
+        var season = new SeasonViewModel(
+            new MediaItem("season-1", "Season 1", MediaItemKind.Season, "s", "Show", 1, null, null, null, false),
+            _f.Context, shell, ct => _f.Server.GetEpisodesAsync("s", ct));
+        await season.OnNavigatedToAsync(CancellationToken.None);
+        var view = new SeasonView { DataContext = season };
+        Show(view);
+        var scroller = view.GetVisualDescendants().OfType<ScrollViewer>().First();
+        var bar = view.GetVisualDescendants().OfType<ScrollBar>().First(b => b.Orientation == Orientation.Vertical && b.IsVisible);
+        var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+
+        Assert.True(thumb.Bounds.Y < bar.Bounds.Height / 2); // at the top: thumb at the top
+
+        scroller.Offset = new Vector(0, scroller.Extent.Height - scroller.Viewport.Height);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(thumb.Bounds.Y > bar.Bounds.Height / 2); // scrolled to the end: thumb at the bottom
+    }
+
+    [AvaloniaFact]
     public async Task GoingBackToASeasonKeepsItsScrollPosition()
     {
         _f.Server.Episodes = _ => Enumerable.Range(1, 120).Select(Episode).ToList();
