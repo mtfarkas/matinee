@@ -29,10 +29,13 @@ public sealed partial class HomeViewModel(ShellContext context, ShellViewModel s
         var nextUp = Server.GetNextUpAsync(NextUpLimit, ct);
         var resume = Server.GetResumeAsync(ResumeLimit, ct);
         var libraries = shell.GetLibrariesAsync(ct);
+        // Awaited together: when one fails, the others are still observed (an unobserved fault would surface later as a
+        // stray "Something went wrong." notice).
+        await Task.WhenAll(nextUp, resume, libraries);
 
         var latest = (await libraries).Select(async library =>
             (library, items: await Server.GetLatestAsync(library.Id, LatestLimit, ct))).ToList();
-        await Task.WhenAll(nextUp, resume, Task.WhenAll(latest));
+        await Task.WhenAll(latest);
 
         var nextUpItems = await nextUp;
         Replace(NextUp, nextUpItems.Select(i => new MediaCardViewModel(i, CardShape.Landscape, shell)));
