@@ -188,4 +188,17 @@ public sealed class StartupTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.NotEmpty(http.Requests);
     }
+
+    [AvaloniaFact]
+    public async Task ShellShowsTheSavedServerName()
+    {
+        await new AccountStore(_dir.Path).SaveAsync(
+            new SavedAccount(new Uri("http://pi.local:8096/"), "Living room", "user-1", "mate"), CancellationToken.None);
+
+        var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
+
+        var shell = Assert.IsType<Features.Shell.ShellViewModel>(services.Root.Current);
+        Assert.Equal("Living room", shell.Context.ServerName);
+        Assert.Equal("Living room", services.SignedInState?.Account.ServerName);
+    }
 }
