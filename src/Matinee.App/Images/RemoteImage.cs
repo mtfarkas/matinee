@@ -79,6 +79,10 @@ public static class RemoteImage
         catch (OperationCanceledException)
         {
         }
+        catch (Exception)
+        {
+            // An image failing to load is normal on a flaky network: the card's placeholder stays.
+        }
     }
 
     private static void Show(Image image, Bitmap bitmap)
@@ -91,7 +95,11 @@ public static class RemoteImage
     /// <summary>Cancels any load and gives the displayed bitmap back to the cache.</summary>
     private static void Clear(Image image)
     {
-        image.GetValue(LoadProperty)?.Cancel();
+        if (image.GetValue(LoadProperty) is { } load)
+        {
+            load.Cancel();
+            load.Dispose();
+        }
         image.SetValue(LoadProperty, null);
         image.Source = null;
         if (image.GetValue(ShownProperty) is { } shown)
