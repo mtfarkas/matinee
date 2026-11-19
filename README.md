@@ -77,7 +77,7 @@ Matinee's own code stays MIT. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.m
 Fetch libmpv first (once, and again whenever the pin in `build/deps.json` changes; see [libmpv](#libmpv)):
 
 ```bash
-powershell -File build/fetch-deps.ps1
+dotnet run --project build/Matinee.Build -- fetch-deps
 dotnet build Matinee.slnx
 dotnet run --project src/Matinee.App
 ```
@@ -96,7 +96,7 @@ memory, the token encrypted with DPAPI, and the image cache. mpv never writes a 
 ### Package
 
 ```bash
-powershell -File build/publish.ps1
+dotnet run --project build/Matinee.Build -- publish
 ```
 
 This writes `artifacts/Matinee-<version>-win-x64.zip`: self-contained, ReadyToRun, with libmpv, the licence, the
@@ -113,7 +113,7 @@ Both files hold numbers only.
 
 ### libmpv
 
-libmpv isn't in this repository. `build/fetch-deps.ps1` gets the pinned build: it downloads it from this
+libmpv isn't in this repository. `dotnet run --project build/Matinee.Build -- fetch-deps` (the build tool in `build/Matinee.Build`) gets the pinned build: it downloads it from this
 repository's [`deps-libmpv-20261111`](https://github.com/mtfarkas/matinee/releases/tag/deps-libmpv-20261111) release
 (an unchanged copy of shinchiro's build, next to its source), checks every file against the SHA-256 in
 `build/deps.json`, and puts `libmpv-2.dll` in `lib/mpv/` and the source archives in `lib/mpv/source/` (git-ignored). It
@@ -133,7 +133,7 @@ or when its sha256 isn't the pinned
 ### CI and releases
 
 Every PR, and every push to `main`, runs `.github/workflows/ci.yml`: fetch the dependencies, build, run the tests,
-package with `build/publish.ps1`. The package is kept as a workflow artifact for a week.
+package with `dotnet run --project build/Matinee.Build -- publish`. The package is kept as a workflow artifact for a week.
 
 Versions come from the commit messages ([Conventional Commits](https://www.conventionalcommits.org/): `feat:`,
 `fix:`, `perf:` …). release-please keeps a release PR open that bumps the version in

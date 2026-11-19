@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Matinee.Build.Tests;
 
-/// <summary>build/deps.json is the pin; the csproj and publish.ps1 keep last-line copies that must stay equal to it.</summary>
+/// <summary>build/deps.json is the pin; the csproj keeps a last-line copy of the libmpv hash that must stay equal to it (publish reads the manifest itself).</summary>
 public class DepsManifestTests
 {
     private static JsonElement Platform(string rid = "win-x64")
@@ -12,10 +12,8 @@ public class DepsManifestTests
         return doc.RootElement.GetProperty("platforms").GetProperty(rid).Clone();
     }
 
-    private static string PublishScript => File.ReadAllText(Repo.PathOf("build/publish.ps1"));
-
     [Fact]
-    public void ManifestDllHashMatchesCsprojAndPublishPins()
+    public void ManifestDllHashMatchesCsprojPin()
     {
         var dll = Platform().GetProperty("archives").EnumerateArray()
             .SelectMany(a => a.GetProperty("extract").EnumerateArray())
@@ -24,24 +22,8 @@ public class DepsManifestTests
 
         var csproj = File.ReadAllText(Repo.PathOf("src/Matinee.Mpv/Matinee.Mpv.csproj"));
         var csprojHash = Regex.Match(csproj, @"<MpvDllSha256>([0-9a-fA-F]{64})</MpvDllSha256>").Groups[1].Value;
-        var publishHash = Regex.Match(PublishScript, @"\$pinnedLibmpvSha256\s*=\s*'([0-9a-fA-F]{64})'").Groups[1].Value;
 
         Assert.Equal(csprojHash, manifestHash);
-        Assert.Equal(publishHash, manifestHash);
-    }
-
-    [Fact]
-    public void ManifestSourceFilesMatchPublishScript()
-    {
-        var manifest = Platform().GetProperty("files").EnumerateArray()
-            .Where(f => f.GetProperty("to").GetString()!.StartsWith("lib/mpv/source/", StringComparison.Ordinal))
-            .Select(f => f.GetProperty("name").GetString()!)
-            .Order().ToArray();
-        var list = Regex.Match(PublishScript, @"\$sourceArchives\s*=\s*@\(([^)]*)\)").Groups[1].Value;
-        var script = Regex.Matches(list, "'([^']+)'").Select(m => m.Groups[1].Value).Order().ToArray();
-
-        Assert.NotEmpty(script);
-        Assert.Equal(script, manifest);
     }
 
     [Fact]

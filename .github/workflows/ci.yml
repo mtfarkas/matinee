@@ -50,10 +50,10 @@ jobs:
           key: deps-${{ matrix.rid }}-${{ hashFiles('build/deps.json') }}
 
       - name: Fetch dependencies
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./build/fetch-deps.ps1 -Platform ${{ matrix.rid }}
+        run: dotnet run --project build/Matinee.Build -- fetch-deps --platform ${{ matrix.rid }}
 
       - name: Build
         run: dotnet build Matinee.slnx -c Release
@@ -70,8 +70,8 @@ jobs:
           retention-days: 7
 
       - name: Package
-        shell: pwsh
-        run: ./build/publish.ps1
+        shell: bash
+        run: dotnet run --project build/Matinee.Build -- publish --platform ${{ matrix.rid }}
 
       - name: Upload package
         uses: actions/upload-artifact@v7

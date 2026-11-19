@@ -2,10 +2,11 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Matinee.Build;
 
 namespace Matinee.Build.Tests;
 
-/// <summary>build/fetch-deps.ps1 against a local asset folder, under a root whose path has a space in it.</summary>
+/// <summary>The fetch-deps command against a local asset folder, under a root whose path has a space in it.</summary>
 public sealed class FetchDepsTests : IDisposable
 {
     private const string Zeros = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -72,10 +73,18 @@ public sealed class FetchDepsTests : IDisposable
         return path;
     }
 
-    private (int ExitCode, string Output) Fetch(string manifest, string? assets = null) =>
-        Script.Run("build/fetch-deps.ps1", "-Manifest", manifest, "-Root", _root, "-AssetsDir", assets ?? _assets);
+    /// <summary>Runs the command; returns its log, or throws <see cref="BuildFailure"/> as the command would exit nonzero.</summary>
+    private static string Run(FetchOptions options)
+    {
+        var log = new StringWriter();
+        FetchDeps.RunAsync(options, log).GetAwaiter().GetResult();
+        return log.ToString();
+    }
 
-    private void Place(string path, byte[] bytes)
+    private string Fetch(string manifest, string? assets = null) =>
+        Run(new FetchOptions("win-x64", manifest, _root, AssetsDir: assets ?? _assets));
+
+    private static void Place(string path, byte[] bytes)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, bytes);
@@ -91,9 +100,8 @@ public sealed class FetchDepsTests : IDisposable
     [Fact]
     public void FetchPlacesVerifiedFiles()
     {
-        var (code, output) = Fetch(Manifest());
+        Fetch(Manifest());
 
-        Assert.True(code == 0, output);
         Assert.Equal(DllBytes, File.ReadAllBytes(Dll));
         Assert.Equal(SrcBytes, File.ReadAllBytes(Src));
         AssertNoTempLeft();
@@ -105,9 +113,8 @@ public sealed class FetchDepsTests : IDisposable
         Place(Dll, DllBytes);
         Place(Src, SrcBytes);
 
-        var (code, output) = Fetch(Manifest(), _empty);
-
-        Assert.True(code == 0, output);
+        // The assets folder is empty: any attempt to fetch would fail.
+        Fetch(Manifest(), _empty);
     }
 
     [Fact]
@@ -115,9 +122,8 @@ public sealed class FetchDepsTests : IDisposable
     {
         Place(Dll, Encoding.ASCII.GetBytes("stale"));
 
-        var (code, output) = Fetch(Manifest());
+        Fetch(Manifest());
 
-        Assert.True(code == 0, output);
         Assert.Equal(DllBytes, File.ReadAllBytes(Dll));
     }
 
@@ -127,19 +133,17 @@ public sealed class FetchDepsTests : IDisposable
         var full = File.ReadAllBytes(Path.Combine(_assets, "fake.zip"));
         Place(Path.Combine(_root, "lib", "mpv", "_download", "fake.zip"), full[..(full.Length / 2)]);
 
-        var (code, output) = Fetch(Manifest());
+        Fetch(Manifest());
 
-        Assert.True(code == 0, output);
         Assert.Equal(DllBytes, File.ReadAllBytes(Dll));
     }
 
     [Fact]
     public void ArchiveHashMismatchFailsAndLeavesNothing()
     {
-        var (code, output) = Fetch(Manifest(archiveHash: Zeros));
+        var failure = Assert.Throws<BuildFailure>(() => Fetch(Manifest(archiveHash: Zeros)));
 
-        Assert.NotEqual(0, code);
-        Assert.Contains("fake.zip", output);
+        Assert.Contains("fake.zip", failure.Message);
         Assert.False(File.Exists(Dll));
         AssertNoTempLeft();
     }
@@ -147,20 +151,29 @@ public sealed class FetchDepsTests : IDisposable
     [Fact]
     public void ExtractedFileHashMismatchFails()
     {
-        var (code, output) = Fetch(Manifest(dllHash: Zeros));
+        var failure = Assert.Throws<BuildFailure>(() => Fetch(Manifest(dllHash: Zeros)));
 
-        Assert.NotEqual(0, code);
-        Assert.Contains("libmpv-2.dll", output);
+        Assert.Contains("libmpv-2.dll", failure.Message);
         Assert.False(File.Exists(Dll));
         AssertNoTempLeft();
     }
 
     [Fact]
+    public void MissingArchiveEntryFailsNamingIt()
+    {
+        var manifest = Path.Combine(_fixture, "manifest.json");
+        File.WriteAllText(Manifest(), File.ReadAllText(Manifest()).Replace("\"path\":\"libmpv-2.dll\"", "\"path\":\"nope.dll\""));
+
+        var failure = Assert.Throws<BuildFailure>(() => Fetch(manifest));
+
+        Assert.Contains("nope.dll", failure.Message);
+    }
+
+    [Fact]
     public async Task GhFailureFallsBackToHttps()
     {
-        // gh on PATH but not signed in (it exits nonzero): the assets come over plain HTTPS instead.
-        var tools = Directory.CreateDirectory(Path.Combine(_fixture, "tools")).FullName;
-        File.WriteAllText(Path.Combine(tools, "gh.cmd"), "@exit /b 1\r\n");
+        // gh exists but is not signed in (it exits nonzero): the assets come over plain HTTPS instead.
+        var gh = FakeFailingGh();
 
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
@@ -194,13 +207,19 @@ public sealed class FetchDepsTests : IDisposable
             }
         });
 
-        var environment = new Dictionary<string, string> { ["PATH"] = tools + ";" + Environment.GetEnvironmentVariable("PATH") };
-        var (code, output) = Script.RunWith(environment, "build/fetch-deps.ps1",
-            "-Manifest", Manifest(), "-Root", _root, "-DownloadBase", prefix.TrimEnd('/'));
-        http.Stop();
-        await server;
+        var manifest = Manifest();
+        var log = new StringWriter();
+        try
+        {
+            await FetchDeps.RunAsync(new FetchOptions("win-x64", manifest, _root, DownloadBase: prefix.TrimEnd('/'), GhPath: gh), log);
+        }
+        finally
+        {
+            http.Stop();
+            await server;
+        }
 
-        Assert.True(code == 0, output);
+        Assert.Contains("trying HTTPS", log.ToString());
         Assert.Equal(DllBytes, File.ReadAllBytes(Dll));
         Assert.Equal(SrcBytes, File.ReadAllBytes(Src));
         Assert.Contains("/example/none/releases/download/deps-test/fake.zip", served);
@@ -211,9 +230,24 @@ public sealed class FetchDepsTests : IDisposable
     {
         Place(Src, SrcBytes);
 
-        var (code, output) = Fetch(Manifest(), _empty);
+        var failure = Assert.Throws<BuildFailure>(() => Fetch(Manifest(), _empty));
 
-        Assert.NotEqual(0, code);
-        Assert.Contains("fake.zip", output);
+        Assert.Contains("fake.zip", failure.Message);
+    }
+
+    /// <summary>An executable that behaves like a signed-out gh: it exits nonzero.</summary>
+    private string FakeFailingGh()
+    {
+        var tools = Directory.CreateDirectory(Path.Combine(_fixture, "tools")).FullName;
+        if (OperatingSystem.IsWindows())
+        {
+            var cmd = Path.Combine(tools, "gh.cmd");
+            File.WriteAllText(cmd, "@exit /b 1\r\n");
+            return cmd;
+        }
+        var sh = Path.Combine(tools, "gh");
+        File.WriteAllText(sh, "#!/bin/sh\nexit 1\n");
+        File.SetUnixFileMode(sh, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return sh;
     }
 }

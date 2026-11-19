@@ -1,9 +1,10 @@
 using System.Text;
 using System.Text.Json;
+using Matinee.Build;
 
 namespace Matinee.Build.Tests;
 
-/// <summary>build/release-notes.ps1 appends the libmpv source note to a release body without disturbing it.</summary>
+/// <summary>The release-notes command appends the libmpv source note to a release body without disturbing it.</summary>
 public sealed class ReleaseNotesTests : IDisposable
 {
     private const string Url = "https://github.com/example/none/releases/tag/deps-test";
@@ -25,9 +26,7 @@ public sealed class ReleaseNotesTests : IDisposable
         var outFile = Path.Combine(_dir, "notes.md");
         File.WriteAllText(bodyFile, body, Utf8);
 
-        var (code, output) = Script.Run("build/release-notes.ps1", "-BodyFile", bodyFile, "-OutFile", outFile, "-Manifest", manifest, "-Platform", "win-x64");
-
-        Assert.True(code == 0, output);
+        ReleaseNotes.Run(bodyFile, outFile, manifest, "win-x64");
         return File.ReadAllText(outFile, Utf8);
     }
 

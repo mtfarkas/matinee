@@ -76,8 +76,8 @@ jobs:
           key: deps-${{ matrix.rid }}-${{ hashFiles('build/deps.json') }}
 
       - name: Fetch dependencies
-        shell: pwsh
-        run: ./build/fetch-deps.ps1 -Platform ${{ matrix.rid }}
+        shell: bash
+        run: dotnet run --project build/Matinee.Build -- fetch-deps --platform ${{ matrix.rid }}
 
       - name: Build
         run: dotnet build Matinee.slnx -c Release
@@ -86,32 +86,30 @@ jobs:
         run: dotnet test Matinee.slnx -c Release --no-build
 
       - name: Package
-        shell: pwsh
-        run: ./build/publish.ps1
+        shell: bash
+        run: dotnet run --project build/Matinee.Build -- publish --platform ${{ matrix.rid }}
 
       - name: Upload to the release
-        shell: pwsh
+        shell: bash
         run: |
-          $ErrorActionPreference = 'Stop'
-          $version = $env:TAG -replace '^v', ''
-          $zip = "artifacts/Matinee-$version-${{ matrix.rid }}.zip"
-          if (-not (Test-Path $zip)) {
-            $found = (Get-ChildItem artifacts -Filter 'Matinee-*.zip' | Select-Object -ExpandProperty Name) -join ', '
-            throw "release $env:TAG built $found, expected Matinee-$version-${{ matrix.rid }}.zip"
-          }
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -Path artifacts/SHA256SUMS.txt -Value "$hash  $(Split-Path $zip -Leaf)" -Encoding ascii
-          gh release upload $env:TAG $zip artifacts/SHA256SUMS.txt --clobber
-          if ($LASTEXITCODE -ne 0) { throw "gh release upload exited with $LASTEXITCODE" }
+          set -euo pipefail
+          version="${TAG#v}"
+          zip="Matinee-$version-${{ matrix.rid }}.zip"
+          if [ ! -f "artifacts/$zip" ]; then
+            echo "release $TAG built $(ls artifacts/Matinee-*.zip | xargs -n1 basename | paste -sd, -), expected $zip" >&2
+            exit 1
+          fi
+          (cd artifacts && sha256sum "$zip" > SHA256SUMS.txt)
+          gh release upload "$TAG" "artifacts/$zip" artifacts/SHA256SUMS.txt --clobber
 
-      # The body goes through files byte for byte (bash redirection), not a PowerShell variable, which would split it
-      # into lines and re-encode it.
+      # The body goes through files byte for byte (bash redirection), not a shell variable, which would split it into
+      # lines and re-encode it.
       - name: Add the libmpv source note
         shell: bash
         run: |
           set -euo pipefail
           gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/body.md"
-          pwsh -NoProfile -File build/release-notes.ps1 -BodyFile "$RUNNER_TEMP/body.md" -OutFile "$RUNNER_TEMP/notes.md" -Platform '${{ matrix.rid }}'
+          dotnet run --project build/Matinee.Build -- release-notes --body-file "$RUNNER_TEMP/body.md" --out-file "$RUNNER_TEMP/notes.md" --platform '${{ matrix.rid }}'
           if ! cmp -s "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/notes.md"; then
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi

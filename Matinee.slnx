@@ -5,6 +5,9 @@
     <Project Path="src/Matinee.Jellyfin/Matinee.Jellyfin.csproj" />
     <Project Path="src/Matinee.Mpv/Matinee.Mpv.csproj" />
   </Folder>
+  <Folder Name="/build/">
+    <Project Path="build/Matinee.Build/Matinee.Build.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Matinee.App.Tests/Matinee.App.Tests.csproj" />
     <Project Path="tests/Matinee.Build.Tests/Matinee.Build.Tests.csproj" />
