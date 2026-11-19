@@ -132,17 +132,27 @@ or when its sha256 isn't the pinned
 
 ### CI and releases
 
-Every PR, and every push to `main`, runs `.github/workflows/ci.yml`: fetch the dependencies, build, run the tests,
-package with `dotnet run --project build/Matinee.Build -- publish`. The package is kept as a workflow artifact for a week.
+Every PR, and every push to `main`, runs `.github/workflows/ci.yml`. It checks and never packages:
+
+- `tests (linux)`: the Core, Jellyfin and Build tests, on Linux (they need no libmpv or Windows API).
+- `tests (win-x64)`: the whole solution is built with warnings as errors, and the Mpv and App tests run on Windows
+  (they drive the native libmpv, Win32 and DPAPI).
+- `workflows`: actionlint over `.github/`.
+- `ci`: green only when all of the above are; this is the one status to look at.
+
+Downloads are cached: the NuGet packages per OS and job, and the pinned libmpv (keyed by `build/deps.json`, so only a
+new pin downloads it again). Caches from `main` are shared with pull requests.
 
 Versions come from the commit messages ([Conventional Commits](https://www.conventionalcommits.org/): `feat:`,
 `fix:`, `perf:` …). release-please keeps a release PR open that bumps the version in
 `src/Matinee.App/Matinee.App.csproj` and writes `CHANGELOG.md`. Merging it on GitHub tags `v<x.y.z>`, creates the
-release, and the `release` workflow attaches `Matinee-<x.y.z>-win-x64.zip` and its `SHA256SUMS.txt`. To rebuild a
-release's package, run the `release` workflow from the Actions tab with its tag.
+release, and the `release` workflow, the only one that builds a package, makes `Matinee-<x.y.z>-win-x64.zip` on
+Windows and then, on Linux, waits for `ci` to pass on that commit and attaches the zip and a `SHA256SUMS.txt`. To
+rebuild a release's package, run the `release` workflow from the Actions tab with its tag (`skip_ci_check` uploads even
+when `ci` has no passing run for the tag's commit).
 
-Repository settings this needs: *Settings → Actions → General → "Allow GitHub Actions to create and approve pull
-requests"*, and branch protection on `main` requiring PRs and the `ci / build (win-x64)` check.
+Repository setting this needs: *Settings → Actions → General → "Allow GitHub Actions to create and approve pull
+requests"*. (Branch protection isn't available on a free private repository; if it ever is, require the `ci` check.)
 
 ## Project layout
 

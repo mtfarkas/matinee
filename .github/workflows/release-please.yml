@@ -1,5 +1,8 @@
 name: release
 
+# The only workflow that builds a package. release-please keeps a release PR open; when it is merged, the packages are
+# built (package), then attached to the GitHub release (release).
+
 on:
   push:
     branches: [main]
@@ -8,9 +11,17 @@ on:
       tag:
         description: Existing release tag to rebuild and re-upload (e.g. v0.5.0)
         required: true
+      skip_ci_check:
+        description: Upload even if CI did not pass (or has no run) for the tag's commit
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
   release-please:
@@ -32,15 +43,15 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  build:
-    # Same steps as ci.yml's build job; keep the two in step. Runs for a release release-please just created, or for a
-    # manual rebuild of an existing tag.
+  package:
+    # Runs for a release release-please just created, or for a manual rebuild of an existing tag. No build or test
+    # step of its own: the commit was tested by ci.yml when it merged (the release job checks that), and publish builds
+    # the app itself. Windows because the .NET SDK can only put the app's icon into the exe on Windows (it would warn
+    # NETSDK1074 elsewhere); the matrix grows with the platforms.
     needs: release-please
     if: ${{ always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
-    name: build (${{ matrix.rid }})
+    name: package (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -49,67 +60,111 @@ jobs:
             rid: win-x64
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.release-please.outputs.tag_name }}
-      DOTNET_NOLOGO: true
-      DOTNET_CLI_TELEMETRY_OPTOUT: true
-      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: ./.github/actions/setup
+        with:
+          scope: package-${{ matrix.rid }}
+          platform: ${{ matrix.rid }}
+          token: ${{ github.token }}
+
+      - name: Package
+        shell: bash
+        run: dotnet run --project build/Matinee.Build -- publish --platform ${{ matrix.rid }}
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.rid }}
+          path: artifacts/Matinee-*-${{ matrix.rid }}.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    # Needs no Windows: it only collects the packages and edits the release.
+    needs: [release-please, package]
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read # to look up and wait for ci.yml's run on the released commit
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.release-please.outputs.tag_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
 
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-
-      - name: NuGet cache
-        uses: actions/cache@v6
-        with:
-          path: .nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Dependency cache
-        uses: actions/cache@v6
-        with:
-          path: lib/mpv
-          key: deps-${{ matrix.rid }}-${{ hashFiles('build/deps.json') }}
-
-      - name: Fetch dependencies
-        shell: bash
-        run: dotnet run --project build/Matinee.Build -- fetch-deps --platform ${{ matrix.rid }}
-
-      - name: Build
-        run: dotnet build Matinee.slnx -c Release
-
-      - name: Test
-        run: dotnet test Matinee.slnx -c Release --no-build
-
-      - name: Package
-        shell: bash
-        run: dotnet run --project build/Matinee.Build -- publish --platform ${{ matrix.rid }}
-
-      - name: Upload to the release
+      # The package job doesn't test, so make sure ci.yml did, for this very commit. It started on the same push, so it
+      # may still be running: wait for it.
+      - name: CI passed for this commit
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci_check) }}
         shell: bash
         run: |
           set -euo pipefail
-          version="${TAG#v}"
-          zip="Matinee-$version-${{ matrix.rid }}.zip"
-          if [ ! -f "artifacts/$zip" ]; then
-            echo "release $TAG built $(ls artifacts/Matinee-*.zip | xargs -n1 basename | paste -sd, -), expected $zip" >&2
+          sha="$(git rev-parse HEAD)"
+          run_id=""
+          for _ in $(seq 1 30); do
+            run_id="$(gh run list --workflow ci.yml --commit "$sha" --event push --json databaseId --jq '.[0].databaseId // empty')"
+            [ -n "$run_id" ] && break
+            sleep 10
+          done
+          if [ -z "$run_id" ]; then
+            echo "no ci.yml run for $TAG ($sha); re-run with skip_ci_check to upload anyway" >&2
             exit 1
           fi
-          (cd artifacts && sha256sum "$zip" > SHA256SUMS.txt)
-          gh release upload "$TAG" "artifacts/$zip" artifacts/SHA256SUMS.txt --clobber
+          echo "waiting for ci run $run_id"
+          if ! gh run watch "$run_id" --interval 30 --exit-status > /dev/null; then
+            echo "ci did not pass for $TAG ($sha): $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id" >&2
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+
+      - name: Upload to the release
+        shell: bash
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          shopt -s nullglob
+          zips=(Matinee-*.zip)
+          if [ "${#zips[@]}" -eq 0 ]; then echo "no packages were built for $TAG" >&2; exit 1; fi
+          for zip in "${zips[@]}"; do
+            case "$zip" in
+              "Matinee-$version-"*) ;;
+              *) echo "$zip is not a package of $TAG (expected Matinee-$version-<platform>.zip)" >&2; exit 1 ;;
+            esac
+          done
+          sha256sum "${zips[@]}" > SHA256SUMS.txt
+          gh release upload "$TAG" "${zips[@]}" SHA256SUMS.txt --clobber
+
+      - uses: ./.github/actions/setup
+        with:
+          scope: release
 
       # The body goes through files byte for byte (bash redirection), not a shell variable, which would split it into
-      # lines and re-encode it.
+      # lines and re-encode it. One source note per platform that was built.
       - name: Add the libmpv source note
         shell: bash
         run: |
           set -euo pipefail
-          gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/body.md"
-          dotnet run --project build/Matinee.Build -- release-notes --body-file "$RUNNER_TEMP/body.md" --out-file "$RUNNER_TEMP/notes.md" --platform '${{ matrix.rid }}'
-          if ! cmp -s "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/notes.md"; then
-            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          fi
+          version="${TAG#v}"
+          for zip in dist/Matinee-*.zip; do
+            name="$(basename "$zip" .zip)"
+            rid="${name#"Matinee-$version-"}"
+            gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/body.md"
+            dotnet run --project build/Matinee.Build -- release-notes --body-file "$RUNNER_TEMP/body.md" --out-file "$RUNNER_TEMP/notes.md" --platform "$rid"
+            if ! cmp -s "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/notes.md"; then
+              gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+            fi
+          done
