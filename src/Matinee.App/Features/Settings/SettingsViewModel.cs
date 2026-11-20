@@ -54,9 +54,14 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     /// <summary>The last save started by a change (tests await it).</summary>
     internal Task? PendingSave { get; private set; }
 
+    private bool _shown; // loaded at least once
+
     public override async Task OnNavigatedToAsync(CancellationToken ct)
     {
-        // The Settings page just closed may still be saving (its keywords): show what it saved.
+        // A reload of this page (Refresh, F5 while typing in a keyword box): keep what was typed, as leaving does.
+        if (_shown) CommitKeywords();
+        _shown = true;
+        // The Settings page just closed (or this one, just above) may still be saving its keywords: show what it saved.
         await context.Settings.FlushAsync(ct);
         var s = context.Settings.Load();
         _loading = true;
