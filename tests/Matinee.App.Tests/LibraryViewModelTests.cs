@@ -207,4 +207,31 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal("Name", vm.SelectedSortOption.Label);
         Assert.Contains(nameof(LibraryViewModel.SelectedSortOption), raised);
     }
+
+    [Fact]
+    public async Task RetryRestoresTheScrollPosition()
+    {
+        var vm = await Loaded(Create());
+        var restored = new List<double>();
+        vm.RestoreScroll += restored.Add;
+
+        vm.ScrollOffset = 1234;
+        await vm.RetryCommand.ExecuteAsync(null);
+
+        Assert.Equal([1234], restored);
+    }
+
+    [Fact]
+    public async Task NewQueryStartsAtTheTop()
+    {
+        var vm = await Loaded(Create());
+        var restored = new List<double>();
+        vm.RestoreScroll += restored.Add;
+
+        vm.ScrollOffset = 1234;
+        vm.Sort = LibrarySort.Rating;
+        await vm.CurrentLoad!;
+
+        Assert.Empty(restored);
+    }
 }

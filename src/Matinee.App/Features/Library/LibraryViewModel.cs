@@ -156,6 +156,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         if (_restoring) return;
         Context.UiState.SaveQuery(_stateKey, Query);
         OnPropertyChanged(nameof(EmptyMessage));
+        _fromTop = true; // a different list: its old scroll position means nothing
         ReloadAsync().Forget();
     }
 
@@ -203,8 +204,19 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     [ObservableProperty]
     public partial bool IsEmpty { get; private set; }
 
+    /// <summary>The grid's vertical scroll position, as the view last reported it.</summary>
+    public double ScrollOffset { get; set; }
+
+    /// <summary>Raised after a reload of the same list (Retry, Refresh, the reload after playback) with the position to
+    /// scroll back to, so a refresh doesn't send the user back to the top.</summary>
+    public event Action<double>? RestoreScroll;
+
+    private bool _fromTop;
+
     protected override async Task LoadAsync(CancellationToken ct)
     {
+        var restoreTo = _fromTop ? 0 : ScrollOffset;
+        _fromTop = false;
         if (_queryLifetime is { } previous)
         {
             previous.Cancel();
@@ -228,6 +240,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         if (source != Items) return; // a newer query took over while this one loaded
         IsEmpty = source.Count == 0;
         Reflow();
+        if (restoreTo > 0 && !IsEmpty) RestoreScroll?.Invoke(restoreTo);
     }
 
     private PagedItemSource NewSource()

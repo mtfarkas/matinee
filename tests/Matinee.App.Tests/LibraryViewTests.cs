@@ -133,4 +133,31 @@ public sealed class LibraryViewTests : IDisposable
         Assert.Equal(LibrarySort.Runtime, vm.Sort);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task RefreshKeepsTheGridScrolledWhereItWas()
+    {
+        _f.Server.LibraryPage = (_, _, start, count) =>
+            new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 1000 - start)).Select(Item).ToList(), 1000);
+        var vm = new LibraryViewModel(new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
+        var view = new LibraryView { DataContext = vm };
+        var window = new Window { Content = view, Width = 1200, Height = 800 };
+        window.Show();
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        Dispatcher.UIThread.RunJobs();
+        var scroller = view.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "Scroller");
+        scroller.Offset = new Avalonia.Vector(0, 3000);
+        Dispatcher.UIThread.RunJobs();
+
+        var hold = new TaskCompletionSource();
+        _f.Server.BeforeCall = (_, _) => hold.Task;
+        var reload = vm.RetryCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs(); // laid out while the grid is empty, as with a real server
+        hold.SetResult();
+        await reload;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(3000, scroller.Offset.Y, 1);
+        window.Close();
+    }
 }
