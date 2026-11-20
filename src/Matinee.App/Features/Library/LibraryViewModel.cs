@@ -91,7 +91,17 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     /// <summary>A collection's heart (it has no watched button); null for a library.</summary>
     public ItemUserState? UserState { get; private init; }
 
-    protected override void OnUserDataChanged(Core.UserData.UserDataChange change) => UserState?.Apply(change);
+    /// <summary>Changes since the current query's pages were fetched, by item: a card made later (a slot realized while
+    /// scrolling) is built from the page cache, which still has the old state.</summary>
+    private readonly Dictionary<string, Core.UserData.UserDataChange> _changes = [];
+
+    protected override void OnUserDataChanged(Core.UserData.UserDataChange change)
+    {
+        UserState?.Apply(change);
+        _changes[change.ItemId] = _changes.TryGetValue(change.ItemId, out var earlier)
+            ? new Core.UserData.UserDataChange(change.ItemId, change.Played ?? earlier.Played, change.IsFavorite ?? earlier.IsFavorite)
+            : change;
+    }
 
     public static IReadOnlyList<SortOption> SortOptions { get; } =
     [
@@ -190,6 +200,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         }
         _queryLifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var source = Items = NewSource();
+        _changes.Clear(); // the new source fetches fresh state
         _slots.Clear();
         Rows.Clear();
         _columns = 0;
@@ -255,7 +266,12 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
                 slot.Card = Card(item);
     }
 
-    private MediaCardViewModel Card(MediaItem item) => new(item, CardShape.Poster, _shell);
+    private MediaCardViewModel Card(MediaItem item)
+    {
+        var card = new MediaCardViewModel(item, CardShape.Poster, _shell);
+        if (_changes.TryGetValue(item.Id, out var change)) card.Apply(change);
+        return card;
+    }
 
     private void OnUi(Action action) => _ui.Run(action);
 

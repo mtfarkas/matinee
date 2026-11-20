@@ -166,4 +166,30 @@ public sealed class LibraryViewModelTests : IDisposable
         await vm.CurrentLoad!;
         Assert.False(vm.IsLoading);
     }
+
+    [Fact]
+    public async Task CardMadeAfterAChangeShowsIt()
+    {
+        var vm = await Loaded(Create()); // no slot has been asked for yet, so no card exists
+        var item = vm.Items.Get(25)!;
+
+        await _f.Context.UserData.SetFavoriteAsync(item, true);
+        await _f.Context.UserData.SetPlayedAsync(item, true);
+
+        var card = vm.SlotFor(25).Card!;
+        Assert.True(card.IsFavorite);
+        Assert.True(card.Played);
+    }
+
+    [Fact]
+    public async Task NewQueryForgetsOlderChanges()
+    {
+        var vm = await Loaded(Create());
+        await _f.Context.UserData.SetFavoriteAsync(vm.Items.Get(25)!, true);
+
+        vm.Sort = LibrarySort.Rating; // the server's answer is fresh again (the fake still says not favorite)
+        await vm.CurrentLoad!;
+
+        Assert.False(vm.SlotFor(25).Card!.IsFavorite);
+    }
 }
