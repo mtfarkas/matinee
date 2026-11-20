@@ -4,6 +4,10 @@
     <ProjectReference Include="..\Matinee.Core\Matinee.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Matinee.Jellyfin.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
   </PropertyGroup>
 

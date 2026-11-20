@@ -20,7 +20,7 @@ public sealed class LibraryViewTests : IDisposable
     public async Task WidthReportedBeforeLoadIsUsedAfterLoad()
     {
         // The view reports its size as soon as it appears, before the first page has arrived (real app order).
-        _f.Server.LibraryPage = (_, start, count) =>
+        _f.Server.LibraryPage = (_, _, start, count) =>
             new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 1000 - start)).Select(Item).ToList(), 1000);
         var vm = new LibraryViewModel(new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
 
@@ -36,7 +36,7 @@ public sealed class LibraryViewTests : IDisposable
     {
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
         var failSecondPage = true;
-        _f.Server.LibraryPage = (_, start, count) =>
+        _f.Server.LibraryPage = (_, _, start, count) =>
         {
             if (start == 100 && failSecondPage) throw new HttpRequestException("blip");
             return new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 1000 - start)).Select(Item).ToList(), 1000);
@@ -63,7 +63,7 @@ public sealed class LibraryViewTests : IDisposable
     [Fact]
     public async Task AuthExpiredOnPageFetchGoesToLogin()
     {
-        _f.Server.LibraryPage = (_, start, count) => start == 100
+        _f.Server.LibraryPage = (_, _, start, count) => start == 100
             ? throw new Jellyfin.AuthExpiredException()
             : new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 1000 - start)).Select(Item).ToList(), 1000);
         var vm = new LibraryViewModel(new MediaLibrary("lib", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
@@ -80,7 +80,7 @@ public sealed class LibraryViewTests : IDisposable
     [AvaloniaFact]
     public async Task GridRealizesOnlyVisibleRows()
     {
-        _f.Server.LibraryPage = (_, start, count) =>
+        _f.Server.LibraryPage = (_, _, start, count) =>
             new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 1000 - start)).Select(Item).ToList(), 1000);
         var vm = new LibraryViewModel(new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
         await vm.OnNavigatedToAsync(CancellationToken.None);

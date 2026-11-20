@@ -86,7 +86,7 @@ public sealed class PerfProbe(AppServices services, Window window)
         var libraries = await shell.GetLibrariesAsync(CancellationToken.None);
         var sizes = new List<(MediaLibrary Library, int Count)>();
         foreach (var library in libraries)
-            sizes.Add((library, (await server.GetLibraryItemsAsync(library.Id, 0, 1, CancellationToken.None)).TotalCount));
+            sizes.Add((library, (await server.GetLibraryItemsAsync(library, LibraryQuery.Default, 0, 1, CancellationToken.None)).TotalCount));
         if (ChooseLibrary(sizes) is not { } chosen)
         {
             Write(w => w.WriteString("error", "No libraries."));

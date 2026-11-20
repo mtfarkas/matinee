@@ -10,6 +10,8 @@ public class JellyfinServerBrowsingTests
     internal const string TokenHeader =
         "MediaBrowser Client=\"Matinee\", Device=\"PC\", DeviceId=\"device-1\", Version=\"0.1.0\", Token=\"tok-abc\"";
 
+    internal static readonly MediaLibrary Movies = new("lib-movies", "Movies", LibraryKind.Movies);
+
     internal static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
 
     internal static (JellyfinServer, StubHttpHandler) Create()
@@ -88,7 +90,7 @@ public class JellyfinServerBrowsingTests
         var (server, stub) = Create();
         stub.EnqueueOk(Fixture("items-page.json"));
 
-        var page = await server.GetLibraryItemsAsync("lib-movies", 40, 20, CancellationToken.None);
+        var page = await server.GetLibraryItemsAsync(Movies, LibraryQuery.Default, 40, 20, CancellationToken.None);
 
         Assert.Equal(1234, page.TotalCount);
         Assert.Equal([MediaItemKind.Movie, MediaItemKind.Series, MediaItemKind.Collection, MediaItemKind.Movie],
@@ -96,7 +98,38 @@ public class JellyfinServerBrowsingTests
         Assert.True(page.Items[0].Played);
         Assert.Equal("/jellyfin/Items", stub.Requests[0].Path);
         Assert.Equal(
-            "?userId=user-1&parentId=lib-movies&recursive=true&includeItemTypes=Movie,Series,Video&sortBy=SortName&startIndex=40&limit=20&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1",
+            "?userId=user-1&parentId=lib-movies&recursive=true&includeItemTypes=Movie,Series,Video&sortBy=SortName&sortOrder=Ascending&fields=UserData&startIndex=40&limit=20&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1",
+            stub.Requests[0].Query);
+    }
+
+    [Fact]
+    public async Task CollectionsLibraryListsBoxSets()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("items-page.json"));
+
+        await server.GetLibraryItemsAsync(new MediaLibrary("lib-boxsets", "Collections", LibraryKind.Collections),
+            LibraryQuery.Default, 0, 100, CancellationToken.None);
+
+        Assert.Equal(
+            "?userId=user-1&parentId=lib-boxsets&recursive=true&includeItemTypes=BoxSet&sortBy=SortName&sortOrder=Ascending&fields=UserData&startIndex=0&limit=100&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1",
+            stub.Requests[0].Query);
+    }
+
+    [Fact]
+    public async Task CollectionItemsAreDirectChildren()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk(Fixture("items-page.json"));
+
+        var page = await server.GetCollectionItemsAsync("bs-1",
+            LibraryQuery.Default with { Sort = LibrarySort.DateAdded, Descending = true, UnwatchedOnly = true }, 0, 100,
+            CancellationToken.None);
+
+        Assert.Equal(1234, page.TotalCount);
+        Assert.Equal("/jellyfin/Items", stub.Requests[0].Path);
+        Assert.Equal(
+            "?userId=user-1&parentId=bs-1&sortBy=DateCreated,SortName&sortOrder=Descending&filters=IsUnplayed&fields=UserData&startIndex=0&limit=100&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1",
             stub.Requests[0].Query);
     }
 
@@ -106,7 +139,7 @@ public class JellyfinServerBrowsingTests
         var (server, stub) = Create();
         stub.EnqueueOk(Fixture("items-page.json"));
 
-        var page = await server.GetLibraryItemsAsync("lib-movies", 40, 20, CancellationToken.None);
+        var page = await server.GetLibraryItemsAsync(Movies, LibraryQuery.Default, 40, 20, CancellationToken.None);
 
         Assert.Equal(MediaItemKind.Collection, page.Items.Single(i => i.Id == "bs-1").Kind);
     }
@@ -117,7 +150,7 @@ public class JellyfinServerBrowsingTests
         var (server, stub) = Create();
         stub.EnqueueOk(Fixture("items-page.json"));
 
-        var page = await server.GetLibraryItemsAsync("lib-movies", 40, 20, CancellationToken.None);
+        var page = await server.GetLibraryItemsAsync(Movies, LibraryQuery.Default, 40, 20, CancellationToken.None);
 
         Assert.True(page.Items.Single(i => i.Id == "bs-1").IsFavorite);
         Assert.False(page.Items.Single(i => i.Id == "series-1").IsFavorite); // UserData without IsFavorite

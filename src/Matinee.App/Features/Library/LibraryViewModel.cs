@@ -46,7 +46,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     {
         Library = library;
         _shell = shell;
-        Items = new PagedItemSource((start, count, ct) => Server.GetLibraryItemsAsync(library.Id, start, count, ct), time: context.Time);
+        Items = new PagedItemSource((start, count, ct) => Server.GetLibraryItemsAsync(library, LibraryQuery.Default, start, count, ct), time: context.Time);
         Items.RangeLoaded += (start, count) => OnUi(() => Fill(start, count));
         Items.PageFailed += OnPageFailed;
     }

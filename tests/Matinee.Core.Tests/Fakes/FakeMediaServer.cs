@@ -14,7 +14,8 @@ public sealed class FakeMediaServer : IMediaServer
     public IReadOnlyList<MediaItem> NextUp { get; set; } = [];
     public IReadOnlyList<MediaItem> Resume { get; set; } = [];
     public Func<string, IReadOnlyList<MediaItem>> Latest { get; set; } = _ => [];
-    public Func<string, int, int, PagedResult<MediaItem>> LibraryPage { get; set; } = (_, _, _) => new([], 0);
+    public Func<MediaLibrary, LibraryQuery, int, int, PagedResult<MediaItem>> LibraryPage { get; set; } = (_, _, _, _) => new([], 0);
+    public Func<string, LibraryQuery, int, int, PagedResult<MediaItem>> CollectionPage { get; set; } = (_, _, _, _) => new([], 0);
     public Func<string, IReadOnlyList<MediaItem>> Episodes { get; set; } = _ => [];
     public Func<string, IReadOnlyList<MediaItem>> Seasons { get; set; } = _ => [];
     public Func<string, MediaItemDetails> Details { get; set; } = id => throw new InvalidOperationException($"No details for {id}");
@@ -41,8 +42,10 @@ public sealed class FakeMediaServer : IMediaServer
     public Task<IReadOnlyList<MediaItem>> GetResumeAsync(int limit, CancellationToken ct) => Run(nameof(GetResumeAsync), $"{limit}", () => Resume, ct);
     public Task<IReadOnlyList<MediaItem>> GetLatestAsync(string libraryId, int limit, CancellationToken ct) =>
         Run(nameof(GetLatestAsync), $"{libraryId}, {limit}", () => Latest(libraryId), ct);
-    public Task<PagedResult<MediaItem>> GetLibraryItemsAsync(string libraryId, int startIndex, int limit, CancellationToken ct) =>
-        Run(nameof(GetLibraryItemsAsync), $"{libraryId}, {startIndex}, {limit}", () => LibraryPage(libraryId, startIndex, limit), ct);
+    public Task<PagedResult<MediaItem>> GetLibraryItemsAsync(MediaLibrary library, LibraryQuery query, int startIndex, int limit, CancellationToken ct) =>
+        Run(nameof(GetLibraryItemsAsync), $"{library.Id}, {startIndex}, {limit}", () => LibraryPage(library, query, startIndex, limit), ct);
+    public Task<PagedResult<MediaItem>> GetCollectionItemsAsync(string collectionId, LibraryQuery query, int startIndex, int limit, CancellationToken ct) =>
+        Run(nameof(GetCollectionItemsAsync), $"{collectionId}, {startIndex}, {limit}", () => CollectionPage(collectionId, query, startIndex, limit), ct);
     public Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct) =>
         Run(nameof(GetEpisodesAsync), seriesId, () => Episodes(seriesId), ct);
     public Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct) =>

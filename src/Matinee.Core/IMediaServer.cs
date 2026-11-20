@@ -7,7 +7,8 @@ public interface IMediaServer
     Task<IReadOnlyList<MediaItem>> GetNextUpAsync(int limit, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> GetResumeAsync(int limit, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> GetLatestAsync(string libraryId, int limit, CancellationToken ct);
-    Task<PagedResult<MediaItem>> GetLibraryItemsAsync(string libraryId, int startIndex, int limit, CancellationToken ct);
+    Task<PagedResult<MediaItem>> GetLibraryItemsAsync(MediaLibrary library, LibraryQuery query, int startIndex, int limit, CancellationToken ct);
+    Task<PagedResult<MediaItem>> GetCollectionItemsAsync(string collectionId, LibraryQuery query, int startIndex, int limit, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct);
     Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct);

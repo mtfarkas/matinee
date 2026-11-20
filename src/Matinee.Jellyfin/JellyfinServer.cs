@@ -30,11 +30,24 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
         return ItemMapper.ToItems(items);
     }
 
-    public async Task<PagedResult<MediaItem>> GetLibraryItemsAsync(string libraryId, int startIndex, int limit, CancellationToken ct)
+    public Task<PagedResult<MediaItem>> GetLibraryItemsAsync(MediaLibrary library, LibraryQuery query, int startIndex, int limit,
+        CancellationToken ct)
     {
-        var result = await GetAsync(
-            $"Items?userId={UserId}&parentId={Esc(libraryId)}&recursive=true&includeItemTypes=Movie,Series,Video" + // Video: home-video ("Other") libraries
-            $"&sortBy=SortName&startIndex={startIndex}&limit={limit}{ImageParams}",
+        // Video: home-video ("Other") libraries. A collections library lists the collections themselves.
+        var types = library.Kind == LibraryKind.Collections ? "BoxSet" : "Movie,Series,Video";
+        return GetPageAsync(
+            $"Items?userId={UserId}&parentId={Esc(library.Id)}&recursive=true&includeItemTypes={types}" +
+            LibraryQueryParams.Build(library.Kind, query), startIndex, limit, ct);
+    }
+
+    /// <summary>A collection's direct members, whatever their type (movies and shows mixed).</summary>
+    public Task<PagedResult<MediaItem>> GetCollectionItemsAsync(string collectionId, LibraryQuery query, int startIndex, int limit,
+        CancellationToken ct) =>
+        GetPageAsync($"Items?userId={UserId}&parentId={Esc(collectionId)}" + LibraryQueryParams.Build(null, query), startIndex, limit, ct);
+
+    private async Task<PagedResult<MediaItem>> GetPageAsync(string relative, int startIndex, int limit, CancellationToken ct)
+    {
+        var result = await GetAsync($"{relative}&fields=UserData&startIndex={startIndex}&limit={limit}{ImageParams}",
             JellyfinJsonContext.Default.ItemsResultDto, ct).ConfigureAwait(false);
         return new PagedResult<MediaItem>(ItemMapper.ToItems(result.Items), result.TotalRecordCount);
     }
@@ -47,7 +60,7 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
 
     public async Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct) =>
         await GetItemsAsync(
-            $"Items?userId={UserId}&searchTerm={Esc(query)}&includeItemTypes=Movie,Series,Episode&recursive=true&limit={limit}", ct)
+            $"Items?userId={UserId}&searchTerm={Esc(query)}&includeItemTypes=Movie,Series,Episode,BoxSet&recursive=true&limit={limit}", ct)
             .ConfigureAwait(false);
 
     public async Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct) =>
