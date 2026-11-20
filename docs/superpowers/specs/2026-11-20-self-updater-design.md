@@ -232,9 +232,9 @@ The release gets one more asset, `Matinee-<version>-win-x64-setup.exe`: the upda
    publisher, install location, icon, estimated size, uninstall command = the updater in uninstall mode, no modify or
    repair). All per user, under HKCU and the user's Start menu, even for a Program Files folder.
 
-The setup exe verifies its built-in package before installing. It has no manifest of its own: the release's
-`SHA256SUMS.txt` (signed) covers the setup exe, so a downloaded setup exe can be checked by hand. Whether the setup exe
-also carries the signed `release.json` to verify the package with is the builder's call.
+The setup exe carries the release's signed `release.json` and verifies its built-in package against it before
+installing. The release's `SHA256SUMS.txt` (signed) covers the setup exe as a whole, so a downloaded setup exe can be
+checked by hand.
 
 Unzipped copies that were never installed aren't found by setup: it offers a fresh install, and the old copy keeps
 working (both share `%LOCALAPPDATA%\Matinee`, so the new one starts signed in). The owner decided against tracking
@@ -264,10 +264,12 @@ assets the updater never reads.
 
 - `Publish.cs`: publish `Matinee.Updater` (Native AOT, win-x64) into the package folder, and check it's there. Write
   `matinee-files.txt`, and zip with a top-level `Matinee\` folder.
-- A new build-tool command builds the setup exe from the updater and the package zip.
-- `ReleaseAssets.cs`: include the setup exe in `SHA256SUMS.txt` (today it only reads `Matinee-*.zip`). `release.json`
-  is unchanged.
-- `release-please.yml`: build the setup exe in the package job and upload it with the other assets.
+- `ReleaseAssets.cs` (the `release-assets` command, in the release job) builds the setup exe after it signs
+  `release.json`, from the updater inside the package zip plus the zip and the signed manifest, so setup verifies its
+  package exactly as an update does. Then it writes `SHA256SUMS.txt` over the zips and the setup exes, and signs it.
+  `release.json` is unchanged. (Settled while planning: the manifest only exists in the release job, so the setup exe
+  is built there rather than in the package job.)
+- `release-please.yml`: upload the setup exe with the other assets.
 - README: replace "To update, replace the folder… There's no auto-update in v1." with how to install (setup exe or
   zip) and how updates work, including the one-time manual update from 0.6.0.
 
