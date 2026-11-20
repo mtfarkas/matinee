@@ -268,4 +268,16 @@ public sealed class HomeViewModelTests : IDisposable
         await home.CurrentLoad!;
         Assert.Equal(4, NextUpLoads());
     }
+
+    [Fact]
+    public async Task RecentlyAddedLoneEpisodeNamesItsShow()
+    {
+        _f.Server.Libraries = [new MediaLibrary("lib-shows", "Shows", LibraryKind.Shows)];
+        _f.Server.Latest = _ => [new MediaItem("e1", "The Return", MediaItemKind.Episode, "s1", "Dragon Ball", 2, 5, null, null, false)];
+
+        var home = await Loaded();
+
+        var card = home.RecentlyAdded.Single().Items.Single();
+        Assert.Equal(("Dragon Ball", "S2 E5 · The Return"), (card.Title, card.Subtitle));
+    }
 }

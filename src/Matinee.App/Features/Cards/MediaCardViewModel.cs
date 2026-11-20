@@ -33,8 +33,10 @@ public sealed partial class MediaCardViewModel : ObservableObject
         Shape = shape;
         _actions = actions;
         Image = shape == CardShape.Poster ? item.Poster : item.Landscape ?? item.Backdrop;
-        Title = title ?? (item.Kind == MediaItemKind.Episode && shape == CardShape.Landscape ? item.SeriesName ?? item.Name : item.Name);
-        Subtitle = subtitle ?? (shape == CardShape.Landscape ? Labels.NextUp(item) : null);
+        // An episode card is titled with its show, whatever the shape; the episode goes underneath.
+        var episode = item.Kind == MediaItemKind.Episode;
+        Title = title ?? (episode ? item.SeriesName ?? item.Name : item.Name);
+        Subtitle = subtitle ?? (shape == CardShape.Landscape ? Labels.NextUp(item) : episode ? Labels.CodeAndName(item) : null);
         Progress = Labels.Progress(item);
         Played = item.Played;
         IsFavorite = item.IsFavorite;

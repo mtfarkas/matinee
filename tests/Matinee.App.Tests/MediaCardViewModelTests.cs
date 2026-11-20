@@ -178,4 +178,25 @@ public sealed class MediaCardViewModelTests : IDisposable
         Assert.True(heart.IsVisible);
         window.Close();
     }
+
+    [Fact]
+    public void EpisodePosterShowsSeriesNameAndCode()
+    {
+        var episode = new MediaItem("e1", "The Return", MediaItemKind.Episode, "s1", "Dragon Ball", 2, 5, null, null, false);
+        var card = new MediaCardViewModel(episode, CardShape.Poster, new RecordingActions());
+        Assert.Equal("Dragon Ball", card.Title);
+        Assert.Equal("S2 E5 · The Return", card.Subtitle);
+    }
+
+    [Fact]
+    public void MoviePosterHasNoSubtitle() =>
+        Assert.Null(new MediaCardViewModel(ShellFixture.Item("m1"), CardShape.Poster, new RecordingActions()).Subtitle);
+
+    [Fact]
+    public void ExplicitTitleAndSubtitleStillWinOnAnEpisodePoster()
+    {
+        var episode = new MediaItem("e1", "The Return", MediaItemKind.Episode, "s1", "Dragon Ball", 2, 5, null, null, false);
+        var card = new MediaCardViewModel(episode, CardShape.Poster, new RecordingActions(), subtitle: "sub", title: "The Return");
+        Assert.Equal(("The Return", "sub"), (card.Title, card.Subtitle));
+    }
 }
