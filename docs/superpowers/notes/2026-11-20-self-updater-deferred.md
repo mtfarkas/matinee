@@ -1,6 +1,6 @@
 # Self-updater — deferred items
 
-**Status:** open: 1–4, 6–9 (from Task 6), 11, 13, 14 (from Task 7). Done: 5, 10, 12 (Task 7). Task 12 adds the manual Windows checks here.
+**Status:** open: 1–4, 6–9 (from Task 6), 11, 13, 14 (from Task 7), 15–17 (from Task 8). Done: 5, 10, 12 (Task 7). Task 12 adds the manual Windows checks here.
 
 ## From Task 6 (updater exe, update/swap/rollback modes)
 
@@ -14,6 +14,9 @@
    user would notice: if the publish is broken, the release has no updater, and neither "Update now" nor setup works.
    Fix: Task 9 (publish into the package) must confirm a full `dotnet publish -r win-x64` on a machine or runner with
    the C++ build tools.
+   Task 8 (the Windows host) re-checked how far it gets: with `-p:IlcUseEnvironmentalTools=true` the AOT compiler
+   runs to the end with no AOT or trim warnings and writes a 13.4 MB `Matinee.Updater.obj`; only the link step fails.
+   The brief's "`Matinee.Updater.exe` is under 10 MB" is therefore unverified too.
 3. **The updater tests have not been built on Linux locally** (no WSL or Docker on the dev machine).
    `.github/workflows/ci.yml:50`. What the user would notice: nothing. A Linux-only compile error (CA1416) or a path
    difference would turn the CI `portable` job red. Fix: the first CI run is the check. If it fails, guard the
@@ -89,3 +92,38 @@
     What the user would notice: nothing, unless an attacker is present. Fix idea: open each folder with
     `FILE_FLAG_OPEN_REPARSE_POINT` and delete by handle (`SetFileInformationByHandle` / `FileDispositionInfo`) relative
     to the opened, verified parent, or refuse folders whose ACL lets the user write.
+
+## From Task 8 (the Windows host)
+
+15. **Manual checks of the Windows host, waiting on the owner.** The dialogs are modal and weren't run on the dev
+    machine. `src/Matinee.Updater/Windows/`. Unit tests cover the command-line quoting, the setup page's text and
+    buttons, the task dialog struct sizes, the shortcut and folder-picker COM calls and `RunningFrom`; nothing below.
+    What the user would notice if one is broken: a missing or wrong dialog, a stray UAC prompt, or a missing shortcut
+    or entry. Check by hand, from a published `Matinee.Updater.exe` (needs the C++ build tools, item 2):
+    - Run it with no arguments (no payload): a task dialog says `Run Matinee to update it.`
+    - A setup exe on a clean profile: `Install Matinee {v}` / `To: …\Programs\Matinee`, the `Add a desktop shortcut`
+      checkbox, `Change folder…` / `Install` / `Cancel`. Change folder… opens the folder picker at the current folder;
+      a non-empty folder gives `Pick an empty folder.` and the page again; `C:\Program Files\Matinee` puts the shield
+      on Install, and Install then asks UAC once.
+    - Progress: the dialog only shows for work over 500 ms, its Cancel is greyed out, and it is gone before the next
+      dialog or UAC prompt.
+    - After install: `Matinee.lnk` in the Start menu (and on the desktop if ticked); Settings → Apps lists Matinee with
+      its version, publisher, icon and size; Uninstall there runs `Matinee.Updater.exe uninstall`.
+    - Setup over that install: `Update Matinee {old} to {v}`, `In: {folder}`, `Update` / `Cancel`, no Change folder… and
+      no checkbox; the desktop shortcut is still there afterwards.
+    - Uninstall: `Uninstall Matinee?` with the `Also remove your settings and sign-in?` checkbox; both shortcuts and
+      the entry go.
+    - Declining UAC in an update shows the "admin rights weren't given" error and Matinee starts again, unelevated.
+    Fix: report what fails; the fix goes in the file named above.
+16. **The updater's dialogs have no owner window.** `src/Matinee.Updater/Windows/TaskDialogUi.cs` (`hwndParent` is
+    never set). Matinee exits before the updater shows anything, and Windows may not let a process that wasn't in the
+    foreground take focus. What the user would notice: after "Update now", the progress or error dialog may open behind
+    other windows, flashing in the taskbar. Fix idea: if the manual check (item 15) shows this, call
+    `AllowSetForegroundWindow` for the updater's pid in the app before it exits, or `SetForegroundWindow` on
+    `TDN_CREATED`.
+17. **Copy the brief didn't fix, chosen in Task 8.** `src/Matinee.Updater/Windows/InstallPage.cs` and
+    `src/Matinee.Updater/Windows/TaskDialogUi.cs`. The update page says `In: {folder}` (the spec's "… in C:\…") and its
+    button is `Update`; the uninstall question's main text is `Uninstall Matinee?` with an `Uninstall` button and the
+    spec's `Also remove your settings and sign-in?` as the checkbox; the progress dialog's Cancel is shown disabled
+    (a task dialog always has a button, and the work can't stop half-way). What the user would notice: only the
+    wording. Fix: the owner may change any of these strings.

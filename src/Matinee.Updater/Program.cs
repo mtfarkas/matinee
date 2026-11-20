@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using Matinee.Update;
+using Matinee.Updater.Windows;
 
 namespace Matinee.Updater;
 
@@ -69,5 +70,11 @@ internal static class Program
 [SupportedOSPlatform("windows")]
 internal static class WindowsHost
 {
-    public static UpdaterHost Create() => throw new PlatformNotSupportedException("The Windows updater host isn't built yet.");
+    public static UpdaterHost Create()
+    {
+        var self = Environment.ProcessPath ?? throw new InvalidOperationException("The updater can't find its own exe.");
+        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Matinee");
+        return new UpdaterHost(new TaskDialogUi(), new WindowsProcesses(), new WindowsElevation(self), new WindowsShell(),
+            Path.GetTempPath(), self, data, TrustedKey.Pem);
+    }
 }
