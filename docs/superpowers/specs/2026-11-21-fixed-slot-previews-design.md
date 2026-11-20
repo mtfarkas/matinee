@@ -64,6 +64,9 @@ it; a rewatched or resumed video has all its thumbnails at once; the disk use st
 - Previews for videos not being played (no pre-generation from library pages).
 - Changing the preview box's look or size.
 - Server-side trickplay generation (the owner keeps it off).
+- Parallel grabbing (several hidden mpvs). One grabber for now; revisit, after measuring 1 vs 2 vs 3 grabbers against
+  the owner's server, only if the previews still feel slow. The bottleneck is probably the server's disk, where
+  parallel far-apart reads can make each slower and compete with the video's own stream.
 
 ## Anti-goals
 
