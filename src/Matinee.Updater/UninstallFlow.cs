@@ -5,7 +5,9 @@ namespace Matinee.Updater;
 /// <summary>
 /// Uninstall mode (spec "Uninstall mode"), run from the installed-apps entry, and its elevated helper step
 /// <c>remove-files</c>. Only the files on the install's own file list are deleted, then the folders they leave empty,
-/// so nothing Matinee didn't install is ever touched. Exit codes as <see cref="UpdateFlow"/>.
+/// so nothing Matinee didn't install is ever touched; then what earlier updates left beside the folder
+/// (<see cref="FolderSwap.DeleteLeftovers"/>: an elevated update keeps the previous version as <c>.old-*</c>).
+/// Exit codes as <see cref="UpdateFlow"/>.
 /// </summary>
 public static class UninstallFlow
 {
@@ -47,6 +49,7 @@ public static class UninstallFlow
                     h.Ui.Error(UpdateFlow.Title, problem);
                     return UpdateFlow.Failed;
                 }
+                FolderSwap.DeleteLeftovers(install);
             }
             else
             {
@@ -79,7 +82,7 @@ public static class UninstallFlow
         return UpdateFlow.Done;
     }
 
-    /// <summary>The elevated helper: deletes the files on the folder's list, then the folders they leave empty. Nothing else.</summary>
+    /// <summary>The elevated helper: deletes the files on the folder's list, the folders they leave empty, and the leftovers of earlier updates. Nothing else.</summary>
     public static int RunRemoveFiles(UpdaterArgs a, UpdaterHost h)
     {
         if (!h.Elevation.IsElevated)
@@ -101,6 +104,7 @@ public static class UninstallFlow
             h.Ui.Error(UpdateFlow.Title, problem);
             return UpdateFlow.Failed;
         }
+        FolderSwap.DeleteLeftovers(install);
         return UpdateFlow.Done;
     }
 

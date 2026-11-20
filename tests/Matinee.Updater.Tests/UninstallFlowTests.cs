@@ -182,6 +182,37 @@ public sealed class UninstallFlowTests : IDisposable
         Assert.Empty(_elevated.Errors);
     }
 
+    /// <summary>What earlier updates left beside the install: a previous version, a new one that didn't start, and someone else's folder.</summary>
+    private void MakeLeftovers()
+    {
+        TestRelease.MakeInstall(Install + ".old-0.6.1", "0.6.1");
+        TestRelease.MakeInstall(Install + ".failed", "0.6.9");
+        Directory.CreateDirectory(Install + ".old-notes");
+        File.WriteAllText(Path.Combine(Install + ".old-notes", "notes.txt"), "mine");
+    }
+
+    [Fact]
+    public void UninstallRemovesLeftoversOfEarlierUpdates()
+    {
+        MakeLeftovers();
+
+        Assert.Equal(0, Run());
+
+        Assert.Equal(["Matinee.old-notes"], Directory.GetFileSystemEntries(Apps).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void TheElevatedHelperRemovesLeftoversOfEarlierUpdates()
+    {
+        MakeLeftovers();
+        _fake.Writable = false;
+
+        Assert.Equal(0, Run());
+
+        Assert.Equal(UpdaterMode.RemoveFiles, Assert.Single(_fake.ElevatedRuns).Mode);
+        Assert.Equal(["Matinee.old-notes"], Directory.GetFileSystemEntries(Apps).Select(Path.GetFileName));
+    }
+
     [Fact]
     public void DeclinedUacUninstallsNothing()
     {
