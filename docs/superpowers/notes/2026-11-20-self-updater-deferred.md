@@ -1,10 +1,13 @@
 # Self-updater — deferred items
 
-**Status:** open: 1–4, 6–9 (from Task 6), 11, 13, 14 (from Task 7), 15–17 (from Task 8). Done: 5, 10, 12 (Task 7). Task 12 adds the manual Windows checks here.
+**Status:** open: 1–4, 6–9, 11, 13–22, 24–60 (the owner's manual checks are 15 and 59; build prerequisites are 60).
+Done: 5, 10, 12 and 23 (each says which commit), and the parts marked done inside 28, 38 and 58. Task 12 checked every
+`file:line` against the code at `156d098`, added the minors from the review ledger, and the manual checks. The
+Task 6 review's complaint that this note lacked line numbers and "what the user would notice" is done in the same pass.
 
 ## From Task 6 (updater exe, update/swap/rollback modes)
 
-1. **ILCompiler version pinned in the updater project.** `src/Matinee.Updater/Matinee.Updater.csproj:16`. SDK
+1. **ILCompiler version pinned in the updater project.** `src/Matinee.Updater/Matinee.Updater.csproj:14`–`:19` (the `KnownILCompilerPack` line is `:18`). SDK
    10.0.401 picks `Microsoft.DotNet.ILCompiler` 10.0.12, which has advisory GHSA-p3jp-9v83-76w9, and NuGet audit fails
    the restore. The project raises the pack to 10.0.15 through the SDK's own `KnownILCompilerPack` item. An explicit
    `PackageReference` breaks publish ("PrivateSdkAssemblies ItemGroup is required"). What the user would notice:
@@ -21,8 +24,8 @@
    `.github/workflows/ci.yml:50`. What the user would notice: nothing. A Linux-only compile error (CA1416) or a path
    difference would turn the CI `portable` job red. Fix: the first CI run is the check. If it fails, guard the
    offending code with `[SupportedOSPlatform("windows")]`.
-4. **`rollback` mode requires `--result` but never writes it.** `src/Matinee.Update/UpdaterArgs.cs:26` and
-   `src/Matinee.Updater/UpdateFlow.cs:287`. The outer updater passes a temp path that stays unused; the exit code is
+4. **`rollback` mode requires `--result` but never writes it.** `src/Matinee.Update/UpdaterArgs.cs:26` (the required options) and
+   `src/Matinee.Updater/UpdateFlow.cs:291`–`:293` (`RollBack` passes the temp path; `RunRollback` at `:149` never uses it). The outer updater's temp path stays unused; the exit code is
    the result. What the user would notice: nothing. Fix: drop `--result` from rollback's required options, or have
    `RunRollback` write a marker.
 5. **Elevation is decided with `InstallFolder.IsWritable(install)`, which is false for a missing folder.**
@@ -33,29 +36,29 @@
    existing ancestor of the folder and of its parent; covered by `InstallFolderTests.MissingFolderUnderAWritableOneIsWritable`
    and `SetupFlowTests.AMissingFolderUnderAWritableOneNeedsNoAdmin`.
 6. **The downgrade check uses the installed file list's version, not `Matinee.exe`'s file version** (spec "Update
-   mode" step 2). `src/Matinee.Updater/UpdateVerification.cs:71`. This follows the controller's ruling: the list is
+   mode" step 2). `src/Matinee.Updater/UpdateVerification.cs:91` (`TryCheckFolder`: `list.Version >= version`). This follows the controller's ruling: the list is
    written by the same package as the exe, works cross-platform, and the folder must have a valid list to be updated
    at all. What the user would notice: nothing. Fix: none planned; the owner may confirm.
 7. **If the elevated swap succeeds but its result file can't be read, a failed start can't be rolled back.**
-   `src/Matinee.Updater/UpdateFlow.cs:247` (read) and `:307` (message). What the user would notice: "didn't start, and
+   `src/Matinee.Updater/UpdateFlow.cs:251` (the read in `SwapElevated`) and `:310`–`:312` (the message in `RollBack`). What the user would notice: "didn't start, and
    the previous version couldn't be put back" without the folder's path, which is `<install>.old-<version>` beside the
    install. Fix idea: fall back to looking for the newest `<name>.old-*` sibling that is a Matinee folder.
-8. **Time-of-check/time-of-use gap on the package.** `src/Matinee.Updater/UpdateVerification.cs:53`
-   (`PackageCheck.Verify`) and `src/Matinee.Updater/UpdateFlow.cs:209` (`Staging.Extract`). The elevated helper opens
+8. **Time-of-check/time-of-use gap on the package.** `src/Matinee.Update/Staging.cs:10`
+   (`PackageCheck.Verify`, called from `src/Matinee.Updater/UpdateVerification.cs:63`) and `src/Matinee.Updater/UpdateFlow.cs:213` (`Staging.Extract`). The elevated helper opens
    the user-writable zip twice, once to hash it and once to extract it. A same-user attacker could swap the file in
    between. That attacker could already replace the temp copy of the updater, so this grants nothing new, but the
    helper is meant to trust nothing. What the user would notice: nothing, unless an attacker is present. Fix idea: open
    the zip once with `FileShare.Read`, then hash and extract from that same handle.
-9. **Untested branches.** The staging cleanup after a failed second rename (`src/Matinee.Updater/UpdateFlow.cs` `SwapHere` generic catch); `src/Matinee.Updater/UpdateFlow.cs:149` and `:160` (`RunRollback` refusing when not elevated,
-   or when the install isn't a Matinee folder); `:137`–`:139` (`RunSwap` swallowing a failed result write); `:94`
-   (the best-effort catch around `Shell.UpdateVersion`). What the user would notice: nothing today; a regression there
+9. **Untested branches.** The staging cleanup in `SwapHere`'s generic catch (`src/Matinee.Updater/UpdateFlow.cs:230`–`:235`); `RunRollback`
+   refusing when not elevated (`:151`) or when the install isn't a Matinee folder (`:161`–`:166`); `RunSwap` swallowing
+   a failed result write (`:137`–`:144`); the best-effort catch around `Shell.UpdateVersion` (`:92`–`:95`). What the user would notice: nothing today; a regression there
    would go unseen. Fix: add FakeHost tests (a non-elevated host, a mixed install folder, a result path in a missing
    directory, a Shell that throws).
 
 ## From Task 7 (setup and uninstall modes)
 
 10. **Setup re-registers an updated install with the page's desktop-shortcut choice.**
-    `src/Matinee.Updater/SetupFlow.cs:107` calls `Shell.Register(folder, version, size, desktopShortcut)` for a fresh
+    `src/Matinee.Updater/SetupFlow.cs:105`–`:107` calls `Shell.Register(folder, version, size, desktopShortcut)` for a fresh
     install, an adopted folder and an update of the registered install alike. The update page may have no checkbox,
     so `desktopShortcut` is false there. What the user would notice: if the Windows `Register` deletes the desktop
     shortcut when the flag is false, running a newer setup over an install removes the user's desktop shortcut. Fix:
@@ -64,13 +67,13 @@
     **Done in Task 7 fix round 1** (`fix(updater): setup only ever removes Matinee's own folders, and rolls back like an
     update`): setup calls `Shell.UpdateVersion` for the registered install (`src/Matinee.Updater/SetupFlow.cs:106`);
     `Register` is only for fresh installs and adopted folders. Covered by `SetupFlowTests.RegisteredOlderInstallIsUpdatedInPlace`.
-11. **Uninstall leaves its temp copy of the updater behind.** `src/Matinee.Updater/UninstallFlow.cs:107`–`:112`
-    copies the updater to `%TEMP%\matinee-uninstall-<guid>\` and runs from there; nothing deletes that copy. What the
+11. **Uninstall leaves its temp copy of the updater behind.** `src/Matinee.Updater/UninstallFlow.cs:107`–`:114`
+    (`RelaunchFromTemp`) copies the updater to `%TEMP%\matinee-uninstall-<guid>\` and runs from there; nothing deletes that copy. What the
     user would notice: an exe of a few MB left in their temp folder until temp is cleaned. Fix idea: schedule its deletion
     with `MoveFileEx(MOVEFILE_DELAY_UNTIL_REBOOT)` in the Windows host, or have it start a short-lived
     `cmd /c` that deletes the folder after the updater exits.
 12. **Setup's update of an existing install doesn't watch the new version start or roll back.**
-    `src/Matinee.Updater/SetupFlow.cs:100`. Update mode starts the new Matinee, and puts the previous version back if
+    `src/Matinee.Updater/SetupFlow.cs:125`–`:133`. Update mode starts the new Matinee, and puts the previous version back if
     it fails to start; setup ends with "Matinee is installed." and Open / Close (spec "Setup mode" step 3), and the
     `.old-*` folder is deleted right after the swap. What the user would notice: if the new build can't start, Open
     does nothing visible and the previous version is gone. Fix idea: keep the `.old-*` folder until Open's
@@ -85,7 +88,7 @@
     `IUpdaterUi` has no plain message dialog. What the user would notice: the Installed apps list just drops the entry,
     which is what Windows users expect, but nothing says "Matinee was uninstalled". Fix idea: add an `Info` dialog to
     `IUpdaterUi` if the owner wants one.
-14. **Time-of-check/time-of-use gap in the elevated `remove-files` step.** `src/Matinee.Updater/UninstallFlow.cs:128`
+14. **Time-of-check/time-of-use gap in the elevated `remove-files` step.** `src/Matinee.Updater/UninstallFlow.cs:128` (`:168`–`:176`, `ThroughLink`)
     checks `ThroughLink` for each listed file, then deletes it. If the install is admin-only but one of its subfolders
     is user-writable, a same-user attacker could replace that subfolder with a junction between the check and the
     delete, and the elevated helper would delete a listed file name in the junction's target. Same class as item 8.
@@ -115,8 +118,8 @@
       the entry go.
     - Declining UAC in an update shows the "admin rights weren't given" error and Matinee starts again, unelevated.
     Fix: report what fails; the fix goes in the file named above.
-16. **The updater's dialogs have no owner window.** `src/Matinee.Updater/Windows/TaskDialogUi.cs` (`hwndParent` is
-    never set). Matinee exits before the updater shows anything, and Windows may not let a process that wasn't in the
+16. **The updater's dialogs have no owner window.** `src/Matinee.Updater/Windows/TaskDialogUi.cs:258` (the task
+    dialog struct is built without `hwndParent`, `Native.cs:38`). Matinee exits before the updater shows anything, and Windows may not let a process that wasn't in the
     foreground take focus. What the user would notice: after "Update now", the progress or error dialog may open behind
     other windows, flashing in the taskbar. Fix idea: if the manual check (item 15) shows this, call
     `AllowSetForegroundWindow` for the updater's pid in the app before it exits, or `SetForegroundWindow` on
@@ -127,3 +130,240 @@
     spec's `Also remove your settings and sign-in?` as the checkbox; the progress dialog's Cancel is shown disabled
     (a task dialog always has a button, and the work can't stop half-way). What the user would notice: only the
     wording. Fix: the owner may change any of these strings.
+
+## From Task 8 (the Windows host), continued
+
+18. **`WaitForExit` says "still running" at once when the process handle is denied.**
+    `src/Matinee.Updater/Windows/WindowsProcesses.cs:29`–`:32`. For an elevated Matinee the unelevated updater may not be
+    able to wait on it; the catch returns `HasExited`, which then throws too and gives false. What the user would
+    notice: "Close the other Matinee windows to finish updating." straight away, with Retry, even though the window was
+    closed a moment later. Fix: poll `RunningFrom` / `HasExited` until the timeout instead of giving up on the first
+    failure.
+19. **`runas` through `Process.Start` lacks `SEE_MASK_NOZONECHECKS`.** `src/Matinee.Updater/Windows/WindowsElevation.cs:17`–`:23`.
+    A setup exe downloaded from the internet has the Mark of the Web, and re-launching it elevated may show a
+    security warning before the UAC prompt. What the user would notice: two prompts instead of one (manual check, item 59).
+    Fix: call `ShellExecuteEx` with `SEE_MASK_NOZONECHECKS`.
+20. **The error dialog can't be closed with Esc or the close box.** `src/Matinee.Updater/Windows/TaskDialogUi.cs:19`
+    (`Error`; the install, done and uninstall dialogs at `:44`, `:75`, `:85` do set `TDF_ALLOW_DIALOG_CANCELLATION`).
+    What the user would notice: Esc does nothing on an error; only OK closes it. Fix: pass
+    `Flags = TDF_ALLOW_DIALOG_CANCELLATION` there (the retry dialog at `:26` too).
+21. **`FolderPicker.OpenAt` doesn't catch `UnauthorizedAccessException`.** `src/Matinee.Updater/Windows/FolderPicker.cs:74`.
+    `Directory.Exists` doesn't throw it, so this is theoretical. What the user would notice: nothing today. Fix: add it to
+    the filter so the picker always opens where it last was instead of failing.
+22. **`TaskDialogUi.cs` holds three responsibilities, and the quick-work path is untested.**
+    `src/Matinee.Updater/Windows/TaskDialogUi.cs` (310 lines: the dialogs, the progress window, the native struct);
+    `src/Matinee.Updater/Windows/WindowsProcesses.cs:52`–`:73` (`StartAndWatch`). What the user would notice: nothing.
+    Fix idea: split the progress window and the `TaskDialog` struct into their own files; add tests for work that ends
+    before the 500 ms delay.
+23. **`Register` must not delete an existing desktop shortcut** (carried from Task 7). **Done in Task 8**
+    (`5a42ca2`): `src/Matinee.Updater/Windows/WindowsShell.cs:32`–`:37` only ever adds the desktop shortcut. Still
+    checked by hand: item 59.
+
+## Library: release manifest, update sources, folders, swap (`src/Matinee.Update`)
+
+From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
+
+24. **A duplicate package key in `release.json` is accepted; the last one wins.** `src/Matinee.Update/ReleaseManifest.cs:50`
+    (`result[entry.Name] = …`). The manifest is signed, so only a mistake in `release-assets` could produce it. What the
+    user would notice: nothing. Fix: `TryAdd` and throw `UpdateCheckException`.
+25. **`ReleaseManifest.Parse` copies its span.** `src/Matinee.Update/ReleaseManifest.cs:23` (`json.ToArray()`). A few
+    hundred bytes, once a day. Fix: take `ReadOnlyMemory<byte>`.
+26. **No validation of a package's `sha256` (64 hex digits) or `size` (>= 0) when parsing.**
+    `src/Matinee.Update/ReleaseManifest.cs:44`–`:50`. `PackageCheck.Verify` (`src/Matinee.Update/Staging.cs:10`) compares both
+    and fails on a malformed value, and the file name is checked where it is used (`UpdateService.cs:141`,
+    `UpdateSource.cs:39` and `:75`). What the user would notice: a bad manifest gives "didn't pass its check" after the
+    download instead of "Couldn't check" before it. Fix: validate in `Parse`.
+27. **Tests assert only the exception type.** `tests/Matinee.Update.Tests/ManifestVerifierTests.cs:39` (the tamper test
+    flips a structural byte, so the parse may reject it before the signature does) and `:68` (schema 2; a missing sha256
+    is the same: the type is asserted, not whether parse or signature refused it).
+    `tests/Matinee.Update.Tests/UpdateSourceTests.cs:122` (`MissingFileOrNotFoundThrows` asserts `ThrowsAny<Exception>`).
+    Fix: assert the message and flip a byte inside the signed text.
+28. **`UpdateSources.Resolve` throws for the override `http://` with nothing after it.**
+    `src/Matinee.Update/UpdateSource.cs:96` (`new Uri(value)`). What the user would notice: with a broken
+    `MATINEE_UPDATE_SOURCE`, a `UriFormatException` at startup instead of "Couldn't check for updates." Fix: `Uri.TryCreate`
+    and fall back to a failing source. (The missing trailing `/` is **done**: `:95` adds it. `HttpUpdateSource`'s own
+    constructor still doesn't, and a base with a `?query` still gets `/` after the query.)
+29. **Small things in the transfer code.** `src/Matinee.Update/UpdateSource.cs:138` and `:145` report 1.0 twice at the end;
+    `:75` rejects any name containing `..` (`a..b.zip`), safe but over-strict;
+    `tests/Matinee.Update.Tests/UpdateSourceTests.cs:37`, `:128`, `:152`, `:195`, `:247` create `HttpClient`s that are never
+    disposed; the `FolderUpdateSource` short-file path (`UpdateSource.cs:141`) is covered only through HTTP. What the user would
+    notice: nothing. Fix: as stated.
+30. **The folder walk and path compare logic is duplicated, and `Build`/`Write` accept names `Read` rejects.**
+    `src/Matinee.Update/InstallFolder.cs:34`–`:41` and `src/Matinee.Update/FileList.cs:51`–`:52` (enumerate, relative
+    path, separator swap, comparer); `FileList.cs:48`–`:64` (`Build`/`Write` don't reject a leading or trailing space, a
+    backslash, `:` or control characters, which `Read` at `:38` refuses); `FileList.cs:53` (only the exact-case
+    `matinee-files.txt` is excluded). What the user would notice: a package holding such a file name would build and then
+    fail its own check (a safe failure, caught by the CI package job). Fix: one shared helper; make `Build` throw.
+31. **`IsUnderTemp` misses 8.3 short names; `IsEmptyOrMissing` throws for a file path.**
+    `src/Matinee.Update/InstallFolder.cs:105`–`:111` (a temp path given in short form doesn't match its long form; a root
+    temp path is compared as `C:` plus a separator), `:113`–`:114` (`EnumerateFileSystemEntries` on a file path throws
+    `IOException`). What the user would notice: an unextracted zip run under a short-named temp path is offered
+    "Update now" instead of "Extract Matinee from the zip" (the swap still refuses, because the folder isn't a Matinee
+    install). Fix: expand short names (`GetLongPathName`); check `File.Exists` first.
+32. **`EnumerateFiles` may walk into linked folders inside an install.** `src/Matinee.Update/InstallFolder.cs:39`,
+    `src/Matinee.Update/FileList.cs:51`. A junction inside the install folder is read as part of it. What the user would
+    notice: nothing; uninstall already refuses to delete through a link (`UninstallFlow.cs:128`). Fix: skip reparse points
+    with `EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint }`.
+33. **Test housekeeping.** `tests/Matinee.Update.Tests/InstallFolderTests.cs:11`, `StagingTests.cs:13`, `FolderSwapTests.cs:11`
+    catch only `IOException` in `Dispose`; no Windows case-insensitive `Inspect` test; the root guard uses `UserName`.
+    Fix: also catch `UnauthorizedAccessException`; add the test.
+34. **A fresh install's empty-folder delete isn't retried.** `src/Matinee.Update/FolderSwap.cs:33`
+    (`Directory.Delete(install)` outside `MoveWithRetry`). What the user would notice: setup into an empty folder that
+    Explorer has open fails once where a retry would pass. Fix: retry it like the moves.
+35. **The first move in `Swap` failing propagates a raw exception, not `SwapFailedException`.** `src/Matinee.Update/FolderSwap.cs:39`.
+    The install is untouched. What the user would notice: the error dialog shows the raw message (`SwapHere` catches it
+    as `Exception` at `src/Matinee.Updater/UpdateFlow.cs:230` and says "couldn't be installed", previous version in place).
+    Fix: wrap it, or leave it: the caller handles both.
+36. **`Rollback`'s second move failing leaves no install under the name.** `src/Matinee.Update/FolderSwap.cs:75`–`:78`. If the
+    new folder has moved to `.failed` and the old one then can't move back, nothing is at the install path and the
+    exception is raw. What the user would notice: Matinee missing after a failed update that also failed to roll back;
+    the error says the previous version couldn't be put back and where it is (`UpdateFlow.cs:310`). Triage: the one place
+    the "no half-replaced install" rule can break. Fix: when the second move fails, move `.failed` back and throw
+    `SwapFailedException(OldFolder)`.
+37. **`IsTransient`'s sharing/lock branch has no test.** `src/Matinee.Update/FolderSwap.cs:155`
+    (`HResult & 0xFFFF is 32 or 33`); the tests at `tests/Matinee.Update.Tests/FolderSwapTests.cs:75` and `:96` throw a plain
+    `IOException`. Fix: a test with an `IOException` whose `HResult` is `unchecked((int)0x80070020)`.
+38. **Missing staging tests.** `tests/Matinee.Update.Tests/StagingTests.cs:96` (`ExtractRejectsAPackageWithoutTheExe` doesn't
+    assert the staging folder is gone); no test for a corrupt or non-zip file (expected: "package") or a malformed list
+    first line. A redundant `Path.IsPathRooted` check sits at `src/Matinee.Update/Staging.cs:93`. Fix: add the tests, drop
+    the check. Raw IO errors during extraction (disk full) were **done in Task 6**: `SwapHere` treats any exception as
+    "couldn't be installed" (`src/Matinee.Updater/UpdateFlow.cs:230`, commit `988d9ac`).
+39. **`.new-*` / `.failed*` leftovers are recognised only by `matinee-files.txt`, and `.failed` has no separator.**
+    `src/Matinee.Update/FolderSwap.cs:117`–`:118`. `Matinee.failedanything` beside `Matinee`, holding a
+    `matinee-files.txt`, is deleted with the other leftovers. What the user would notice: only a folder of theirs named like
+    that and holding that file would be lost. Fix: require `name + ".failed"` followed by the end or `-`, and `Matinee.exe`
+    plus a readable list.
+40. **A `.old-*` folder of a Mixed install is never cleaned.** `src/Matinee.Update/FolderSwap.cs:116` (only
+    `FolderKind.Matinee` is deleted). What the user would notice: disk use, a few hundred MB, until deleted by hand.
+    Fix: delete an `.old-*` whose list says Matinee even if files were added.
+41. **Setup deletes the old folder on Close, before the new version ever started.** `src/Matinee.Updater/SetupFlow.cs:127`–`:132`
+    (Close skips `StartAndWatch`, then `:132` deletes `swap.OldFolder`). What the user would notice: if the new build
+    is broken, there is no previous version to roll back to, and Close gave no chance to find out. Fix: keep the `.old-*`
+    folder; the next update's `DeleteLeftovers` removes it.
+42. **Setup's update path doesn't delete `<data>\updates\`.** `src/Matinee.Updater/SetupFlow.cs:132`–`:133` (update mode does,
+    at `UpdateFlow.cs:86`). What the user would notice: a staged package in `%LOCALAPPDATA%\Matinee\updates` (harmless;
+    the next banner download replaces it). Fix: `DeleteQuietly` after Started.
+
+## Updater: setup, uninstall, command line
+
+43. **`UpdaterArgs.ToArgs` doesn't validate required options, and an empty option value passes `Parse`.**
+    `src/Matinee.Update/UpdaterArgs.cs:34`–`:46` and `:71`. An empty value is fragile on a command line (Task 8's quoting
+    makes it `""`, which parses back, but nothing checks it). What the user would notice: nothing. Fix: `ToArgs` throws
+    for a missing required option; `Parse` rejects empty values.
+44. **Option names are spelled in three places.** `src/Matinee.Update/UpdaterArgs.cs:24`–`:32`, `:38`–`:44`, `:87`–`:94`. Fix:
+    one table of name, getter and setter.
+45. **`SetupBundle.TryRead` reads the whole manifest and signature blobs with no cap before they are verified.**
+    `src/Matinee.Update/SetupBundle.cs:79`–`:86` (`int.MaxValue` is the only limit: up to about 2 GB allocated from a
+    tampered exe). What the user would notice: nothing, unless someone hands them a crafted setup exe. Fix: cap both
+    at 1 MB (the real ones are under 1 KB).
+46. **`SetupBundle.Write` doesn't guard `output == updaterExe`, or clean up a partial output.**
+    `src/Matinee.Update/SetupBundle.cs:36`–`:38` (`FileMode.Create` would truncate the updater it is about to read).
+    Only `release-assets` calls it. Fix: refuse equal paths; delete the output on failure. The overflow branch
+    (`:77`–`:78`, lengths that sum past the file) has no test in `tests/Matinee.Update.Tests/SetupBundleTests.cs`.
+47. **Uninstall ignores whether the process it waited for exited.** `src/Matinee.Updater/UninstallFlow.cs:27`. What the user
+    would notice: if the temp-copy relaunch's parent doesn't exit within 30 s, a later "Close Matinee to uninstall it." or
+    a file-in-use error says nothing about the real cause. Fix: act on the result.
+48. **`Shell.Unregister` throwing skips the requested data removal.** `src/Matinee.Updater/UninstallFlow.cs:65`–`:78`. What
+    the user would notice: after a registry error the entry stays and "Also remove your settings" was ignored; running
+    uninstall again works. Fix: try/catch around `Unregister`, then still remove the data.
+49. **Untested: the `ThroughLink` guard** (`src/Matinee.Updater/UninstallFlow.cs:128`, `:168`–`:176`), and setup with a bad
+    signature or a package for another platform (`tests/Matinee.Updater.Tests/SetupFlowTests.cs:418` damages only the
+    zip). Fix: a symlink test (works on Linux CI) and two more tamper cases.
+
+## Packaging and release (`build/Matinee.Build`, `.github/workflows`)
+
+50. **`CheckSetups` accepts a setup exe of the current version that no package produced.** `build/Matinee.Build/ReleaseAssets.cs:111`–`:119`.
+    A leftover `Matinee-0.7.0-linux-x64-setup.exe` in the folder is uploaded by the `Matinee-*-setup.exe` glob
+    (`.github/workflows/release-please.yml:154`) with no signature or checksum. What the user would notice: nothing today
+    (one platform, a fresh runner folder). Fix: fail, or delete it, when it has no package.
+51. **`ReleaseConfigTests` doesn't check the setup exe is uploaded.** `tests/Matinee.Build.Tests/ReleaseConfigTests.cs:91` (the
+    list lacks `Matinee-*-setup.exe`). Fix: add it.
+52. **No check that the updater and the app are the same version.** `build/Matinee.Build/ReleaseAssets.cs:48`
+    (`ExtractUpdater`). Both come from one commit, so only a hand-assembled package could differ. Fix: compare file versions.
+
+## App: update service and banner (`src/Matinee.App`)
+
+53. **The banner overlays the top of the page instead of owning a row.** `src/Matinee.App/MainWindow.axaml:38`
+    (`Grid.Row="1"`, `VerticalAlignment="Top"`). What the user would notice: it can cover the top of a page (a title or a
+    search box) until "Later". The owner has seen it (`artifacts/banner-preview/1..6`). Fix: an `Auto` row above the content.
+54. **The banner also shows on the login screen.** `src/Matinee.App/Navigation/RootViewModel.cs:72`
+    (`Update is { IsVisible: true } && Player is null`). A check runs before sign-in. What the user would notice: "Matinee
+    0.7.0 is available." above the sign-in form; harmless, arguably useful. Fix: also require the shell to be current.
+55. **The launcher refusal reuses the download-failed text.** `src/Matinee.App/Updates/UpdateBannerViewModel.cs:146`
+    ("Couldn't download the update." when `HandOff` returns false: another update running, or the updater not
+    starting). Needs copy from the owner, e.g. "Couldn't start the update." Fix: a distinct `Fail` text.
+56. **A throwing `Settings.FlushAsync` skips the exit.** `src/Matinee.App/AppServices.cs:101`. The updater is already waiting
+    for Matinee to exit (30 s); Matinee stays open and the user sees nothing, then the updater shows "Close the other
+    Matinee windows". Triage in the final review. Fix: `try { await FlushAsync } finally { post Exit }`.
+57. **Banner details.** `Later` is offered in Failed (`UpdateBannerViewModel.cs:67`); Cancel while waiting for the player to
+    close goes back to Available (`:127`–`:133`); a stale `Progress` callback after Retry is guarded by `State` (`:161`) but
+    not by the download; no test for `ShowsUpdateBanner` (`RootViewModel.cs:72`) or the `Root.PlayerClosed` wiring
+    (`src/Matinee.App/AppServices.cs:85`); a fixed 300 ms delay in
+    `tests/Matinee.App.Tests/UpdateBannerViewModelTests.cs:284`. Fix: a test through `RootViewModel`; poll instead of waiting.
+58. **Service lifetime and cleanup.** `src/Matinee.App/Updates/UpdateService.cs:175` (each flight's CTS is never disposed);
+    `:71`–`:78` (`Dispose` doesn't cancel a running check, and `Start` after `Dispose` creates the timer again, `:67`);
+    `:128` (only the first caller's `IProgress` is reported to; the banner is the only caller);
+    `:144` (staged folders of other versions, or stages never handed off, are never cleaned);
+    `src/Matinee.App/Updates/UpdaterLauncher.cs:42`–`:61` (the `Matinee-updater-<guid>` temp folder is never deleted after the
+    updater exits, although the comment at `:53` says it goes with it). What the user would notice: a few MB of updater
+    copy per update in temp, and staged packages in `<data>\updates`. Fix: sweep `<data>\updates` and
+    `%TEMP%\Matinee-updater-*` at startup; dispose the CTS in `Join`'s `finally`. Tests that wait in real time:
+    `tests/Matinee.App.Tests/UpdateServiceTests.cs:150`, `:303`, `:316`. The `Offered` de-duplication and the hop to the UI
+    thread are **done in Task 11** (`156d098`: `UpdateBannerViewModel.cs:69`, `:74`).
+
+## Manual checks, waiting on the owner
+
+59. **Windows checks that no automated test can make.** The dialogs, UAC, the registry, shortcuts and a real NTFS rename of
+    a running install weren't run on the dev machine. If one fails: report what failed; the fix goes in the file named
+    in the item it relates to (15 for the host, 10–12 and 19 for setup and elevation, 16 for focus). Needs a built updater
+    (item 60) and the real signing key. Item 15 holds the Windows host's own list; it stands.
+
+    **How to run them.** Build two versions (bump `<Version>` in `src/Matinee.App/Matinee.App.csproj` locally) and run
+    `dotnet run --project build/Matinee.Build -- publish` for each. Put both zips in one folder and run
+    `dotnet run --project build/Matinee.Build -- release-assets` on it with `RELEASE_SIGNING_KEY` set to the real key
+    (it signs, writes `release.json` and builds `Matinee-<v>-win-x64-setup.exe`). Set `MATINEE_UPDATE_SOURCE` to that
+    folder and start the older version.
+
+    Setup and uninstall
+    - [ ] Setup to the default folder: the shortcut, the installed-apps entry, "Open Matinee".
+    - [ ] Setup run with "Run as administrator" refuses.
+    - [ ] Setup to `C:\Program Files\Matinee`: one UAC prompt, and Matinee opens unelevated (Task Manager, Details, "Elevated" column).
+    - [ ] A downloaded setup exe (from the internet, so it has the Mark of the Web) shows only one prompt: is a
+          SmartScreen or security warning shown before UAC? (item 19)
+    - [ ] Setup over an existing install: `Update Matinee {old} to {v}`, no Change folder, and **Register keeps an existing
+          desktop shortcut** (item 23).
+    - [ ] Uninstall from Settings, Apps, with and without removing data; **uninstalling a Program Files install asks UAC once**.
+
+    Update from the banner
+    - [ ] Banner, Update now: restarts on the new version, and the old folder is gone.
+    - [ ] The same in Program Files: shield on the button, one UAC prompt, and **the new Matinee runs unelevated afterwards**
+          (Task Manager "Elevated" column).
+    - [ ] UAC declined: the current version comes back.
+    - [ ] **Two Matinee windows** open during an update: the updater asks to close the other (Retry / Cancel).
+    - [ ] **An elevated Matinee window** open while a normal one starts an update: the mutex (`UpdaterLauncher.cs:39`) can't be
+          opened or is taken; the banner says it couldn't start, and nothing is half done.
+    - [ ] Run from inside the zip (Explorer): "Extract Matinee from the zip to update it."
+    - [ ] A broken new version (delete `Matinee.dll` from a staged package and re-sign): rolled back to the old one, with
+          the message.
+    - [ ] A real NTFS rename of a folder with a running or locked exe (Task 4): the retry loop in `FolderSwap.MoveWithRetry` copes.
+
+    Windows host (item 15's list), and
+    - [ ] **Dialogs and the UAC prompt come to the front** (ownerless, item 16): after Update now, the progress or error
+          dialog and the consent prompt aren't left behind other windows.
+
+    On CI, first runs
+    - [ ] The two Unix-only tests `ReadOnlyFolderIsNotWritable` and `UnreadableSubfolderIsNotMatinee`
+          (`tests/Matinee.Update.Tests/InstallFolderTests.cs:228`, `:210`) pass on the Linux `portable` job. The second relies on
+          `Directory.EnumerateFiles(…, SearchOption.AllDirectories)` throwing for an unreadable subfolder.
+    - [ ] The Windows package job produces a zip that has `Matinee/Matinee.exe`, `Matinee/Matinee.Updater.exe` and
+          `Matinee/matinee-files.txt`.
+    - [ ] The Linux `portable` job builds and runs `Matinee.Update.Tests` and `Matinee.Updater.Tests` (item 3).
+    - [ ] The published `Matinee.Updater.exe` is under 10 MB with Native AOT (item 2; the brief's bound).
+
+## Build prerequisites
+
+60. **Native AOT publish needs Visual Studio's "Desktop development with C++" workload** (the MSVC linker and the Windows
+    SDK). Without it `dotnet publish -r win-x64` for `src/Matinee.Updater` stops at "Platform linker not found". Also,
+    `src/Matinee.Updater/Matinee.Updater.csproj:18` pins `Microsoft.DotNet.ILCompiler` to 10.0.15 through
+    `KnownILCompilerPack`, because the pack SDK 10.0.401 picks (10.0.12) has advisory GHSA-p3jp-9v83-76w9 and NuGet audit
+    fails the restore (item 1). Remove the pin when `global.json` moves to an SDK that ships a patched pack.

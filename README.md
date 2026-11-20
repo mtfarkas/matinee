@@ -84,13 +84,35 @@ A single click on the video never pauses.
 
 - Windows 10 or 11, x64
 - A Jellyfin server, version 10.10 or newer
-- To build: the [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- To build: the [.NET 10 SDK](https://dotnet.microsoft.com/download). To `publish` a package (the updater is compiled with
+  Native AOT): Visual Studio's "Desktop development with C++" workload, for the linker.
 
 ## Install
 
-Unzip `Matinee-<version>-win-x64.zip` anywhere and run `Matinee.exe`. It needs no installer and no .NET runtime:
-the package is self-contained and includes libmpv. To update, replace the folder; your settings and sign-in live in
-`%LOCALAPPDATA%\Matinee` and stay. There's no auto-update in v1.
+Two ways, both from the [releases page](https://github.com/mtfarkas/matinee/releases). Neither needs a .NET runtime:
+the package is self-contained and includes libmpv.
+
+- **Setup:** run `Matinee-<version>-win-x64-setup.exe`. It installs into `%LOCALAPPDATA%\Programs\Matinee` (or any
+  folder you pick), adds a Start menu shortcut (and a desktop one if you tick it) and an entry in Settings → Apps, and
+  offers to open Matinee. Run it normally, not as administrator; it asks for admin rights itself if the folder needs
+  them, such as `C:\Program Files\Matinee`.
+- **Zip:** unzip `Matinee-<version>-win-x64.zip` anywhere and run `Matinee.exe`. Nothing is installed or registered.
+
+**Updates** come through Matinee itself. It checks GitHub for a newer release shortly after it starts and then every
+24 hours (Settings → About has "Check for updates"), and shows "Matinee x is available" at the top of the window.
+"Update now" downloads the package, checks its signature and SHA-256, closes Matinee, swaps the folder and starts the new
+version; if that doesn't start, the previous one is put back. A video that's playing is never cut off: the update waits
+until you close it. A folder that needs admin rights (Program Files) asks once per update, and the new Matinee still
+runs as a normal user. Your settings and sign-in live in `%LOCALAPPDATA%\Matinee` and stay.
+
+Copies from 0.6.0 and earlier have no file list, and a Matinee folder that shares its folder with other files can't be
+swapped safely; both update by hand once (replace the folder, or run the setup exe). A zip run from inside Explorer's
+zip view is told to extract it first. Uninstall from Settings → Apps; it asks whether to remove your settings and
+sign-in too.
+
+To try an update without a release, point `MATINEE_UPDATE_SOURCE` at a folder (or an `http(s)` base URL) that holds
+`release.json`, `release.json.sig` and the package, as the `release-assets` build step writes them, and start an older
+build. Only releases signed with the repository's key are accepted, so use the real key to sign test releases.
 
 Errors are written to `%LOCALAPPDATA%\Matinee\logs\matinee.log`, with one previous file kept beside it (about 2 MB in
 all). Nothing is sent anywhere. Tokens are removed, but the log can still show your server's address, item ids and
@@ -126,8 +148,9 @@ memory, the token encrypted with DPAPI, and the image cache. mpv never writes a 
 dotnet run --project build/Matinee.Build -- publish
 ```
 
-This writes `artifacts/Matinee-<version>-win-x64.zip`: self-contained, ReadyToRun, with libmpv, the licence, the
-GPL text and the third-party notices. It checks the result, including that the libmpv source for this build is kept
+This writes `artifacts/Matinee-<version>-win-x64.zip`: self-contained, ReadyToRun, with libmpv, `Matinee.Updater.exe`
+(Native AOT; this is the step that needs the C++ workload), `matinee-files.txt` (the list of the package's files, which
+the updater uses to tell Matinee's files from yours), the licence, the GPL text and the third-party notices. It checks the result, including that the libmpv source for this build is kept
 in `lib\mpv\source\` (the GPL asks that it be available to whoever gets the zip).
 
 ### Measuring
@@ -189,6 +212,8 @@ requests"*. (Branch protection isn't available on a free private repository; if 
 | `src/Matinee.Jellyfin` | The Jellyfin API client, behind an `IMediaServer` interface so other servers can be added later. |
 | `src/Matinee.Mpv` | The libmpv binding and the mpv player (video surface, header auth, track mapping). |
 | `src/Matinee.App` | The Avalonia app. |
+| `src/Matinee.Update` | Update logic with no UI: the signed release manifest, update sources, the file list, staging and the folder swap. |
+| `src/Matinee.Updater` | `Matinee.Updater.exe` (Native AOT): the update, setup and uninstall modes, with the Windows dialogs, UAC, shortcuts and installed-apps entry. |
 | `tests/` | xUnit tests for each project. |
 | `spikes/VideoOverlaySpike` | A throwaway proof of the mpv video and overlay window approach. |
 | `spikes/TrickplaySpike` | A throwaway measurement of the mpv options for making seek-bar previews. |
