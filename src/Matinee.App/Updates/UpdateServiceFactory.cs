@@ -1,0 +1,33 @@
+using System.Reflection;
+using System.Runtime.Versioning;
+using Matinee.Update;
+
+namespace Matinee.App.Updates;
+
+/// <summary>Builds the real update service for this machine: the default (or <c>MATINEE_UPDATE_SOURCE</c>) release source, the trusted key and the running install.</summary>
+public static class UpdateServiceFactory
+{
+    public const string SourceVariable = "MATINEE_UPDATE_SOURCE";
+    public const string Platform = "win-x64";
+
+    /// <returns>Null when this isn't Windows or the running version isn't a release version (nothing to compare with).</returns>
+    public static UpdateService? CreateForCurrentUser(string dataDirectory, TimeProvider time, Action<string, Exception> log)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        return Create(dataDirectory, time, log);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static UpdateService? Create(string dataDirectory, TimeProvider time, Action<string, Exception> log)
+    {
+        var informational = typeof(UpdateServiceFactory).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion.Split('+')[0];
+        if (!AppVersion.TryParse(informational, out var current)) return null;
+
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var source = UpdateSources.Resolve(Environment.GetEnvironmentVariable(SourceVariable), http);
+        var tempPath = Path.GetTempPath();
+        return new UpdateService(new UpdateChecker(source, TrustedKey.Pem), source, current, Platform,
+            AppContext.BaseDirectory, dataDirectory, tempPath, new UpdaterLauncher(tempPath), time, log);
+    }
+}

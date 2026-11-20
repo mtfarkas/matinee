@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:nav="using:Matinee.App.Navigation"
+        xmlns:upd="using:Matinee.App.Updates"
         x:Class="Matinee.App.MainWindow"
         x:DataType="nav:RootViewModel"
         Title="Matinee"
@@ -32,6 +33,14 @@
     <!-- The player: the video window (mpv); its controls are a separate overlay window placed over this area. -->
     <ContentControl x:Name="PlayerHost" Grid.Row="1" Content="{Binding Player}"
                     IsVisible="{Binding Player, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <!-- The update banner: top of the content area, never over a video (RootViewModel.ShowsUpdateBanner). -->
+    <ContentControl x:Name="UpdateHost" Grid.Row="1" Content="{Binding Update}" IsVisible="{Binding ShowsUpdateBanner}"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="16,12,16,0">
+      <ContentControl.DataTemplates>
+        <DataTemplate x:DataType="upd:UpdateBannerViewModel"><upd:UpdateBanner /></DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
 
     <!-- Transient notice line. -->
     <Border Grid.Row="1" Classes="notice"

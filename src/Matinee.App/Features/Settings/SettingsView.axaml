@@ -179,6 +179,10 @@
         <StackPanel Spacing="4">
           <TextBlock Classes="title" Text="About" />
           <TextBlock Text="{Binding VersionLabel}" />
+          <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,4" IsVisible="{Binding CanCheckForUpdates}">
+            <Button x:Name="CheckForUpdatesButton" Content="Check for updates" Command="{Binding CheckForUpdatesCommand}" />
+            <TextBlock Classes="muted" Text="{Binding UpdateResult}" VerticalAlignment="Center" />
+          </StackPanel>
           <TextBlock Classes="caption" TextWrapping="Wrap"
                      Text="Plays video through libmpv (GPL). See THIRD-PARTY-NOTICES.md next to Matinee.exe." />
         </StackPanel>

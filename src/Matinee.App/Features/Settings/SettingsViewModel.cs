@@ -7,6 +7,7 @@ using Matinee.App.Navigation;
 using Matinee.Core;
 using Matinee.Core.Segments;
 using Matinee.Core.Settings;
+using Matinee.Update;
 
 namespace Matinee.App.Features.Settings;
 
@@ -62,6 +63,27 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
 
     public string VersionLabel { get; } = "Matinee " + (typeof(SettingsViewModel).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "");
+
+    /// <summary>False when this build doesn't check for updates (non-Windows, tests); the About page then has no button.</summary>
+    public bool CanCheckForUpdates => context.Updates is not null;
+
+    /// <summary>The result of the last "Check for updates", or null (an available update shows in the banner instead).</summary>
+    [ObservableProperty]
+    public partial string? UpdateResult { get; private set; }
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (context.Updates is not { } updates) return;
+        UpdateResult = null;
+        var result = await updates.CheckNowAsync(CancellationToken.None);
+        UpdateResult = result switch
+        {
+            CheckResult.UpToDate upToDate => $"Matinee is up to date ({upToDate.Latest}).",
+            CheckResult.Failed => "Couldn't check for updates.",
+            _ => null,
+        };
+    }
 
     /// <summary>The last save started by a change (tests await it).</summary>
     internal Task? PendingSave { get; private set; }

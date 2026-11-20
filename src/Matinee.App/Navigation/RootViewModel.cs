@@ -2,6 +2,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Matinee.App.Features.Player;
 using Matinee.App.Diagnostics;
+using Matinee.App.Updates;
 using Matinee.Core.Threading;
 
 namespace Matinee.App.Navigation;
@@ -59,7 +60,27 @@ public sealed partial class RootViewModel(
     /// <summary>Non-null while playing. It stays until the player has fully closed (mpv destroyed), so its video window
     /// outlives mpv.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsUpdateBanner))]
     public partial PlayerViewModel? Player { get; private set; }
+
+    /// <summary>The update banner; null when updates aren't checked (set once by <see cref="AppServices"/>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsUpdateBanner))]
+    public partial UpdateBannerViewModel? Update { get; set; }
+
+    /// <summary>The banner shows while it has something to say, but never over a video.</summary>
+    public bool ShowsUpdateBanner => Update is { IsVisible: true } && Player is null;
+
+    partial void OnUpdateChanged(UpdateBannerViewModel? oldValue, UpdateBannerViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.PropertyChanged -= OnUpdatePropertyChanged;
+        if (newValue is not null) newValue.PropertyChanged += OnUpdatePropertyChanged;
+    }
+
+    private void OnUpdatePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(UpdateBannerViewModel.IsVisible)) OnPropertyChanged(nameof(ShowsUpdateBanner));
+    }
 
     /// <summary>The title bar's caption: the app name, or what's playing.</summary>
     [ObservableProperty]
