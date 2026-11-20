@@ -169,6 +169,39 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task CheckForUpdatesAfterLaterBringsTheBannerBack()
+    {
+        var (service, _) = Service();
+        var banner = Banner(service);
+        await service.CheckNowAsync(CancellationToken.None);
+        banner.LaterCommand.Execute(null);
+
+        // The next automatic check stays quiet; the user asking does not.
+        await service.CheckNowAsync(CancellationToken.None);
+        Assert.Equal(BannerState.Hidden, banner.State);
+        var result = await service.CheckForUserAsync(CancellationToken.None);
+
+        Assert.IsType<CheckResult.Available>(result);
+        Assert.Equal(BannerState.Available, banner.State);
+        Assert.Equal("Matinee 0.7.0 is available.", banner.Text);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesWhileTheBannerIsShownChangesNothing()
+    {
+        var (service, _) = Service(new BrokenSource(new FolderUpdateSource(_release)));
+        var banner = Banner(service);
+        await service.CheckNowAsync(CancellationToken.None);
+        await banner.UpdateNowCommand.ExecuteAsync(null);
+        Assert.Equal(BannerState.Failed, banner.State);
+
+        await service.CheckForUserAsync(CancellationToken.None);
+
+        Assert.Equal(BannerState.Failed, banner.State);
+        Assert.Equal("Couldn't download the update.", banner.Text);
+    }
+
+    [Fact]
     public void AnOfferForTheVersionAlreadyShownChangesNothing()
     {
         var banner = Banner(Service().Service);

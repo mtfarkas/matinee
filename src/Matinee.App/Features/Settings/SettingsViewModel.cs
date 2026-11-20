@@ -76,7 +76,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     {
         if (context.Updates is not { } updates) return;
         UpdateResult = null;
-        var result = await updates.CheckNowAsync(CancellationToken.None);
+        var result = await updates.CheckForUserAsync(CancellationToken.None);
         UpdateResult = result switch
         {
             CheckResult.UpToDate upToDate => $"Matinee is up to date ({upToDate.Latest}).",

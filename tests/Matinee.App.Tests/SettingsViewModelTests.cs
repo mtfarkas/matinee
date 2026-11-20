@@ -191,11 +191,16 @@ public sealed class SettingsViewModelTests : IDisposable
     public async Task AboutCheckSaysNothingExtraWhenAnUpdateIsAvailable()
     {
         using var f = new ShellFixture();
-        var vm = new SettingsViewModel(f.Context with { Updates = UpdatesOver("0.7.0", online: true) });
+        var updates = UpdatesOver("0.7.0", online: true);
+        var offers = new List<UpdateOffer>();
+        updates.Offered += offers.Add;
+        var vm = new SettingsViewModel(f.Context with { Updates = updates });
 
         await vm.CheckForUpdatesCommand.ExecuteAsync(null);
 
         Assert.Null(vm.UpdateResult);
+        // Offered as the user's own check, so a banner hidden with "Later" shows it again.
+        Assert.True(offers[^1].Manual);
     }
 
     [Fact]

@@ -17,8 +17,11 @@ public enum UpdateBlocker
     SharedFolder,
 }
 
-/// <summary>An update the user can be offered: the signed check result and what, if anything, stops it being installed from here.</summary>
-public sealed record UpdateOffer(AppVersion Version, UpdateBlocker Blocker, CheckResult.Available Check);
+/// <summary>
+/// An update the user can be offered: the signed check result and what, if anything, stops it being installed from
+/// here. <see cref="Manual"/> when it answers the user's own "Check for updates".
+/// </summary>
+public sealed record UpdateOffer(AppVersion Version, UpdateBlocker Blocker, CheckResult.Available Check, bool Manual = false);
 
 /// <summary>A downloaded, verified package with the signed manifest and signature that came with it, ready for the updater.</summary>
 public sealed record StagedUpdate(AppVersion Version, string Package, string Manifest, string Signature);
@@ -97,6 +100,18 @@ public sealed class UpdateService(
     /// <summary>Checks now. Callers that arrive while a check is running share its result (and its single <see cref="Offered"/>).</summary>
     public Task<CheckResult> CheckNowAsync(CancellationToken ct) =>
         Share(_checks, "check", CheckAsync, ct);
+
+    /// <summary>
+    /// The user's "Check for updates": checks as <see cref="CheckNowAsync"/> does, and offers an update it finds once
+    /// more as <see cref="UpdateOffer.Manual"/>, so a banner hidden with "Later" shows it again.
+    /// </summary>
+    public async Task<CheckResult> CheckForUserAsync(CancellationToken ct)
+    {
+        var result = await CheckNowAsync(ct).ConfigureAwait(false);
+        if (result is CheckResult.Available available)
+            Raise(new UpdateOffer(available.Manifest.Version, ComputeBlocker(), available, Manual: true));
+        return result;
+    }
 
     private async Task<CheckResult> CheckAsync(CancellationToken ct)
     {

@@ -10,7 +10,8 @@ public enum BannerState { Hidden, Available, Downloading, Blocked, Failed }
 /// <summary>
 /// The "Matinee x is available" strip. It listens to the update service, shows the offer, downloads on "Update now"
 /// (waiting for a video to be closed before it hands over), and tells the app to exit once the updater has started.
-/// "Later" hides it for the rest of this run, whatever the service offers afterwards.
+/// "Later" hides it for the rest of this run, whatever the service offers afterwards, until the user asks with
+/// "Check for updates" (a <see cref="UpdateOffer.Manual"/> offer).
 /// </summary>
 public sealed partial class UpdateBannerViewModel : ObservableObject
 {
@@ -68,9 +69,17 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
 
     private void OnOffered(UpdateOffer offer) => _ui.Run(() => Show(offer));
 
-    /// <summary>Shows an offer, unless one for this version is already shown or the user said "Later". Not while downloading.</summary>
+    /// <summary>
+    /// Shows an offer, unless one for this version is already shown or the user said "Later". Not while downloading.
+    /// A manual offer brings a hidden banner back; one that is showing stays as it is.
+    /// </summary>
     internal void Show(UpdateOffer offer)
     {
+        if (offer.Manual && State == BannerState.Hidden)
+        {
+            _dismissed = false;
+            _shown = null;
+        }
         if (_dismissed || State == BannerState.Downloading || _shown == offer.Version) return;
         _shown = offer.Version;
         _offer = offer;
