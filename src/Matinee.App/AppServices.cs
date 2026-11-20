@@ -189,9 +189,45 @@ public sealed class AppServices
         {
             PlayerFactory = CreateMpvPlayer,
             KeepAwake = _keepAwake,
+            TrickplayFactory = (r, p) => CreatePreviews(server, r, p),
         };
         player.Failed += message => Log.Write("playback", message);
         return player;
+    }
+
+    /// <summary>Preview frames are 320 px wide: sharp enough for the 240 px thumbnail at 125 %, and 120 of them fit the
+    /// 40 MB frame budget.</summary>
+    private const int PreviewWidth = 320;
+
+    /// <summary>The server's trickplay tiles when it has them (no hidden mpv then); otherwise a hidden mpv makes frames,
+    /// with a coarse background pass. Null when the hidden mpv can't start (previews just stay off).</summary>
+    private Playback.TrickplayService? CreatePreviews(IMediaServer server, PlayRequest request, IPlayer player)
+    {
+        var source = request.Source;
+        Playback.IFrameSource frames;
+        if (source.Trickplay is { } manifest)
+        {
+            frames = new Playback.ServerTileFrameSource(server, source.ItemId, source.MediaSourceId, manifest);
+        }
+        else
+        {
+            try
+            {
+                frames = new Playback.GrabberFrameSource(MpvFrameGrabber.Create(line => Log.Write("mpv", line)),
+                    source.StreamUri, source.RequestHeaders, PreviewWidth);
+            }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or MpvException)
+            {
+                Log.Write("trickplay", e);
+                return null;
+            }
+        }
+        // How many seconds the player's cache holds at this file's bitrate: nearly that much ahead means it's full.
+        double? cacheSeconds = source.Bitrate is > 0 and var bitrate ? Settings.Load().CacheMiB * 8.0 * 1024 * 1024 / bitrate : null;
+        return new Playback.TrickplayService(frames, source.Duration, player, Time, action => Dispatcher.UIThread.Post(action),
+            coarsePass: source.Trickplay is null,
+            cacheFull: state => cacheSeconds is { } seconds && state.BufferedAhead?.TotalSeconds >= 0.9 * seconds,
+            log: e => Log.Write("trickplay", e));
     }
 
     private IPlayer CreateMpvPlayer(nint videoWindow)

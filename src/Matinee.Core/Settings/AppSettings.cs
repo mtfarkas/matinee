@@ -18,6 +18,9 @@ public sealed record AppSettings
     /// <summary>mpv <c>hwdec</c>: <c>auto-safe</c> when on, <c>no</c> when off.</summary>
     public bool HardwareDecoding { get; init; } = true;
 
+    /// <summary>Thumbnails above the seek bar on hover (the server's trickplay images, or frames Matinee makes).</summary>
+    public bool SeekBarPreviews { get; init; } = true;
+
     /// <summary>mpv <c>sub-scale</c>.</summary>
     public double SubtitleScale { get; init; } = 1.0;
 
@@ -42,6 +45,7 @@ public sealed record AppSettings
         && SeekStepSeconds == other.SeekStepSeconds
         && AutoplayNext == other.AutoplayNext
         && HardwareDecoding == other.HardwareDecoding
+        && SeekBarPreviews == other.SeekBarPreviews
         && SubtitleScale.Equals(other.SubtitleScale)
         && CacheMiB == other.CacheMiB
         && Volume == other.Volume
@@ -49,7 +53,7 @@ public sealed record AppSettings
         && OutroKeywords.SequenceEqual(other.OutroKeywords);
 
     public override int GetHashCode() =>
-        HashCode.Combine(DefaultTracks, SeekStepSeconds, AutoplayNext, HardwareDecoding, SubtitleScale, CacheMiB, Volume);
+        HashCode.Combine(DefaultTracks, SeekStepSeconds, AutoplayNext, HardwareDecoding, SeekBarPreviews, SubtitleScale, CacheMiB, Volume);
 }
 
 /// <summary>The range every setting is clamped to when loaded (a hand edit or an older version can hold anything).</summary>

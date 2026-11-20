@@ -211,4 +211,15 @@ public sealed class SettingsStoreTests : IDisposable
         await update;
         Assert.Equal(30, store.Load().SeekStepSeconds);
     }
+
+    [Fact]
+    public async Task SeekBarPreviewsDefaultOnAndRoundTrip()
+    {
+        Assert.True(new SettingsStore(_dir).Load().SeekBarPreviews);
+
+        await new SettingsStore(_dir).SaveAsync(AppSettings.Default with { SeekBarPreviews = false }, CancellationToken.None);
+
+        Assert.False(new SettingsStore(_dir).Load().SeekBarPreviews);
+        Assert.NotEqual(AppSettings.Default, new SettingsStore(_dir).Load());
+    }
 }

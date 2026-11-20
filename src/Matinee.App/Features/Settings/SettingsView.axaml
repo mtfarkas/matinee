@@ -51,6 +51,13 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding HardwareDecoding}" OnContent="" OffContent="" />
           </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="Seek bar previews" />
+              <TextBlock Classes="caption" Text="Thumbnails when you hover the seek bar. Reads a little extra from the server." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding SeekBarPreviews}" OnContent="" OffContent="" />
+          </Grid>
         </StackPanel>
       </Border>
 

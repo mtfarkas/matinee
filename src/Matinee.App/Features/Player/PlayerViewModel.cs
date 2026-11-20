@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Avalonia.Input;
 using Matinee.App.Features.Details;
 using Matinee.App.Formatting;
+using Matinee.App.Diagnostics;
 using Matinee.Core;
 using Matinee.Core.Playback;
 using Matinee.Core.Settings;
@@ -272,6 +273,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _hideTimer?.Dispose();
         _noticeTimer?.Dispose();
         KeepAwake?.Set(false);
+        await StopPreviewsAsync();
         if (_session is not null) await _session.StopAsync();
         if (_player is not null)
         {
@@ -453,20 +455,112 @@ public sealed partial class PlayerViewModel : ObservableObject
         _noticeTimer = _time.CreateTimer(_ => _post(() => Notice = null), null, NoticeFor, Timeout.InfiniteTimeSpan);
     }
 
-    /// <summary>A new file starts with no delay (the player resets mpv's on every load).</summary>
-    private void ResetDelaysFor(string itemId)
+    /// <summary>A new file starts with no delay (the player resets mpv's on every load) and its own previews.</summary>
+    private void OnItemChanged(PlayRequest current)
     {
-        if (itemId == _delayItemId) return;
-        _delayItemId = itemId;
+        if (current.Item.Id == _delayItemId) return;
+        _delayItemId = current.Item.Id;
         _subtitleDelay = _audioDelay = TimeSpan.Zero;
+        RestartPreviews(current);
     }
+
+    // ---- Seek-bar previews ----
+
+    private Playback.TrickplayService? _previews;
+    private TimeSpan? _hoverPosition;
+    private bool _exactShown;
+
+    /// <summary>Makes the previews for one video (the app wires the server's tiles or the hidden mpv). Not called when
+    /// the "Seek bar previews" setting is off.</summary>
+    public Func<PlayRequest, IPlayer, Playback.TrickplayService?>? TrickplayFactory { get; init; }
+
+    /// <summary>Turns a preview frame into an image; the default makes a bitmap (tests swap it).</summary>
+    public Func<Core.Trickplay.VideoFrame, Avalonia.Media.IImage?> FrameToImage { get; init; } = Playback.FrameImages.ToBitmap;
+
+    [ObservableProperty] public partial bool PreviewVisible { get; private set; }
+    [ObservableProperty] public partial string? PreviewTime { get; private set; }
+
+    /// <summary>Where along the bar (0–1) the preview sits.</summary>
+    [ObservableProperty] public partial double PreviewFraction { get; private set; }
+
+    /// <summary>The thumbnail, or null while none is near (only the time shows).</summary>
+    [ObservableProperty] public partial Avalonia.Media.IImage? Preview { get; private set; }
+
+    private void RestartPreviews(PlayRequest current)
+    {
+        StopPreviews();
+        if (_player is null || TrickplayFactory is null || !_settings.Load().SeekBarPreviews || _close is not null) return;
+        var previews = TrickplayFactory(current, _player);
+        if (previews is null) return;
+        _previews = previews;
+        previews.FrameReady += (frame, exact) => OnPreviewFrame(previews, frame, exact);
+        previews.Failed += () =>
+        {
+            if (_previews != previews) return;
+            StopPreviews(); // previews are off for this video; the time label stays
+        };
+        previews.Start();
+    }
+
+    private void StopPreviews() => StopPreviewsAsync().Forget();
+
+    private Task StopPreviewsAsync()
+    {
+        var old = _previews;
+        _previews = null;
+        Preview = null;
+        _exactShown = false;
+        return old?.DisposeAsync().AsTask() ?? Task.CompletedTask;
+    }
+
+    /// <summary>The pointer is over the seek bar at <paramref name="fraction"/> (null: it left). The time always
+    /// shows; the image is the nearest frame made so far, then the exact one when it arrives.</summary>
+    [RelayCommand]
+    private void SeekHover(double? fraction) => OnSeekHover(fraction);
+
+    /// <summary>What the seek bar's hover command does (callable directly).</summary>
+    public void OnSeekHover(double? fraction)
+    {
+        if (fraction is not { } f || DurationSeconds <= 0)
+        {
+            PreviewVisible = false;
+            _hoverPosition = null;
+            _previews?.Hover(null);
+            return;
+        }
+        var position = TimeSpan.FromSeconds(DurationSeconds * Math.Clamp(f, 0, 1));
+        _hoverPosition = position;
+        _exactShown = false;
+        PreviewFraction = f;
+        PreviewTime = Labels.Position(position);
+        PreviewVisible = true;
+        if (_previews is null) return;
+        ShowFrame(_previews.Nearest(position));
+        _previews.Hover(position);
+    }
+
+    private void OnPreviewFrame(Playback.TrickplayService source, Core.Trickplay.VideoFrame frame, bool exact)
+    {
+        if (source != _previews || _hoverPosition is not { } at) return;
+        if (exact)
+        {
+            _exactShown = true;
+            ShowFrame(frame);
+        }
+        else if (!_exactShown)
+        {
+            ShowFrame(source.Nearest(at)); // a coarse frame arrived: maybe a closer one now
+        }
+    }
+
+    private void ShowFrame(Core.Trickplay.VideoFrame? frame) => Preview = frame is null ? null : FrameToImage(frame);
 
     // ---- From the session ----
 
     private void OnSessionChanged()
     {
         if (_session is null) return;
-        ResetDelaysFor(_session.Current.Item.Id);
+        OnItemChanged(_session.Current);
         ShowItem(_session.Current);
         Tracks.Show(_session.Tracks);
         SkipLabel = _session.ActiveSegment?.Kind switch

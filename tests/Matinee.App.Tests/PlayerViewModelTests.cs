@@ -647,4 +647,103 @@ public sealed class PlayerViewModelTests : IDisposable
         await start;
         Assert.True(awake.Last);
     }
+
+    private sealed class NoFrames : Matinee.App.Playback.IFrameSource
+    {
+        public long LastReadBytes => -1;
+        public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
+            Task.Delay(Timeout.Infinite, ct).ContinueWith<Core.Trickplay.VideoFrame>(_ => throw new OperationCanceledException(ct), ct);
+        public bool Disposed { get; private set; }
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private (PlayerViewModel Vm, List<(PlayRequest Request, NoFrames Source)> Made) WithPreviews()
+    {
+        var made = new List<(PlayRequest, NoFrames)>();
+        var request = new PlayRequest(E1, Source(E1.Id), new TrackSelection(1, 3), TimeSpan.Zero);
+        var vm = new PlayerViewModel(
+            request,
+            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
+                _memory, _settings.Load, _time, a => a()),
+            _settings, _time, a => a())
+        {
+            TrickplayFactory = (r, player) =>
+            {
+                var source = new NoFrames();
+                made.Add((r, source));
+                return new Matinee.App.Playback.TrickplayService(source, r.Source.Duration, player, _time, a => a(), coarsePass: false);
+            },
+        };
+        return (vm, made);
+    }
+
+    [Fact]
+    public async Task PreviewsStartWithPlaybackAndStopOnClose()
+    {
+        var (vm, made) = WithPreviews();
+
+        await vm.StartAsync(_player);
+        Assert.Single(made);
+
+        await vm.CloseAsync();
+        Assert.True(made[0].Source.Disposed);
+    }
+
+    [Fact]
+    public async Task SettingOffMeansNoService()
+    {
+        await _settings.SaveAsync(AppSettings.Default with { SeekBarPreviews = false }, CancellationToken.None);
+        var (vm, made) = WithPreviews();
+
+        await vm.StartAsync(_player);
+
+        Assert.Empty(made);
+    }
+
+    [Fact]
+    public async Task NextEpisodeGetsItsOwnPreviews()
+    {
+        var (vm, made) = WithPreviews();
+        await vm.StartAsync(_player);
+        Emit(s => s with { Position = TimeSpan.FromMinutes(24), Duration = TimeSpan.FromMinutes(24) });
+        _player.RaiseEnded();
+        await Task.Yield();
+        _time.Advance(TimeSpan.FromSeconds(10));
+        await Task.Yield();
+
+        Assert.Equal(["ep1", "ep2"], made.Select(m => m.Request.Item.Id));
+        Assert.True(made[0].Source.Disposed);
+    }
+
+    [Fact]
+    public async Task PreviewTimeFollowsHover()
+    {
+        var (vm, _) = WithPreviews();
+        await vm.StartAsync(_player);
+
+        vm.OnSeekHover(0.5);
+        Assert.True(vm.PreviewVisible);
+        Assert.Equal("12:00", vm.PreviewTime); // half of 24 minutes
+        Assert.Equal(0.5, vm.PreviewFraction);
+        Assert.Null(vm.Preview); // nothing made yet: only the time shows
+
+        vm.OnSeekHover(null);
+        Assert.False(vm.PreviewVisible);
+    }
+
+    [Fact]
+    public async Task HoverShowsTimeEvenWithPreviewsOff()
+    {
+        await _settings.SaveAsync(AppSettings.Default with { SeekBarPreviews = false }, CancellationToken.None);
+        var vm = await Started();
+
+        vm.OnSeekHover(0.25);
+
+        Assert.True(vm.PreviewVisible);
+        Assert.Equal("6:00", vm.PreviewTime);
+    }
 }

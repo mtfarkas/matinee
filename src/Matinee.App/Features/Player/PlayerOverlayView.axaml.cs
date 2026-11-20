@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -67,11 +68,25 @@ public partial class PlayerOverlayView : UserControl
                 EpisodesFlyout.Hide();
                 TracksFlyout.Hide();
                 break;
+            case nameof(PlayerViewModel.PreviewFraction) or nameof(PlayerViewModel.PreviewVisible):
+                PlacePreview();
+                break;
             case nameof(PlayerViewModel.ControlsVisible):
                 // The cursor hides with the controls.
                 RootGrid.Cursor = _vm is { ControlsVisible: false } ? Hidden : null;
                 break;
         }
+    }
+
+    /// <summary>Centres the preview over the pointer's spot on the seek bar, kept within the bar, just above it.</summary>
+    private void PlacePreview()
+    {
+        if (_vm is not { PreviewVisible: true } || SeekBarControl.TranslatePoint(default, RootGrid) is not { } barTopLeft) return;
+        var width = PreviewBox.Width;
+        var barWidth = SeekBarControl.Bounds.Width;
+        var left = barTopLeft.X + Math.Clamp(_vm.PreviewFraction * barWidth - width / 2, 0, Math.Max(0, barWidth - width));
+        var bottom = RootGrid.Bounds.Height - barTopLeft.Y + 8;
+        PreviewBox.Margin = new Thickness(left, 0, 0, bottom);
     }
 
     private void OnEpisodeClick(object? sender, RoutedEventArgs e)

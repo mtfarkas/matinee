@@ -171,6 +171,7 @@
       </Border.Background>
       <StackPanel Spacing="6">
         <p:SeekBar Value="{Binding Progress}" Buffered="{Binding BufferedUntil}" Marks="{Binding Marks}"
+                   x:Name="SeekBarControl" HoverCommand="{Binding SeekHoverCommand}"
                    DurationSeconds="{Binding DurationSeconds}" SeekCommand="{Binding SeekToCommand}" />
         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto">
           <Button Grid.Column="0" Classes="player" Command="{Binding TogglePauseCommand}" ToolTip.Tip="Play/pause (Space)">
@@ -225,6 +226,19 @@
           <Button Classes="plain" Content="Cancel" Command="{Binding CancelUpNextCommand}" IsVisible="{Binding HasCountdown}" />
           <Button Classes="plain" Content="Close" Command="{Binding CloseCommand}" />
         </StackPanel>
+      </StackPanel>
+    </Border>
+    <!-- Seek-bar preview: thumbnail (when one is near) and the time, above the pointer; placed from code. -->
+    <Border x:Name="PreviewBox" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="240" IsHitTestVisible="False"
+            IsVisible="{Binding PreviewVisible}">
+      <StackPanel Spacing="6" HorizontalAlignment="Center">
+        <Border CornerRadius="{DynamicResource CardRadius}" ClipToBounds="True" Background="#99000000"
+                IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Image Source="{Binding Preview}" Width="240" Stretch="Uniform" />
+        </Border>
+        <Border HorizontalAlignment="Center" Background="#99000000" CornerRadius="{DynamicResource ControlRadius}" Padding="10,4">
+          <TextBlock Classes="onVideo" Text="{Binding PreviewTime}" />
+        </Border>
       </StackPanel>
     </Border>
   </Grid>
