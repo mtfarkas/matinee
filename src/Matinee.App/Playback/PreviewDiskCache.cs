@@ -31,8 +31,14 @@ public interface IPreviewStore
 /// </summary>
 public sealed class PreviewDiskCache(string directory)
 {
-    /// <summary>The store for <paramref name="key"/>, marked as just played, after trimming the others to
-    /// <paramref name="limitBytes"/>.</summary>
+    /// <summary>Test hook: runs before each folder is deleted (a test makes the disk slow).</summary>
+    internal Action<string>? BeforeDelete { get; set; }
+
+    /// <summary>The trim started last (tests await it).</summary>
+    internal Task Trimmed { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The store for <paramref name="key"/>, marked as just played; the others are trimmed to
+    /// <paramref name="limitBytes"/> in the background.</summary>
     public IPreviewStore Open(PreviewCacheKey key, long limitBytes)
     {
         var folder = Path.Combine(directory, key.FolderName);
@@ -44,8 +50,18 @@ public sealed class PreviewDiskCache(string directory)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
         }
-        Trim(limitBytes, key);
+        TrimAsync(limitBytes, key); // deleting other videos' files can take a while: never on the caller's thread
         return new Store(folder);
+    }
+
+    private readonly Lock _trimGate = new();
+
+    /// <summary><see cref="Trim"/> on a background thread, one trim at a time, in call order. Never faults.</summary>
+    public Task TrimAsync(long limitBytes, PreviewCacheKey? keep = null)
+    {
+        lock (_trimGate)
+            return Trimmed = Trimmed.ContinueWith(_ => Trim(limitBytes, keep), CancellationToken.None,
+                TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
     /// <summary>Deletes whole videos, least recently played first, until the total is at most
@@ -60,6 +76,7 @@ public sealed class PreviewDiskCache(string directory)
             if (keep is not null && Path.GetFileName(path) == keep.FolderName) continue;
             try
             {
+                BeforeDelete?.Invoke(path);
                 Directory.Delete(path, recursive: true);
                 total -= bytes;
             }

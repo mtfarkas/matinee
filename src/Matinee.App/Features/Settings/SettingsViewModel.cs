@@ -129,7 +129,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     {
         if (_loading) return;
         Save(s => s with { PreviewStorageMiB = value });
-        context.Previews?.Trim(value * 1024L * 1024);
+        context.Previews?.TrimAsync(value * 1024L * 1024); // in the background: it can delete thousands of files
     }
     partial void OnSubtitleSizePercentChanged(int value) => Save(s => s with { SubtitleScale = value / 100.0 });
 

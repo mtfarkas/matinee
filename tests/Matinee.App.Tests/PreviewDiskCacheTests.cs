@@ -110,7 +110,7 @@ public sealed class PreviewDiskCacheTests : IDisposable
     }
 
     [Fact]
-    public void OpenMarksTheVideoAsJustPlayedAndTrimsTheRest()
+    public async Task OpenMarksTheVideoAsJustPlayedAndTrimsTheRest()
     {
         var cache = new PreviewDiskCache(_dir.Path);
         cache.Open(Key("a"), 200 * MiB).Save(0, Jpeg((int)MiB));
@@ -119,6 +119,7 @@ public sealed class PreviewDiskCacheTests : IDisposable
         Age(Key("b"), 5);
 
         cache.Open(Key("a"), (long)(1.5 * MiB)); // a is now the newest: b goes
+        await cache.Trimmed;
 
         Assert.True(Directory.Exists(Folder(Key("a"))));
         Assert.False(Directory.Exists(Folder(Key("b"))));
@@ -140,5 +141,25 @@ public sealed class PreviewDiskCacheTests : IDisposable
         var cache = new PreviewDiskCache(Path.Combine(_dir.Path, "never-made"));
         Assert.Equal(0, cache.TotalBytes());
         cache.Trim(0);
+    }
+
+    [Fact]
+    public async Task OpenDoesNotWaitForTheTrim()
+    {
+        var cache = new PreviewDiskCache(_dir.Path);
+        cache.Open(Key("old"), 200 * MiB).Save(0, Jpeg((int)MiB));
+        Age(Key("old"), 10);
+        await cache.Trimmed;
+        using var release = new ManualResetEventSlim();
+        cache.BeforeDelete = _ => release.Wait(TimeSpan.FromSeconds(10)); // a slow disk
+
+        var open = Task.Run(() => cache.Open(Key("new"), 0)); // everything but "new" must go
+        var returned = await Task.WhenAny(open, Task.Delay(TimeSpan.FromSeconds(2))) == open;
+        release.Set();
+        await cache.Trimmed;
+
+        Assert.True(returned, "Open waited for the deletes");
+        Assert.False(Directory.Exists(Folder(Key("old"))));
+        Assert.True(Directory.Exists(Folder(Key("new"))));
     }
 }

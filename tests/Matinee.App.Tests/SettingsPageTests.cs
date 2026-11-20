@@ -282,6 +282,7 @@ public sealed class SettingsPageTests : IDisposable
         await page.OnNavigatedToAsync(CancellationToken.None);
 
         page.PreviewStorageMiB = 50;
+        await cache.Trimmed;
 
         Assert.True(cache.TotalBytes() <= 50 * MiB, $"{cache.TotalBytes()} bytes left");
         Assert.False(Directory.Exists(Path.Combine(_f.DataDirectory, "trickplay",
@@ -306,5 +307,27 @@ public sealed class SettingsPageTests : IDisposable
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.True(advisory.IsVisible);
         window.Close();
+    }
+
+    [Fact]
+    public async Task LoweringTheStorageDoesNotWaitForTheDeletes()
+    {
+        var cache = new Playback.PreviewDiskCache(Path.Combine(_f.DataDirectory, "trickplay"));
+        var bytes = new byte[2 * 1024 * 1024];
+        (bytes[0], bytes[1], bytes[^2], bytes[^1]) = ((byte)0xFF, (byte)0xD8, (byte)0xFF, (byte)0xD9);
+        for (var i = 0; i < 30; i++) cache.Open(new Playback.PreviewCacheKey($"v{i}", "ms", TimeSpan.FromMinutes(24), null), long.MaxValue).Save(0, bytes);
+        await cache.Trimmed;
+        using var release = new ManualResetEventSlim();
+        cache.BeforeDelete = _ => release.Wait(TimeSpan.FromSeconds(10));
+        var page = new SettingsViewModel(_f.Context with { Previews = cache });
+        await page.OnNavigatedToAsync(CancellationToken.None);
+
+        var set = Task.Run(() => page.PreviewStorageMiB = 50);
+        var returned = await Task.WhenAny(set, Task.Delay(TimeSpan.FromSeconds(2))) == set;
+        release.Set();
+        await cache.Trimmed;
+
+        Assert.True(returned, "the setting waited for the deletes");
+        Assert.True(cache.TotalBytes() <= 50L * 1024 * 1024);
     }
 }
