@@ -52,7 +52,7 @@ public sealed class UpdateFlowTests : IDisposable
     }
 
     /// <summary>A signed release of <paramref name="version"/> staged in the data folder, as the app hands it over.</summary>
-    private UpdaterArgs Release(string version, bool tamper = false)
+    private UpdaterArgs Release(string version, bool tamper = false, string? listVersion = null)
     {
         var folder = Path.Combine(Data, "updates", version);
         Directory.CreateDirectory(folder);
@@ -62,7 +62,7 @@ public sealed class UpdateFlowTests : IDisposable
             Entry(archive, "Matinee/Matinee.exe", "exe " + version);
             Entry(archive, "Matinee/lib/a.dll", "dll " + version);
             Entry(archive, "Matinee/lib/b.dll", "new in " + version);
-            Entry(archive, "Matinee/" + FileList.Name, $"version={version}\nMatinee.exe\nlib/a.dll\nlib/b.dll\n");
+            Entry(archive, "Matinee/" + FileList.Name, $"version={listVersion ?? version}\nMatinee.exe\nlib/a.dll\nlib/b.dll\n");
         }
 
         var bytes = File.ReadAllBytes(zip);
@@ -161,7 +161,7 @@ public sealed class UpdateFlowTests : IDisposable
         Assert.Contains("didn't pass its check", Assert.Single(_fake.Errors).Text);
         AssertOldVersionInPlace();
         Assert.Equal(["Matinee"], Siblings());
-        Assert.Empty(_fake.Started);
+        Assert.Equal([Exe], _fake.Started);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public sealed class UpdateFlowTests : IDisposable
         Assert.Single(_fake.Errors);
         AssertOldVersionInPlace();
         Assert.Equal(["Matinee"], Siblings());
-        Assert.Empty(_fake.Started);
+        Assert.Equal([Exe], _fake.Started);
     }
 
     [Fact]
@@ -210,6 +210,42 @@ public sealed class UpdateFlowTests : IDisposable
         AssertOldVersionInPlace();
         Assert.Equal("mine", File.ReadAllText(Path.Combine(Install, "notes.txt")));
         Assert.Equal(["Matinee"], Siblings());
+        Assert.Equal([Exe], _fake.Started);
+    }
+
+    [Fact]
+    public void APackageStagingRejectsKeepsThePreviousVersion()
+    {
+        // Signed and hashed correctly, but its file list names another version: only staging can tell.
+        var args = Release("0.7.0", listVersion: "0.6.9");
+
+        var code = UpdateFlow.RunUpdate(args, Host);
+
+        Assert.Equal(1, code);
+        var error = Assert.Single(_fake.Errors).Text;
+        Assert.Contains("didn't pass its check", error);
+        Assert.Contains("still in place", error);
+        AssertOldVersionInPlace();
+        Assert.Equal(["Matinee"], Siblings());
+        Assert.Equal([Exe], _fake.Started);
+    }
+
+    [Fact]
+    public void AFailedExtractionKeepsThePreviousVersion()
+    {
+        // A file where the staging folder goes: creating the folder fails, as a full disk would.
+        var args = Release("0.7.0");
+        var blocker = Path.Combine(Apps, "Matinee.new-0.7.0");
+        File.WriteAllText(blocker, "not a folder");
+
+        var code = UpdateFlow.RunUpdate(args, Host);
+
+        Assert.Equal(1, code);
+        Assert.Contains("still in place", Assert.Single(_fake.Errors).Text);
+        AssertOldVersionInPlace();
+        Assert.Empty(Directory.GetDirectories(Apps, "Matinee.new-*"));
+        Assert.True(File.Exists(blocker));
+        Assert.Equal([Exe], _fake.Started);
     }
 
     [Fact]
@@ -293,6 +329,25 @@ public sealed class UpdateFlowTests : IDisposable
         Assert.Single(_fake.Errors);
         Assert.True(Directory.Exists(Path.Combine(Data, "updates")));
         Assert.Empty(_fake.VersionUpdates);
+    }
+
+    [Fact]
+    public void FailedStartOfAFreshInstallSaysWhereTheNewFilesWent()
+    {
+        Directory.Delete(Install, true);
+        Directory.CreateDirectory(Install);
+        Directory.CreateDirectory(Path.Combine(Apps, "Matinee.failed"));
+        var args = Release("0.7.0");
+        _fake.Launches.Enqueue(LaunchOutcome.Failed);
+
+        var code = UpdateFlow.RunUpdate(args, Host);
+
+        Assert.Equal(1, code);
+        var error = Assert.Single(_fake.Errors).Text;
+        Assert.DoesNotContain("previous version", error);
+        Assert.Contains("The new files were moved to " + Path.Combine(Apps, "Matinee.failed-2") + ".", error);
+        Assert.Equal("exe 0.7.0", File.ReadAllText(Path.Combine(Apps, "Matinee.failed-2", "Matinee.exe")));
+        Assert.Equal([Exe], _fake.Started);
     }
 
     [Fact]

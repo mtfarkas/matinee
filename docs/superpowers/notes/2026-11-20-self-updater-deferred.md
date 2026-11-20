@@ -1,32 +1,47 @@
 # Self-updater — deferred items
 
-**Status:** open: 1–7 (from Task 6). Task 12 adds the manual Windows checks here.
+**Status:** open: 1–9 (from Task 6). Task 12 adds the manual Windows checks here.
 
 ## From Task 6 (updater exe, update/swap/rollback modes)
 
-1. **ILCompiler version pinned in the updater project.** `src/Matinee.Updater/Matinee.Updater.csproj` (the
-   `KnownILCompilerPack` update). SDK 10.0.401 picks `Microsoft.DotNet.ILCompiler` 10.0.12, which has advisory
-   GHSA-p3jp-9v83-76w9; NuGet audit fails the restore. The project raises the pack to 10.0.15 through the SDK's own
-   item (an explicit `PackageReference` breaks publish: "PrivateSdkAssemblies ItemGroup is required"). Users notice
+1. **ILCompiler version pinned in the updater project.** `src/Matinee.Updater/Matinee.Updater.csproj:16`. SDK
+   10.0.401 picks `Microsoft.DotNet.ILCompiler` 10.0.12, which has advisory GHSA-p3jp-9v83-76w9, and NuGet audit fails
+   the restore. The project raises the pack to 10.0.15 through the SDK's own `KnownILCompilerPack` item. An explicit
+   `PackageReference` breaks publish ("PrivateSdkAssemblies ItemGroup is required"). What the user would notice:
    nothing. Fix: move `global.json` to an SDK that bundles a fixed ILCompiler, then delete the override.
-2. **AOT publish of the updater not run to the end locally.** The dev machine has no C++ linker ("Platform linker not
-   found"); ILC itself ran with 10.0.15. Task 9 (publish into the package) must confirm a full `dotnet publish -r
-   win-x64` on a machine or runner with the C++ build tools.
-3. **Updater tests not built on Linux locally** (no WSL/Docker on the dev machine). The CI `portable` job now runs
-   `tests/Matinee.Updater.Tests`; its first run is the check.
-4. **`rollback` mode requires `--result` but never writes it.** `src/Matinee.Update/UpdaterArgs.cs` (Modes table) and
-   `src/Matinee.Updater/UpdateFlow.cs` `RollBack`. The outer updater passes a temp path that stays unused; the exit
-   code is the result. Users notice nothing. Fix: drop `--result` from rollback's required options, or have
+2. **The updater's AOT publish has not been run to the end locally.** `src/Matinee.Updater/Matinee.Updater.csproj`.
+   The dev machine has no C++ linker ("Platform linker not found"); the AOT compiler itself ran with 10.0.15. What the
+   user would notice: if the publish is broken, the release has no updater, and neither "Update now" nor setup works.
+   Fix: Task 9 (publish into the package) must confirm a full `dotnet publish -r win-x64` on a machine or runner with
+   the C++ build tools.
+3. **The updater tests have not been built on Linux locally** (no WSL or Docker on the dev machine).
+   `.github/workflows/ci.yml:50`. What the user would notice: nothing. A Linux-only compile error (CA1416) or a path
+   difference would turn the CI `portable` job red. Fix: the first CI run is the check. If it fails, guard the
+   offending code with `[SupportedOSPlatform("windows")]`.
+4. **`rollback` mode requires `--result` but never writes it.** `src/Matinee.Update/UpdaterArgs.cs:26` and
+   `src/Matinee.Updater/UpdateFlow.cs:287`. The outer updater passes a temp path that stays unused; the exit code is
+   the result. What the user would notice: nothing. Fix: drop `--result` from rollback's required options, or have
    `RunRollback` write a marker.
 5. **Elevation is decided with `InstallFolder.IsWritable(install)`, which is false for a missing folder.**
-   `src/Matinee.Updater/UpdateFlow.cs` `RunUpdate` (`h.IsWritable(install)`). For update mode the folder always
-   exists. Setup's fresh install into a not-yet-created folder (Task 7) would always ask for admin. Fix in Task 7:
+   `src/Matinee.Updater/UpdateFlow.cs:47`. For update mode the folder always exists. What the user would notice:
+   setup's fresh install into a folder that doesn't exist yet (Task 7) would always ask for admin. Fix in Task 7:
    probe the nearest existing ancestor when the folder is missing.
-6. **Downgrade check uses the installed file list's version, not `Matinee.exe`'s file version** (spec "Update mode"
-   step 2). `src/Matinee.Updater/UpdateVerification.cs`. Chosen by the controller's ruling: the list is written by the
-   same package as the exe, works cross-platform, and the folder must have a valid list to be updated at all. Owner
-   may confirm.
+6. **The downgrade check uses the installed file list's version, not `Matinee.exe`'s file version** (spec "Update
+   mode" step 2). `src/Matinee.Updater/UpdateVerification.cs:71`. This follows the controller's ruling: the list is
+   written by the same package as the exe, works cross-platform, and the folder must have a valid list to be updated
+   at all. What the user would notice: nothing. Fix: none planned; the owner may confirm.
 7. **If the elevated swap succeeds but its result file can't be read, a failed start can't be rolled back.**
-   `src/Matinee.Updater/UpdateFlow.cs` `SwapElevated` / `RollBack`. The user sees "didn't start, and the previous
-   version couldn't be put back" without the folder's path (it is `<install>.old-<version>` beside the install). Fix
-   idea: fall back to looking for the newest `<name>.old-*` sibling that is a Matinee folder.
+   `src/Matinee.Updater/UpdateFlow.cs:247` (read) and `:307` (message). What the user would notice: "didn't start, and
+   the previous version couldn't be put back" without the folder's path, which is `<install>.old-<version>` beside the
+   install. Fix idea: fall back to looking for the newest `<name>.old-*` sibling that is a Matinee folder.
+8. **Time-of-check/time-of-use gap on the package.** `src/Matinee.Updater/UpdateVerification.cs:53`
+   (`PackageCheck.Verify`) and `src/Matinee.Updater/UpdateFlow.cs:209` (`Staging.Extract`). The elevated helper opens
+   the user-writable zip twice, once to hash it and once to extract it. A same-user attacker could swap the file in
+   between. That attacker could already replace the temp copy of the updater, so this grants nothing new, but the
+   helper is meant to trust nothing. What the user would notice: nothing, unless an attacker is present. Fix idea: open
+   the zip once with `FileShare.Read`, then hash and extract from that same handle.
+9. **Untested branches.** The staging cleanup after a failed second rename (`src/Matinee.Updater/UpdateFlow.cs` `SwapHere` generic catch); `src/Matinee.Updater/UpdateFlow.cs:149` and `:160` (`RunRollback` refusing when not elevated,
+   or when the install isn't a Matinee folder); `:137`–`:139` (`RunSwap` swallowing a failed result write); `:94`
+   (the best-effort catch around `Shell.UpdateVersion`). What the user would notice: nothing today; a regression there
+   would go unseen. Fix: add FakeHost tests (a non-elevated host, a mixed install folder, a result path in a missing
+   directory, a Shell that throws).

@@ -29,41 +29,52 @@ public static class UpdateFlow
 
         if (!WaitForMatinee(a.Pid, install, h)) return Cancelled;
 
-        if (!UpdateVerification.TryVerify(Required(a.Manifest, "--manifest"), Required(a.Signature, "--signature"),
-                Required(a.Package, "--package"), install, h.PublicKeyPem, out var update, out var problem))
-        {
-            h.Ui.Error(Title, problem + " " + StillInPlace);
-            return Failed;
-        }
-        var version = update.Manifest.Version;
+        var manifest = Required(a.Manifest, "--manifest");
+        var signature = Required(a.Signature, "--signature");
+        var package = Required(a.Package, "--package");
 
-        var writable = h.IsWritable(install);
+        // The progress window covers the whole job (hashing a large package included); it only shows after 500 ms.
+        VerifiedUpdate? update;
+        string? problem;
+        bool writable = false;
         // Null when the elevated helper swapped but its result couldn't be read: the previous version's whereabouts are unknown.
-        SwapResult? swap;
-        if (writable)
+        SwapResult? swap = null;
+        using (var progress = h.Ui.Progress(Title, "Updating Matinee…"))
         {
-            using (var progress = h.Ui.Progress(Title, "Updating Matinee…"))
-                swap = SwapHere(a.Package!, install, update, progress, out problem);
-            if (swap is null)
+            if (UpdateVerification.TryVerify(manifest, signature, package, install, h.PublicKeyPem, out update, out problem))
             {
-                h.Ui.Error(Title, problem!);
-                return Failed;
+                problem = null;
+                writable = h.IsWritable(install);
+                if (writable) swap = SwapHere(package, install, update, progress, out problem);
+            }
+            else
+            {
+                problem += " " + StillInPlace;
             }
         }
-        else
+        if (problem is not null)
+        {
+            // Matinee closed for the update: bring the version that is still there back (unless the swap lost it).
+            h.Ui.Error(Title, problem);
+            RelaunchIfThere(exe, h);
+            return Failed;
+        }
+        var version = update!.Manifest.Version;
+
+        if (!writable)
         {
             var code = SwapElevated(a, h, out swap);
             if (code is null)
             {
                 h.Ui.Error(Title, $"Matinee {version} wasn't installed, because admin rights weren't given. {StillInPlace} "
                     + "The update is offered again the next time Matinee starts.");
-                h.Processes.StartAndWatch(exe, StartWatch);
+                RelaunchIfThere(exe, h);
                 return Cancelled;
             }
             if (code != Done)
             {
                 // The helper has shown its own error.
-                h.Processes.StartAndWatch(exe, StartWatch);
+                RelaunchIfThere(exe, h);
                 return Failed;
             }
         }
@@ -96,19 +107,25 @@ public static class UpdateFlow
         var install = FullPath(Required(a.Install, "--install"));
         var resultFile = Required(a.ResultFile, "--result");
 
-        if (!UpdateVerification.TryVerify(Required(a.Manifest, "--manifest"), Required(a.Signature, "--signature"),
-                Required(a.Package, "--package"), install, h.PublicKeyPem, out var update, out var problem))
-        {
-            h.Ui.Error(Title, problem + " " + StillInPlace);
-            return Failed;
-        }
+        var manifest = Required(a.Manifest, "--manifest");
+        var signature = Required(a.Signature, "--signature");
+        var package = Required(a.Package, "--package");
 
-        // The outer updater can't delete the old folder after an elevated swap, so the next one does.
-        FolderSwap.DeleteLeftovers(install);
-
-        SwapResult? swap;
+        SwapResult? swap = null;
+        string? problem;
         using (var progress = h.Ui.Progress(Title, "Updating Matinee…"))
-            swap = SwapHere(a.Package!, install, update, progress, out problem);
+        {
+            if (UpdateVerification.TryVerify(manifest, signature, package, install, h.PublicKeyPem, out var update, out problem))
+            {
+                // The outer updater can't delete the old folder after an elevated swap, so the next one does.
+                FolderSwap.DeleteLeftovers(install);
+                swap = SwapHere(package, install, update, progress, out problem);
+            }
+            else
+            {
+                problem += " " + StillInPlace;
+            }
+        }
         if (swap is null)
         {
             h.Ui.Error(Title, problem!);
@@ -252,6 +269,7 @@ public static class UpdateFlow
     {
         var restored = false;
         string? detail = null;
+        var failedBefore = FailedFolders(install);
         if (swap is not null && writable)
         {
             try
@@ -271,9 +289,16 @@ public static class UpdateFlow
                 OldFolder: swap.OldFolder, ResultFile: resultFile)) == Done;
         }
 
-        if (restored)
+        if (restored && swap!.OldFolder.Length == 0)
         {
-            if (swap!.OldFolder.Length > 0) h.Processes.StartAndWatch(Path.Combine(install, ExeName), StartWatch);
+            // A fresh install: there was no previous version, only the new files, now set aside.
+            var failed = FailedFolders(install).Except(failedBefore).FirstOrDefault();
+            h.Ui.Error(Title, $"Matinee couldn't start after installing."
+                + (failed is null ? "" : $" The new files were moved to {failed}."));
+        }
+        else if (restored)
+        {
+            h.Processes.StartAndWatch(Path.Combine(install, ExeName), StartWatch);
             h.Ui.Error(Title, $"Matinee {version} didn't start, so the previous version was put back.");
         }
         else
@@ -283,6 +308,27 @@ public static class UpdateFlow
                 + (detail is null ? "" : "\n\n" + detail));
         }
         return Failed;
+    }
+
+    /// <summary>Starts the Matinee that is in the folder again, if there is one; the outcome is not watched further.</summary>
+    private static void RelaunchIfThere(string exe, UpdaterHost h)
+    {
+        if (File.Exists(exe)) h.Processes.StartAndWatch(exe, StartWatch);
+    }
+
+    /// <summary>The <c>&lt;name&gt;.failed*</c> folders beside the install, where <see cref="FolderSwap.Rollback"/> moves a new version that didn't start.</summary>
+    private static string[] FailedFolders(string install)
+    {
+        try
+        {
+            var parent = Path.GetDirectoryName(install);
+            if (parent is null || !Directory.Exists(parent)) return [];
+            return Directory.GetDirectories(parent, Path.GetFileName(install) + ".failed*");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     private static bool IsOldFolderOf(string old, string install) =>
