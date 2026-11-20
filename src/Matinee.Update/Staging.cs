@@ -31,8 +31,10 @@ public static class Staging
 
     /// <summary>
     /// Extracts the package's <c>Matinee/</c> folder into <c>&lt;parent&gt;\&lt;name&gt;.new-&lt;version&gt;</c> (replacing a
-    /// stale one) and returns that path. Throws <see cref="UpdateCheckException"/> ("package") for entries that escape
-    /// the folder, a missing <c>Matinee.exe</c>, or a file list of another version. A failed extraction leaves nothing behind.
+    /// stale one that holds a file list, stepping around one that doesn't) and returns that path. Throws
+    /// <see cref="UpdateCheckException"/> ("package") for entries that escape the folder, a missing <c>Matinee.exe</c>,
+    /// a file list of another version, or files that don't match the list (one missing, or one not on it). A failed
+    /// extraction leaves nothing behind.
     /// </summary>
     public static string Extract(string zipPath, string installFolder, AppVersion version) =>
         Extract(zipPath, installFolder, version, folder => Directory.Delete(folder, true));
@@ -40,26 +42,22 @@ public static class Staging
     internal static string Extract(string zipPath, string installFolder, AppVersion version, Action<string> delete)
     {
         var staging = StagingPath(installFolder, version);
-        if (Directory.Exists(staging))
+        if (Directory.Exists(staging) && !TryDeleteStale(staging, delete))
         {
-            try
-            {
-                delete(staging);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // A stale folder we can't remove (something holds it open): stage beside it instead.
-                var stale = staging;
-                for (var n = 2; Directory.Exists(staging); n++) staging = $"{stale}-{n}";
-            }
+            // A folder we can't remove (something holds it open) or mustn't (it isn't ours): stage beside it instead.
+            var stale = staging;
+            for (var n = 2; Directory.Exists(staging); n++) staging = $"{stale}-{n}";
         }
 
         try
         {
             ExtractInto(zipPath, staging);
-            if (!File.Exists(Path.Combine(staging, "Matinee.exe"))) throw new UpdateCheckException("package");
             var list = InstallFolder.ReadList(staging);
             if (list is null || list.Version != version) throw new UpdateCheckException("package");
+            // Exactly the files on its list, Matinee.exe among them: what Inspect will call a Matinee folder after the swap.
+            if (list.Files.Any(file => !File.Exists(Path.Combine(staging, file)))
+                || InstallFolder.Inspect(staging) != FolderKind.Matinee)
+                throw new UpdateCheckException("package");
             return staging;
         }
         catch (InvalidDataException)
@@ -71,6 +69,21 @@ public static class Staging
         {
             DeleteQuietly(staging);
             throw;
+        }
+    }
+
+    /// <summary>Deletes a stale staging folder, but only one of ours (it holds a file list). False if it is still there.</summary>
+    private static bool TryDeleteStale(string folder, Action<string> delete)
+    {
+        if (!File.Exists(Path.Combine(folder, FileList.Name))) return false;
+        try
+        {
+            delete(folder);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

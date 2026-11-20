@@ -90,6 +90,11 @@ public static class SetupFlow
         if (choice is null) return UpdateFlow.Cancelled;
         if (ValidateFolder(choice.Folder) is { } refused)
         {
+            // The update page's own folder: say why it can't be updated, not to pick another one.
+            if (existingFolder is not null && UpdateFlow.SamePath(choice.Folder, existingFolder)
+                && InstallFolder.Inspect(existingFolder) == FolderKind.Mixed)
+                refused = $"Matinee {existing} is installed in {existingFolder}, but that folder also holds other files. "
+                    + "Move Matinee into a folder of its own to update it.";
             h.Ui.Error(UpdateFlow.Title, refused);
             return UpdateFlow.Failed;
         }

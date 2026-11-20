@@ -181,6 +181,25 @@ public sealed class SetupFlowTests : IDisposable
     }
 
     [Fact]
+    public void ARegisteredInstallSharingItsFolderIsNotUpdated()
+    {
+        TestRelease.MakeInstall(Install, "0.6.1");
+        File.WriteAllText(Path.Combine(Install, "notes.txt"), "mine");
+        _fake.Registered = new RegisteredInstall(Install, new AppVersion(0, 6, 1));
+        Choose();
+
+        var code = Run();
+
+        Assert.Equal(1, code);
+        Assert.Equal($"Matinee 0.6.1 is installed in {Install}, but that folder also holds other files. "
+            + "Move Matinee into a folder of its own to update it.", Assert.Single(_fake.Errors).Text);
+        Assert.Equal("exe 0.6.1", File.ReadAllText(Exe(Install)));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(Install, "notes.txt")));
+        Assert.Empty(_fake.VersionUpdates);
+        AssertWorkspaceGone();
+    }
+
+    [Fact]
     public void OpenAfterAnUpdateStartsTheNewVersionThenDeletesTheOldOne()
     {
         TestRelease.MakeInstall(Install, "0.6.1");

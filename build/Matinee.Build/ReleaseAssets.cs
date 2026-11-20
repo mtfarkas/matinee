@@ -46,7 +46,13 @@ internal static class ReleaseAssets
             foreach (var package in packages)
             {
                 var updater = ExtractUpdater(Path.Combine(dir, package.File), scratch);
-                if (updater is null) continue;
+                if (updater is null)
+                {
+                    // Every Windows release has a setup exe (the release job uploads it); other platforms have none yet.
+                    if (package.Platform.StartsWith("win-", StringComparison.Ordinal))
+                        throw new BuildFailure($"{package.File} has no {PackageLayout.TopFolder}/Matinee.Updater.exe, so it gets no setup exe");
+                    continue;
+                }
                 var name = $"Matinee-{version}-{package.Platform}-setup.exe";
                 var built = Path.Combine(scratch, name);
                 SetupBundle.Write(updater, Path.Combine(dir, package.File), manifest, manifestSignature, built);

@@ -35,6 +35,7 @@ internal sealed class FakeHost : IUpdaterUi, IProcesses, IElevation, IShellInteg
     public bool RealWritable { get; set; }
 
     public Exception? WaitThrows { get; set; }
+    public Exception? ProgressThrows { get; set; }
 
     public UpdaterHost Host(string temp, string data, string publicKeyPem, string? self = null) =>
         new(this, this, this, this, temp, self ?? Path.Combine(temp, "Matinee.Updater.exe"), data, publicKeyPem)
@@ -42,7 +43,7 @@ internal sealed class FakeHost : IUpdaterUi, IProcesses, IElevation, IShellInteg
             IsWritable = folder => RealWritable ? InstallFolder.IsWritable(folder) : Writable,
         };
 
-    public IProgressWindow Progress(string title, string text) => new FakeProgress();
+    public IProgressWindow Progress(string title, string text) => ProgressThrows is { } e ? throw e : new FakeProgress();
     public void Error(string title, string text) => Errors.Add((title, text));
 
     public bool AskRetry(string title, string text)

@@ -29,12 +29,16 @@ internal static class Program
         return Run(args, host);
     }
 
-    /// <summary>Parses the arguments and runs the mode. Nothing escapes: an unexpected exception becomes an error dialog and exit code 1.</summary>
+    /// <summary>
+    /// Parses the arguments and runs the mode. Nothing escapes: an unexpected exception becomes an error dialog and exit
+    /// code 1, and in update mode (never in the elevated helper steps) Matinee is started again, as a failed update is.
+    /// </summary>
     internal static int Run(IReadOnlyList<string> args, UpdaterHost host)
     {
+        UpdaterArgs? parsed = null;
         try
         {
-            var parsed = UpdaterArgs.Parse(args);
+            parsed = UpdaterArgs.Parse(args);
             return parsed.Mode switch
             {
                 UpdaterMode.Update => UpdateFlow.RunUpdate(parsed, host),
@@ -57,7 +61,20 @@ internal static class Program
                 Console.Error.WriteLine(e.Message);
                 Console.Error.WriteLine(shown.Message);
             }
+            if (parsed is { Mode: UpdaterMode.Update, Install: { } install }) RelaunchQuietly(install, host);
             return UpdateFlow.Failed;
+        }
+    }
+
+    private static void RelaunchQuietly(string install, UpdaterHost host)
+    {
+        try
+        {
+            UpdateFlow.RelaunchIfThere(Path.Combine(UpdateFlow.FullPath(install), UpdateFlow.ExeName), host);
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e.Message);
         }
     }
 

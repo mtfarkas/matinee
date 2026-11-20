@@ -104,12 +104,55 @@ public sealed class StagingTests : IDisposable
     {
         var stale = Path.Combine(_root, "apps", "Matinee.new-0.7.0");
         Directory.CreateDirectory(stale);
+        File.WriteAllText(Path.Combine(stale, FileList.Name), "version=0.7.0\nMatinee.exe\n");
         File.WriteAllText(Path.Combine(stale, "leftover.txt"), "old crash");
 
         var staging = Staging.Extract(GoodZip("0.7.0"), InstallPath(), new AppVersion(0, 7, 0));
 
+        Assert.Equal(stale, staging);
         Assert.False(File.Exists(Path.Combine(staging, "leftover.txt")));
         Assert.True(File.Exists(Path.Combine(staging, "Matinee.exe")));
+    }
+
+    [Fact]
+    public void ExtractStagesBesideAFolderOfTheSameNameThatIsNotMatinees()
+    {
+        var foreign = Path.Combine(_root, "apps", "Matinee.new-0.7.0");
+        Directory.CreateDirectory(foreign);
+        File.WriteAllText(Path.Combine(foreign, "notes.txt"), "mine");
+
+        var staging = Staging.Extract(GoodZip("0.7.0"), InstallPath(), new AppVersion(0, 7, 0));
+
+        Assert.Equal(foreign + "-2", staging);
+        Assert.True(File.Exists(Path.Combine(staging, "Matinee.exe")));
+        Assert.Equal(["notes.txt"], Directory.GetFileSystemEntries(foreign).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void ExtractRejectsAPackageMissingAFileOnItsList()
+    {
+        var zip = MakeZip(
+            ("Matinee/Matinee.exe", "exe"),
+            ("Matinee/" + FileList.Name, "version=0.7.0\nMatinee.exe\nlib/a.dll\n"));
+
+        var e = Assert.Throws<UpdateCheckException>(() => Staging.Extract(zip, InstallPath(), new AppVersion(0, 7, 0)));
+
+        Assert.Equal("package", e.Message);
+        Assert.False(Directory.Exists(Path.Combine(_root, "apps", "Matinee.new-0.7.0")));
+    }
+
+    [Fact]
+    public void ExtractRejectsAPackageWithAFileNotOnItsList()
+    {
+        var zip = MakeZip(
+            ("Matinee/Matinee.exe", "exe"),
+            ("Matinee/extra.dll", "unlisted"),
+            ("Matinee/" + FileList.Name, "version=0.7.0\nMatinee.exe\n"));
+
+        var e = Assert.Throws<UpdateCheckException>(() => Staging.Extract(zip, InstallPath(), new AppVersion(0, 7, 0)));
+
+        Assert.Equal("package", e.Message);
+        Assert.False(Directory.Exists(Path.Combine(_root, "apps", "Matinee.new-0.7.0")));
     }
 
     [Fact]
@@ -117,9 +160,17 @@ public sealed class StagingTests : IDisposable
     {
         var stale = Path.Combine(_root, "apps", "Matinee.new-0.7.0");
         Directory.CreateDirectory(stale);
+        File.WriteAllText(Path.Combine(stale, FileList.Name), "version=0.7.0\nMatinee.exe\n");
+        var tried = false;
 
         var staging = Staging.Extract(GoodZip("0.7.0"), InstallPath(), new AppVersion(0, 7, 0),
-            _ => throw new IOException("in use"));
+            _ =>
+            {
+                tried = true;
+                throw new IOException("in use");
+            });
+
+        Assert.True(tried);
 
         Assert.Equal(stale + "-2", staging);
         Assert.True(File.Exists(Path.Combine(staging, "Matinee.exe")));

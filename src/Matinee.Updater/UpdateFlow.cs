@@ -321,7 +321,7 @@ public static class UpdateFlow
     }
 
     /// <summary>Starts the Matinee that is in the folder again, if there is one; the outcome is not watched further.</summary>
-    private static void RelaunchIfThere(string exe, UpdaterHost h)
+    internal static void RelaunchIfThere(string exe, UpdaterHost h)
     {
         if (File.Exists(exe)) h.Processes.StartAndWatch(exe, StartWatch);
     }
