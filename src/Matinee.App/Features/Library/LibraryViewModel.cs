@@ -183,7 +183,11 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
 
     protected override async Task LoadAsync(CancellationToken ct)
     {
-        _queryLifetime?.Cancel();
+        if (_queryLifetime is { } previous)
+        {
+            previous.Cancel();
+            previous.Dispose(); // drops its registration on the page token
+        }
         _queryLifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var source = Items = NewSource();
         _slots.Clear();
@@ -254,4 +258,10 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     private MediaCardViewModel Card(MediaItem item) => new(item, CardShape.Poster, _shell);
 
     private void OnUi(Action action) => _ui.Run(action);
+
+    protected override void OnPageClosed()
+    {
+        _queryLifetime?.Dispose();
+        _queryLifetime = null;
+    }
 }

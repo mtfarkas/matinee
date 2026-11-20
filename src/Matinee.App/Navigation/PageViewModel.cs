@@ -63,9 +63,12 @@ public abstract partial class PageViewModel : ObservableObject
     /// ignore what the older load brings back.</summary>
     protected Task ReloadAsync() => LoadAsync();
 
+    /// <summary>Only the newest of overlapping loads (see <see cref="ReloadAsync"/>) clears the spinner or shows an error:
+    /// an older one finishing, or failing because it was superseded, says nothing about what's on screen now.</summary>
     private async Task RunLoadAsync()
     {
         if (_lifetime.IsCancellationRequested) return;
+        var generation = ++_loadGeneration;
         IsLoading = true;
         ErrorMessage = null;
         try
@@ -77,11 +80,13 @@ public abstract partial class PageViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            ErrorMessage = DescribeError(e);
+            if (generation == _loadGeneration) ErrorMessage = DescribeError(e);
         }
         finally
         {
-            IsLoading = false;
+            if (generation == _loadGeneration) IsLoading = false;
         }
     }
+
+    private int _loadGeneration; // UI thread
 }

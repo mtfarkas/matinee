@@ -142,4 +142,37 @@ public class NavigatorTests
         nav.PopToRoot();
         Assert.Equal(1, home.Reveals);
     }
+
+    private sealed class OverlappingPage : PageViewModel
+    {
+        public List<TaskCompletionSource> Loads { get; } = [];
+
+        public override Task OnNavigatedToAsync(CancellationToken ct)
+        {
+            var load = new TaskCompletionSource();
+            Loads.Add(load);
+            return load.Task;
+        }
+
+        public Task Reload() => ReloadAsync();
+    }
+
+    [Fact]
+    public async Task SupersededLoadFailureDoesNotShowAnError()
+    {
+        var page = new OverlappingPage();
+        page.Open();
+        var first = page.CurrentLoad!;
+        var second = page.Reload();
+
+        page.Loads[0].SetException(new HttpRequestException("down"));
+        await first;
+        Assert.Null(page.ErrorMessage);
+        Assert.True(page.IsLoading);
+
+        page.Loads[1].SetResult();
+        await second;
+        Assert.Null(page.ErrorMessage);
+        Assert.False(page.IsLoading);
+    }
 }

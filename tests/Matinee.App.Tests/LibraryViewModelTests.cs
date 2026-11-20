@@ -140,4 +140,30 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Same(card, vm.Rows[0].Slots[0].Card);
         Assert.True(card.Played);
     }
+
+    [Fact]
+    public async Task SpinnerStaysWhileANewerSortLoads()
+    {
+        var vm = await Loaded(Create());
+        var holds = new Queue<TaskCompletionSource>([new(), new()]);
+        var held = new List<TaskCompletionSource>();
+        _f.Server.BeforeCall = (name, _) =>
+        {
+            if (name != nameof(IMediaServer.GetLibraryItemsAsync) || holds.Count == 0) return Task.CompletedTask;
+            var hold = holds.Dequeue();
+            held.Add(hold);
+            return hold.Task;
+        };
+
+        vm.Sort = LibrarySort.Rating; // held
+        var first = vm.CurrentLoad!;
+        vm.Sort = LibrarySort.Runtime; // held, and supersedes the first
+        held[0].SetResult();
+        await first;
+
+        Assert.True(vm.IsLoading);
+        held[1].SetResult();
+        await vm.CurrentLoad!;
+        Assert.False(vm.IsLoading);
+    }
 }
