@@ -21,7 +21,10 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
 - **Sort and filter** each library and collection (name, date added, release date, rating, runtime; unwatched,
   favorites). Each grid remembers its choice.
 - **Watched and favorites:** right-click any poster, or use the check and heart on an item's page. A change shows on
-  every page at once.
+  every page at once, and cards show a heart and a check in the corner.
+- An episode's page links to its season and its show, and a season's page links back to its show.
+- **Refresh** (the rail button above Settings, or F5) reloads the page you're on, your libraries and your
+  collections, so a collection made in Jellyfin's web app shows without restarting.
 - Details pages with audio and subtitle pickers, Resume / Start over, and the file's bitrate.
 - **Per-show track memory.** Your audio and subtitle choice is remembered for each series and picked again on the
   next episode. It matches by language and by the track's title, ignoring the release-group credits that change
@@ -183,6 +186,7 @@ requests"*. (Branch protection isn't available on a free private repository; if 
 | `src/Matinee.App` | The Avalonia app. |
 | `tests/` | xUnit tests for each project. |
 | `spikes/VideoOverlaySpike` | A throwaway proof of the mpv video and overlay window approach. |
+| `spikes/TrickplaySpike` | A throwaway measurement of the mpv options for making seek-bar previews. |
 | `docs/superpowers/` | The design, implementation plans, the spike verdict, and notes. |
 
 The design is in [docs/superpowers/specs/2026-11-17-matinee-design.md](docs/superpowers/specs/2026-11-17-matinee-design.md).
