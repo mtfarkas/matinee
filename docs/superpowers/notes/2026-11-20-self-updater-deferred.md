@@ -420,6 +420,12 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     any other, and gives them `RetryWait` (5 s) after Retry; setup's wait benefits too. Test
     `UpdateFlowTests.AsksAboutOtherWindowsAtOnceAndWaitsBrieflyAfterRetry`. Not done: no "waiting" window during the
     first 30 s (only reached if the handing-over Matinee is slow to close). Owner re-check: checks 9 and 12.
+    **Follow-up in `5033506`:** on the owner's re-run of check 11, `b37d381` asked "Close the other Matinee windows"
+    with none open — a Matinee that has just exited can still be listed. `WindowsProcesses.RunningFrom` now skips
+    exited processes, and other windows get up to `RetryWait` (5 s) before the first question as well as after each
+    Retry. The same re-run confirmed the rollback (check 11) works: the previous version came back and the message
+    said so; it now shows the message *before* starting the previous version (`UpdateFlow.RollBack`), not after the
+    5 s start watch.
 73. **A second window's Update now says "Couldn't download the update." while an update is already running.**
     `src/Matinee.App/Updates/UpdateBannerViewModel.cs` (the Failed text) for `UpdateCheckException("busy")` from
     `UpdateService.StageAsync` and a `HandOff` refusal (item 55 notes they share the download-failure text). What the
