@@ -153,6 +153,56 @@ public sealed class InstallFolderTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(folder));
     }
 
+    [Theory]
+    [InlineData("../x")]
+    [InlineData("/etc/x")]
+    [InlineData("a/../b")]
+    [InlineData("a//b")]
+    [InlineData("./a")]
+    [InlineData("C:\\x")]
+    [InlineData("a\\b")]
+    [InlineData("C:x")]
+    public void EntriesThatEscapeTheFolderAreRejected(string entry)
+    {
+        var folder = MakeInstall();
+        var list = Path.Combine(folder, FileList.Name);
+        File.WriteAllText(list, "version=1.2.3\nMatinee.exe\n" + entry + "\n");
+        Assert.Throws<UpdateCheckException>(() => FileList.Read(list));
+        Assert.Null(InstallFolder.ReadList(folder));
+    }
+
+    [Fact]
+    public void CrlfAndBomListsParse()
+    {
+        var folder = MakeInstall();
+        var list = Path.Combine(folder, FileList.Name);
+        File.WriteAllText(list, "version=1.2.3\r\nMatinee.exe\r\nlib/a.dll\r\n");
+        Assert.Equal(new[] { "Matinee.exe", "lib/a.dll" }, FileList.Read(list).Files);
+        File.WriteAllText(list, "version=1.2.3\nMatinee.exe\nlib/a.dll\n", new System.Text.UTF8Encoding(true));
+        var read = FileList.Read(list);
+        Assert.Equal(new AppVersion(1, 2, 3), read.Version);
+        Assert.Equal(new[] { "Matinee.exe", "lib/a.dll" }, read.Files);
+        Assert.Equal(FolderKind.Matinee, InstallFolder.Inspect(folder));
+    }
+
+    [SkippableOnWindowsFact]
+    public void UnreadableSubfolderIsNotMatinee()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var folder = MakeInstall();
+        var sub = Path.Combine(folder, "lib");
+        File.SetUnixFileMode(sub, UnixFileMode.None);
+        try
+        {
+            if (Environment.UserName == "root") return;
+            Assert.Equal(FolderKind.NotMatinee, InstallFolder.Inspect(folder));
+        }
+        finally
+        {
+            File.SetUnixFileMode(sub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
     [SkippableOnWindowsFact]
     public void ReadOnlyFolderIsNotWritable()
     {

@@ -34,10 +34,18 @@ public static class InstallFolder
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var listed = new HashSet<string>(list.Files, comparer) { FileList.Name };
         var root = Path.GetFullPath(folder);
-        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        try
         {
-            var relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
-            if (!listed.Contains(relative)) return FolderKind.Mixed;
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+                if (!listed.Contains(relative)) return FolderKind.Mixed;
+            }
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            // Can't see everything in it, so don't treat it as ours.
+            return FolderKind.NotMatinee;
         }
 
         return FolderKind.Matinee;
