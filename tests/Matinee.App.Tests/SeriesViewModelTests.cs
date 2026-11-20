@@ -206,4 +206,21 @@ public sealed class SeriesViewModelTests : IDisposable
 
         Assert.All(vm.Seasons, card => Assert.True(card.Played));
     }
+
+    [Fact]
+    public void SeasonPageLinksBackToItsShow()
+    {
+        var season = new SeasonViewModel(Season(1), _f.Context, _shell, ct => _f.Server.GetEpisodesAsync("series-1", ct));
+
+        Assert.True(season.HasSeriesLink);
+        season.OpenSeriesCommand.Execute(null);
+        Assert.Equal("series-1", Assert.IsType<SeriesViewModel>(_shell.Pages.Current).Series.Id);
+    }
+
+    [Fact]
+    public void SeasonWithoutASeriesHasNoLink()
+    {
+        var orphan = Season(1) with { SeriesId = null };
+        Assert.False(new SeasonViewModel(orphan, _f.Context, _shell, _ => Task.FromResult<IReadOnlyList<MediaItem>>([])).HasSeriesLink);
+    }
 }

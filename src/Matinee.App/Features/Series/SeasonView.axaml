@@ -9,7 +9,9 @@
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="40,32,40,40" Spacing="24">
         <StackPanel Spacing="4">
-          <TextBlock Classes="muted" Text="{Binding SeriesName}" />
+          <Button Classes="link" Content="{Binding SeriesName}" Command="{Binding OpenSeriesCommand}"
+                  IsVisible="{Binding HasSeriesLink}" HorizontalAlignment="Left" />
+          <TextBlock Classes="muted" Text="{Binding SeriesName}" IsVisible="{Binding !HasSeriesLink}" />
           <TextBlock Classes="display" Text="{Binding Season.Name}" />
         </StackPanel>
 

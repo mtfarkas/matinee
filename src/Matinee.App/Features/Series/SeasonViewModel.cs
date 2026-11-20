@@ -33,6 +33,15 @@ public sealed partial class SeasonViewModel(
 
     public string SeriesName => series?.Name ?? Season.SeriesName ?? "";
 
+    /// <summary>The show's name above the season title links back to the show.</summary>
+    public bool HasSeriesLink => Season.SeriesId is not null;
+
+    [RelayCommand]
+    private void OpenSeries()
+    {
+        if (Season.SeriesId is { } id) shell.OpenSeries(id, SeriesName);
+    }
+
     public ImageRef? Backdrop => series?.Backdrop ?? Season.Backdrop;
 
     public ObservableCollection<MediaCardViewModel> Episodes { get; } = [];

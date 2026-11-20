@@ -150,7 +150,32 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         MediaItemKind.Season => new SeasonViewModel(item, _context, this,
             ct => _context.Server.GetEpisodesAsync(item.SeriesId ?? item.Id, ct)),
         MediaItemKind.Collection => LibraryViewModel.ForCollection(item, _context, this),
-        _ => new DetailsViewModel(item, _context, this),
+        _ => new DetailsViewModel(item, _context, this, this),
+    });
+
+    /// <summary>A show's page from a link (an episode's or a season's). The page loads the show's details itself.</summary>
+    public void OpenSeries(string seriesId, string? seriesName) =>
+        Open(new MediaItem(seriesId, seriesName ?? "", MediaItemKind.Series, null, null, null, null, null, null, false));
+
+    /// <summary>An episode's season page. The season is looked up among its show's seasons first, so the page gets the
+    /// real item (its watched and favorite buttons start right). Does nothing without both IDs or when the season is
+    /// gone.</summary>
+    public Task OpenSeasonAsync(MediaItem episode) => _context.Guard.RunAsync(async () =>
+    {
+        if (episode is not { SeriesId: { } seriesId, SeasonId: { } seasonId }) return;
+        try
+        {
+            var seasons = await _context.Server.GetSeasonsAsync(seriesId, CancellationToken.None);
+            if (seasons.FirstOrDefault(s => s.Id == seasonId) is { } season) Open(season);
+        }
+        catch (Exception e) when (ServerErrors.IsUnreachable(e))
+        {
+            _context.Notify($"Can't reach {_context.ServerName}.");
+        }
+        catch (Exception e) when (ServerErrors.IsUnexpectedReply(e))
+        {
+            _context.Notify("Couldn't open the season: the server sent an unexpected reply.");
+        }
     });
 
     public Task SetPlayedAsync(MediaItem item, bool played) => UserDataCommands.SetPlayedAsync(_context, item, played);

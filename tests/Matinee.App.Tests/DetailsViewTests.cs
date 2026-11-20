@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Matinee.App.Features.Details;
 using Matinee.Core;
 
@@ -38,5 +39,24 @@ public sealed class DetailsViewTests : IDisposable
 
         Assert.Equal(remembered, _f.Memory.Get("series-1"));
         Assert.Null(page.PendingSave);
+    }
+
+    [AvaloniaFact]
+    public async Task EpisodePageShowsShowAndSeasonLinks()
+    {
+        var item = new MediaItem("ep-1", "The Return", MediaItemKind.Episode, "s1", "Dragon Ball", 2, 5, null, null, false,
+            SeasonId: "season-2", SeasonName: "Season 2");
+        _f.Server.Details = _ => new MediaItemDetails(item, null, null, [], null, null);
+        var page = new DetailsViewModel(item, _f.Context);
+        await page.OnNavigatedToAsync(CancellationToken.None);
+
+        var window = new Window { Width = 1200, Height = 900, Content = new DetailsView { DataContext = page } };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var links = window.GetVisualDescendants().OfType<Button>()
+            .Where(b => b.Classes.Contains("link") && b.IsEffectivelyVisible).Select(b => b.Content as string).ToList();
+        Assert.Equal(["Dragon Ball", "Season 2"], links);
+        window.Close();
     }
 }

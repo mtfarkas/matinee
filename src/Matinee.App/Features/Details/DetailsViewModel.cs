@@ -18,11 +18,14 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
     private PlaybackSource? _source;
 
     private readonly Cards.ICardActions? _actions;
+    private readonly ShellViewModel? _shell;
 
-    public DetailsViewModel(MediaItem item, ShellContext context, Cards.ICardActions? actions = null) : base(context)
+    public DetailsViewModel(MediaItem item, ShellContext context, Cards.ICardActions? actions = null, ShellViewModel? shell = null)
+        : base(context)
     {
         Item = item;
         _actions = actions;
+        _shell = shell;
         Tracks.Picked += _ => Remember();
         UserState = new ItemUserState(context, item);
     }
@@ -60,6 +63,36 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 
     public string? Subtitle => Item.Kind == MediaItemKind.Episode ? Labels.SeriesAndCode(Item) : null;
 
+    private bool IsEpisode => Item.Kind == MediaItemKind.Episode;
+
+    /// <summary>Episodes: the show's name, a link to its page ("Dragon Ball › Season 2 · S2 E5").</summary>
+    public string? SeriesName => IsEpisode ? Item.SeriesName : null;
+
+    /// <summary>Episodes: the season, a link to its page.</summary>
+    public string? SeasonLabel => IsEpisode && Item.SeasonId is not null
+        ? Item.SeasonName ?? (Item.SeasonNumber is { } n ? $"Season {n}" : "Season")
+        : null;
+
+    public string? EpisodeCode => IsEpisode ? Labels.EpisodeCode(Item) : null;
+
+    public bool HasEpisodeCode => EpisodeCode is not null;
+
+    public bool HasSeriesLink => IsEpisode && Item.SeriesId is not null;
+
+    public bool HasSeasonLink => HasSeriesLink && Item.SeasonId is not null;
+
+    /// <summary>The line above the title when there are no links to show it with.</summary>
+    public string? PlainSubtitle => HasSeriesLink ? null : Subtitle;
+
+    [RelayCommand]
+    private void OpenSeries()
+    {
+        if (HasSeriesLink) _shell?.OpenSeries(Item.SeriesId!, Item.SeriesName);
+    }
+
+    [RelayCommand]
+    private Task OpenSeasonAsync() => HasSeasonLink && _shell is { } shell ? shell.OpenSeasonAsync(Item) : Task.CompletedTask;
+
     public ImageRef? Backdrop => Details?.Item.Backdrop ?? Item.Backdrop;
 
     /// <summary>The collections holding this movie ("Part of: …"), filled after the page loads.</summary>
@@ -82,6 +115,9 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         Details = details;
         Item = details.Item;
         UserState.Reset(Item);
+        foreach (var name in new[] { nameof(Title), nameof(Subtitle), nameof(SeriesName), nameof(SeasonLabel), nameof(EpisodeCode),
+                     nameof(HasEpisodeCode), nameof(HasSeriesLink), nameof(HasSeasonLink), nameof(PlainSubtitle) })
+            OnPropertyChanged(name);
         _source = details.Source;
         OnPropertyChanged(nameof(Backdrop));
         Meta = string.Join(" · ", new[]
