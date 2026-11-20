@@ -97,6 +97,14 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Creates the player for a video window (mpv in the app).</summary>
     public Func<nint, IPlayer>? PlayerFactory { get; init; }
 
+    /// <summary>Keeps the PC awake while a video plays (not while loading, paused or closed).</summary>
+    public Platform.IKeepAwake? KeepAwake { get; init; }
+
+    partial void OnIsLoadingChanged(bool value) => UpdateKeepAwake();
+
+    private void UpdateKeepAwake() =>
+        KeepAwake?.Set(_player is not null && !IsLoading && _close is null && !_player.State.IsPaused);
+
     public const string MissingPlayerMessage = "Can't play: libmpv-2.dll is missing or broken.";
 
     /// <summary>The view calls this once the video window exists: creates the player through
@@ -263,6 +271,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         _hideTimer?.Dispose();
         _noticeTimer?.Dispose();
+        KeepAwake?.Set(false);
         if (_session is not null) await _session.StopAsync();
         if (_player is not null)
         {
@@ -298,6 +307,7 @@ public sealed partial class PlayerViewModel : ObservableObject
             IsPaused = state.IsPaused;
             Volume = state.Volume;
             IsMuted = state.IsMuted;
+            UpdateKeepAwake();
         }
         finally
         {

@@ -1,3 +1,4 @@
+using Matinee.App.Platform;
 using Avalonia.Input;
 using Matinee.App.Features.Player;
 using Matinee.Core;
@@ -555,5 +556,95 @@ public sealed class PlayerViewModelTests : IDisposable
 
         Assert.Equal(TimeSpan.FromMilliseconds(100), _player.SubtitleDelay);
         Assert.Equal(TimeSpan.FromMilliseconds(100), _player.AudioDelay);
+    }
+
+    private sealed class RecordingKeepAwake : IKeepAwake
+    {
+        public List<bool> Calls { get; } = [];
+        public bool? Last => Calls.Count == 0 ? null : Calls[^1];
+        public void Set(bool awake) => Calls.Add(awake);
+    }
+
+    private PlayerViewModel Vm(RecordingKeepAwake keepAwake, MediaItem? item = null)
+    {
+        item ??= E1;
+        var request = new PlayRequest(item, Source(item.Id), new TrackSelection(1, 3), TimeSpan.Zero);
+        return new PlayerViewModel(
+            request,
+            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
+                _memory, _settings.Load, _time, a => a()),
+            _settings, _time, a => a())
+        {
+            KeepAwake = keepAwake,
+        };
+    }
+
+    [Fact]
+    public async Task AwakeWhilePlaying()
+    {
+        var awake = new RecordingKeepAwake();
+        var vm = Vm(awake);
+
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        Assert.True(awake.Last);
+    }
+
+    [Fact]
+    public async Task ReleasedOnPause()
+    {
+        var awake = new RecordingKeepAwake();
+        var vm = Vm(awake);
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        Emit(s => s with { IsPaused = true });
+
+        Assert.False(awake.Last);
+    }
+
+    [Fact]
+    public async Task ReleasedOnClose()
+    {
+        var awake = new RecordingKeepAwake();
+        var vm = Vm(awake);
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        await vm.CloseAsync();
+
+        Assert.False(awake.Last);
+    }
+
+    [Fact]
+    public async Task ReleasedWhenTheFileFails()
+    {
+        var awake = new RecordingKeepAwake();
+        var vm = Vm(awake);
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        _player.RaiseFailed("The stream stopped.");
+        await vm.PendingClose!;
+
+        Assert.False(awake.Last);
+    }
+
+    [Fact]
+    public async Task NotRequestedWhileLoading()
+    {
+        var awake = new RecordingKeepAwake();
+        var load = new TaskCompletionSource();
+        _player.LoadBehaviour = _ => load.Task;
+        var vm = Vm(awake);
+
+        var start = vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        Assert.DoesNotContain(true, awake.Calls);
+        load.SetResult();
+        await start;
+        Assert.True(awake.Last);
     }
 }

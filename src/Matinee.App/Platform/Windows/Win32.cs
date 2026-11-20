@@ -12,6 +12,10 @@ internal static partial class Win32
     public const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010, SWP_NOOWNERZORDER = 0x0200;
     public const uint WM_ACTIVATE = 0x0006, WM_WINDOWPOSCHANGED = 0x0047, WM_MOUSEACTIVATE = 0x0021, WM_NCACTIVATE = 0x0086;
     public const nint WA_INACTIVE = 0;
+    public const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x00000001, ES_DISPLAY_REQUIRED = 0x00000002;
+
+    [LibraryImport("kernel32.dll")]
+    public static partial uint SetThreadExecutionState(uint flags);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT

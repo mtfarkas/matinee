@@ -175,6 +175,7 @@ public sealed class AppServices
 
     /// <summary>mpv target-colorspace-hint. auto passed the plan 3 HDR10 re-check (see the spike verdict).</summary>
     private const string ColorspaceHint = "auto";
+    private readonly Platform.IKeepAwake? _keepAwake = OperatingSystem.IsWindows() ? new Platform.Windows.WindowsKeepAwake() : null;
 
     /// <summary>A player for one request: the session runs over the signed-in server, the series' track memory and the
     /// settings; the view supplies the video window mpv draws into.</summary>
@@ -187,6 +188,7 @@ public sealed class AppServices
             Settings, Time)
         {
             PlayerFactory = CreateMpvPlayer,
+            KeepAwake = _keepAwake,
         };
         player.Failed += message => Log.Write("playback", message);
         return player;
