@@ -1,9 +1,13 @@
 # Self-updater — deferred items
 
-**Status:** open: 1–4, 6–9, 11, 13–22, 24–60 (the owner's manual checks are 15 and 59; build prerequisites are 60).
-Done: 5, 10, 12 and 23 (each says which commit), and the parts marked done inside 28, 38 and 58. Task 12 checked every
-`file:line` against the code at `156d098`, added the minors from the review ledger, and the manual checks. The
-Task 6 review's complaint that this note lacked line numbers and "what the user would notice" is done in the same pass.
+**Status:** open: 1–4, 6–9, 11, 13–22, 24–60, 69 and 70 (the owner's manual checks are 15 and 59; build prerequisites
+are 60). Done: 5, 10, 12, 23 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
+Task 12 checked every `file:line` against the code at `156d098`, added the minors from the review ledger, and the
+manual checks. The Task 6 review's complaint that this note lacked line numbers and "what the user would notice" is
+done in the same pass. Items 61–70 come from the final whole-branch review (at `008c644`); their fixes moved lines in
+`UpdateFlow.cs`, `UninstallFlow.cs`, `SetupFlow.cs`, `Program.cs`, `Staging.cs`, `UpdateService.cs`,
+`UpdateBannerViewModel.cs`, `UpdaterLauncher.cs` and `ReleaseAssets.cs`, so line numbers in items 1–60 for those files
+are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
 
 ## From Task 6 (updater exe, update/swap/rollback modes)
 
@@ -218,8 +222,13 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     new folder has moved to `.failed` and the old one then can't move back, nothing is at the install path and the
     exception is raw. What the user would notice: Matinee missing after a failed update that also failed to roll back;
     the error says the previous version couldn't be put back and where it is (`UpdateFlow.cs:310`). Triage: the one place
-    the "no half-replaced install" rule can break. Fix: when the second move fails, move `.failed` back and throw
-    `SwapFailedException(OldFolder)`.
+    the "no half-replaced install" rule can break.
+    Final review's assessment: both folders stay whole (each move is a rename of a whole folder); the old one sits at
+    `.old-<v>`, which the error names, so the user can rename it back by hand; moving `.failed` back would put the
+    build that just failed to start under the install name, which is worse than an empty name with a pointer to the
+    working copy. Fix: longer retries for that second move (more attempts or a longer delay than the 10 × 500 ms in
+    `MoveWithRetry`), since what blocks it is almost always a file still held open for a moment; not moving `.failed`
+    back.
 37. **`IsTransient`'s sharing/lock branch has no test.** `src/Matinee.Update/FolderSwap.cs:155`
     (`HResult & 0xFFFF is 32 or 33`); the tests at `tests/Matinee.Update.Tests/FolderSwapTests.cs:75` and `:96` throw a plain
     `IOException`. Fix: a test with an `IOException` whose `HResult` is `unchecked((int)0x80070020)`.
@@ -291,10 +300,14 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     0.7.0 is available." above the sign-in form; harmless, arguably useful. Fix: also require the shell to be current.
 55. **The launcher refusal reuses the download-failed text.** `src/Matinee.App/Updates/UpdateBannerViewModel.cs:146`
     ("Couldn't download the update." when `HandOff` returns false: another update running, or the updater not
-    starting). Needs copy from the owner, e.g. "Couldn't start the update." Fix: a distinct `Fail` text.
+    starting). Needs copy from the owner, e.g. "Couldn't start the update." Fix: a distinct `Fail` text. Since item 61,
+    a download refused because an updater already holds the lock (`UpdateCheckException("busy")`) shows the same text.
 56. **A throwing `Settings.FlushAsync` skips the exit.** `src/Matinee.App/AppServices.cs:101`. The updater is already waiting
     for Matinee to exit (30 s); Matinee stays open and the user sees nothing, then the updater shows "Close the other
     Matinee windows". Triage in the final review. Fix: `try { await FlushAsync } finally { post Exit }`.
+    Final review: `SettingsStore.FlushAsync` (`src/Matinee.Core/Settings/SettingsStore.cs:34`–`:38`) can't throw: it
+    only waits on and releases a semaphore, and `AppServices` passes `CancellationToken.None`. The case is effectively
+    unreachable; the fix only guards against a future `FlushAsync` that does more.
 57. **Banner details.** `Later` is offered in Failed (`UpdateBannerViewModel.cs:67`); Cancel while waiting for the player to
     close goes back to Available (`:127`–`:133`); a stale `Progress` callback after Retry is guarded by `State` (`:161`) but
     not by the download; no test for `ShowsUpdateBanner` (`RootViewModel.cs:72`) or the `Root.PlayerClosed` wiring
@@ -310,6 +323,70 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     `%TEMP%\Matinee-updater-*` at startup; dispose the CTS in `Join`'s `finally`. Tests that wait in real time:
     `tests/Matinee.App.Tests/UpdateServiceTests.cs:150`, `:303`, `:316`. The `Offered` de-duplication and the hop to the UI
     thread are **done in Task 11** (`156d098`: `UpdateBannerViewModel.cs:69`, `:74`).
+
+## From the final whole-branch review (at `008c644`)
+
+61. **The "one update at a time" lock died with the app.** It was a named mutex held only by the app
+    (`src/Matinee.App/Updates/UpdaterLauncher.cs:39`, `:53`–`:62` at `008c644`), and the app exits right after the
+    hand-off. What the user would notice: a second window's "Update now" could start a second updater, re-download
+    `<data>\updates\<v>` under the first one, and both would use `<install>.new-<v>`. **Done in `7b22053`**
+    (`fix(updater): the updater holds the one-update lock for its whole run`): the name moved to
+    `src/Matinee.Update/UpdateLock.cs`; update mode takes the lock on its main thread at start and holds it to the end,
+    the elevated helper's run included (`src/Matinee.Updater/UpdateFlow.cs:33`), and exits 2 with no dialog and no
+    relaunch when another holder has it; `UpdateService.DownloadAsync` and `HandOff` refuse while the lock is held
+    (`src/Matinee.App/Updates/UpdateService.cs:158`, `:191`; the banner shows Failed). The app's own check in
+    `UpdaterLauncher` stays. Tests: `UpdateLockTests`, `UpdateFlowTests.ASecondUpdateWhileTheLockIsHeldExitsQuietly`,
+    `TheLockIsHeldForTheWholeRunAndReleasedAfter`, `UpdateServiceTests.DownloadRefusesWhileAnUpdaterHoldsTheLock`,
+    `HandOffRefusesWhileAnUpdaterHoldsTheLock`. The Linux and two-window checks are in item 59.
+62. **Uninstall never removed `.old-*` / `.failed*` leftovers.** An elevated update keeps `<install>.old-<v>` for the next
+    elevated swap to delete. What the user would notice: a whole previous copy of Matinee left in Program Files after
+    uninstalling. **Done in `f9a98bb`** (`fix(updater): uninstall also removes the leftovers of earlier updates`):
+    `FolderSwap.DeleteLeftovers` runs after the listed files are gone, in `UninstallFlow.Run` (writable,
+    `src/Matinee.Updater/UninstallFlow.cs:52`) and in the elevated `RunRemoveFiles` (`:107`). Tests:
+    `UninstallFlowTests.UninstallRemovesLeftoversOfEarlierUpdates`, `TheElevatedHelperRemovesLeftoversOfEarlierUpdates`.
+63. **"Check for updates" after "Later" showed nothing.** The banner ignored every offer once dismissed
+    (`src/Matinee.App/Updates/UpdateBannerViewModel.cs:74` at `008c644`), and Settings shows nothing for an available
+    update. **Done in `4c2e780`** (`fix(app): Check for updates brings back a banner hidden with Later`): Settings calls
+    `UpdateService.CheckForUserAsync` (`src/Matinee.App/Updates/UpdateService.cs:108`), which offers a found update
+    again with `Manual: true`; a manual offer brings a hidden banner back and leaves a visible one as it is
+    (`UpdateBannerViewModel.cs:78`). Tests: `UpdateBannerViewModelTests.CheckForUpdatesAfterLaterBringsTheBannerBack`,
+    `CheckForUpdatesWhileTheBannerIsShownChangesNothing`, `SettingsViewModelTests.AboutCheckSaysNothingExtraWhenAnUpdateIsAvailable`.
+64. **Staging deleted any existing `<install>.new-<v>`.** `src/Matinee.Update/Staging.cs:43`–`:48` at `008c644` deleted it
+    recursively without checking it was Matinee's. What the user would notice: a folder of theirs with that name lost.
+    **Done in `e447b22`**: only a folder holding `matinee-files.txt` is deleted; anything else is stepped around with
+    the `-2`, `-3` name (`Staging.cs:45`). Test: `StagingTests.ExtractStagesBesideAFolderOfTheSameNameThatIsNotMatinees`.
+65. **Staging checked only `Matinee.exe` and the list's version.** `src/Matinee.Update/Staging.cs:60`–`:62` at `008c644`.
+    What the user would notice: a package whose list names a file it doesn't carry (or carries an unlisted file) was
+    swapped in, and the next update or uninstall then treats the folder as not Matinee's. **Done in `e447b22`**: every
+    listed file must exist and `InstallFolder.Inspect(staging)` must be `Matinee`, else "package" and the staging folder
+    is deleted (`Staging.cs:58`–`:59`). Tests: `ExtractRejectsAPackageMissingAFileOnItsList`,
+    `ExtractRejectsAPackageWithAFileNotOnItsList`.
+66. **An unexpected exception in update mode didn't start Matinee again.** `src/Matinee.Updater/Program.cs:49`–`:61` at
+    `008c644`. What the user would notice: Matinee closed for the update and stayed closed after the error. **Done in
+    `e447b22`**: in update mode only (never in the elevated helper steps) the catch calls `UpdateFlow.RelaunchIfThere`
+    (`Program.cs:64`). Tests: `ProgramTests.AnExceptionInUpdateModeStartsMatineeAgain`,
+    `AnExceptionInAnElevatedStepStartsNothing`.
+67. **A Windows package without the updater silently got no setup exe.** `build/Matinee.Build/ReleaseAssets.cs:49` at
+    `008c644`; the upload glob `Matinee-*-setup.exe` (`.github/workflows/release-please.yml:154`) then failed. **Done in
+    `e447b22`**: `release-assets` throws `BuildFailure` for a `win-*` package without `Matinee/Matinee.Updater.exe`
+    (`ReleaseAssets.cs:53`); other platforms get no setup exe, as before. Tests:
+    `ReleaseAssetsTests.AWindowsPackageWithoutTheUpdaterFailsAndWritesNothing`,
+    `ANonWindowsPackageWithoutTheUpdaterGetsNoSetupExe`.
+68. **Setup's update page said "Pick an empty folder." for a registered install that shares its folder.**
+    `src/Matinee.Updater/SetupFlow.cs:91`–`:95` at `008c644`. **Done in `e447b22`**: "Matinee {v} is installed in
+    {folder}, but that folder also holds other files. Move Matinee into a folder of its own to update it.", exit 1
+    (`SetupFlow.cs:95`). Test: `SetupFlowTests.ARegisteredInstallSharingItsFolderIsNotUpdated`.
+69. **Authenticode signing will break setup.** `src/Matinee.Update/SetupBundle.cs:58`–`:68`: `TryRead` expects the
+    payload trailer to be the exe's last bytes, but signing appends a certificate table after it. What the user would
+    notice: nothing today (releases aren't signed); once they are, a signed setup exe says it carries no payload
+    ("run Matinee" instead of installing). Fix: locate the trailer before the PE security directory (read its offset
+    and size from the optional header and look just before it), or move the payload into a resource that is signed
+    with the exe.
+70. **Setup doesn't take the update lock.** `src/Matinee.Updater/SetupFlow.cs:124` (`PutInPlace`) swaps the folder
+    without `UpdateLock`. What the user would notice: only if setup is run on an install while the banner's updater
+    is swapping the same folder; both would swap, and one fails with "couldn't be installed" (or leaves an extra
+    `.old-*`). Fix: `UpdateLock.TryTake(target)` before `PutInPlace`, held to the end of `Run`, refusing with "An
+    update of Matinee is already running." when it is taken.
 
 ## Manual checks, waiting on the owner
 
@@ -358,6 +435,11 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     - [ ] The Windows package job produces a zip that has `Matinee/Matinee.exe`, `Matinee/Matinee.Updater.exe` and
           `Matinee/matinee-files.txt`.
     - [ ] The Linux `portable` job builds and runs `Matinee.Update.Tests` and `Matinee.Updater.Tests` (item 3).
+    - [ ] The update-lock tests (`tests/Matinee.Update.Tests/UpdateLockTests.cs`, and the lock tests in
+          `UpdateFlowTests.cs`) pass on the Linux `portable` job: they use a real named mutex (item 61).
+    - [ ] Two Matinee windows on Windows: "Update now" in one hands off; the updater keeps running after the app has
+          exited, and "Update now" in the other window (or a second `update` run) does nothing harmful: the banner says
+          "Couldn't download the update." and no second updater starts (item 61).
     - [ ] The published `Matinee.Updater.exe` is under 10 MB with Native AOT (item 2; the brief's bound).
 
 ## Build prerequisites
