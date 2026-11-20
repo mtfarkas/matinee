@@ -7,7 +7,8 @@ namespace Matinee.Updater;
 /// <summary>
 /// The update mode (spec "Update mode": wait, verify, swap, start, clean up) and the elevated helper steps it uses
 /// when the install folder needs admin rights: the swap and the rollback. Exit codes: <see cref="Done"/>,
-/// <see cref="Failed"/> (the previous version is in place, or the error said where it is), <see cref="Cancelled"/>.
+/// <see cref="Failed"/> (the previous version is in place, or the error said where it is), <see cref="Cancelled"/>
+/// (also: another updater holds the folder's <see cref="UpdateLock"/>).
 /// </summary>
 public static class UpdateFlow
 {
@@ -26,6 +27,11 @@ public static class UpdateFlow
     {
         var install = FullPath(Required(a.Install, "--install"));
         var exe = Path.Combine(install, ExeName);
+
+        // One update per folder, held on this thread until the end (across the elevated helper's run). Another
+        // updater has it: that one is updating this folder, so this one leaves quietly and starts nothing.
+        using var held = UpdateLock.TryTake(install);
+        if (held is null) return Cancelled;
 
         if (!WaitForMatinee(a.Pid, install, h)) return Cancelled;
 

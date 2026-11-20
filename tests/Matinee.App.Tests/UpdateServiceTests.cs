@@ -260,6 +260,35 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DownloadRefusesWhileAnUpdaterHoldsTheLock()
+    {
+        var source = new CountingSource(Folder());
+        using var service = Create(source);
+        var offer = await Offer(service);
+        // What that updater is installing from: it must not be deleted or downloaded again under it.
+        Directory.CreateDirectory(Staged);
+        File.WriteAllText(Path.Combine(Staged, "Matinee-0.7.0-win-x64.zip"), "in use");
+        using var updater = new LockHolder(_install);
+
+        var error = await Assert.ThrowsAsync<UpdateCheckException>(() => service.DownloadAsync(offer, null, CancellationToken.None));
+
+        Assert.Equal("busy", error.Message);
+        Assert.Equal(0, source.Downloads);
+        Assert.Equal("in use", File.ReadAllText(Path.Combine(Staged, "Matinee-0.7.0-win-x64.zip")));
+    }
+
+    [Fact]
+    public void HandOffRefusesWhileAnUpdaterHoldsTheLock()
+    {
+        var launcher = new FakeLauncher();
+        using var service = Create(Folder(), launcher: launcher);
+        using var updater = new LockHolder(_install);
+
+        Assert.False(service.HandOff(new StagedUpdate(Next, "p.zip", "m.json", "m.sig"), 1));
+        Assert.Empty(launcher.Launches);
+    }
+
+    [Fact]
     public async Task TamperedPackageLeavesNoStagedFiles()
     {
         // The signed manifest names a different hash than the package on disk has.
@@ -450,15 +479,5 @@ public sealed class UpdateServiceTests : IDisposable
         using var service = Create(Folder(), launcher: new FakeLauncher(result: false));
 
         Assert.False(service.HandOff(new StagedUpdate(Next, "p.zip", "m.json", "m.sig"), 1));
-    }
-
-    [Fact]
-    public void MutexNameIs16HexOfTheLowerCasedFullPath()
-    {
-        var name = UpdateMutex.NameFor(_install);
-
-        Assert.Matches(@"^Local\\Matinee\.Update\.[0-9a-f]{16}$", name);
-        Assert.Equal(name, UpdateMutex.NameFor(_install.ToUpperInvariant() + Path.DirectorySeparatorChar));
-        Assert.NotEqual(name, UpdateMutex.NameFor(Path.Combine(_root, "apps", "Other")));
     }
 }

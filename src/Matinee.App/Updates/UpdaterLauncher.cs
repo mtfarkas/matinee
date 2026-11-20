@@ -1,26 +1,13 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
-using System.Security.Cryptography;
-using System.Text;
 using Matinee.Update;
 
 namespace Matinee.App.Updates;
 
-/// <summary>The name of the mutex that lets one update run per install folder.</summary>
-internal static class UpdateMutex
-{
-    /// <summary><c>Local\Matinee.Update.&lt;16 hex&gt;</c>, from the SHA-256 of the lower-cased full path.</summary>
-    public static string NameFor(string installFolder)
-    {
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installFolder)).ToLowerInvariant();
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(full));
-        return @"Local\Matinee.Update." + Convert.ToHexStringLower(hash.AsSpan(0, 8));
-    }
-}
-
 /// <summary>
 /// Copies the updater out of the install folder (so the folder can be swapped while it runs) and starts the copy. The
-/// per-folder mutex is held until that process exits, so a second window can't start a second update.
+/// per-folder <see cref="UpdateLock"/> name is kept open until that process exits, so a second window can't start a
+/// second update while this app is still running; the updater takes the lock itself and holds it to the end.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class UpdaterLauncher(string tempPath) : IUpdaterLauncher
@@ -36,7 +23,7 @@ public sealed class UpdaterLauncher(string tempPath) : IUpdaterLauncher
         var handedOver = false;
         try
         {
-            mutex = new Mutex(false, UpdateMutex.NameFor(installFolder), out var created);
+            mutex = new Mutex(false, UpdateLock.NameFor(installFolder), out var created);
             if (!created) return false;
 
             copyFolder = Path.Combine(tempPath, "Matinee-updater-" + Guid.NewGuid().ToString("N"));

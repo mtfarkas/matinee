@@ -49,6 +49,9 @@ public sealed class UpdateService(
     public static readonly TimeSpan FirstCheckDelay = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
 
+    /// <summary>The <see cref="UpdateCheckException"/> message of a download refused because an updater is running for this install.</summary>
+    public const string Busy = "busy";
+
     private const string LogCategory = "update";
 
     private readonly Lock _gate = new();
@@ -126,7 +129,8 @@ public sealed class UpdateService(
     /// Downloads the offer's package to <c>&lt;data&gt;\updates\&lt;version&gt;\</c>, verifies it against the signed
     /// manifest and writes the manifest and signature beside it. Callers for the same version share one download
     /// (only the first one's <paramref name="progress"/> is reported to); it is cancelled once every caller has
-    /// cancelled. Any failure deletes the folder and is thrown to every caller.
+    /// cancelled. Any failure deletes the folder and is thrown to every caller. While an updater holds this install's
+    /// <see cref="UpdateLock"/> nothing is touched: it throws <see cref="UpdateCheckException"/> (<see cref="Busy"/>).
     /// </summary>
     public Task<StagedUpdate> DownloadAsync(UpdateOffer offer, IProgress<double>? progress, CancellationToken ct) =>
         Share(_downloads, offer.Version, token => StageAsync(offer, progress, token), ct);
@@ -135,6 +139,8 @@ public sealed class UpdateService(
     {
         var package = offer.Check.Package;
         var folder = Path.Combine(dataDirectory, "updates", offer.Version.ToString());
+        // An updater for this install may be installing from that very folder: leave it alone.
+        if (UpdateLock.IsHeld(installFolder)) throw new UpdateCheckException(Busy);
         try
         {
             // The manifest is signed, but the name still ends up in a path: it must be a file name and nothing more.
@@ -162,9 +168,12 @@ public sealed class UpdateService(
         }
     }
 
-    /// <summary>Starts the updater for a staged update. False if it couldn't be started; the app then keeps running.</summary>
+    /// <summary>
+    /// Starts the updater for a staged update. False if it couldn't be started, or an updater is already running for
+    /// this install; the app then keeps running.
+    /// </summary>
     public bool HandOff(StagedUpdate staged, int pid) =>
-        launcher.TryLaunch(
+        !UpdateLock.IsHeld(installFolder) && launcher.TryLaunch(
             new UpdaterArgs(UpdaterMode.Update, Install: installFolder, Package: staged.Package,
                 Manifest: staged.Manifest, Signature: staged.Signature, Pid: pid),
             installFolder);

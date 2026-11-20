@@ -117,6 +117,42 @@ public sealed class UpdateFlowTests : IDisposable
     }
 
     [Fact]
+    public void ASecondUpdateWhileTheLockIsHeldExitsQuietly()
+    {
+        var args = Release("0.7.0");
+        using var first = new LockHolder(Install);
+
+        var code = UpdateFlow.RunUpdate(args, Host);
+
+        Assert.Equal(2, code);
+        Assert.Empty(_fake.Errors);
+        Assert.Empty(_fake.Waited);
+        Assert.Empty(_fake.Started);
+        Assert.Empty(_fake.ElevatedRuns);
+        AssertOldVersionInPlace();
+        Assert.Equal(["Matinee"], Siblings());
+        Assert.True(File.Exists(args.Package));
+    }
+
+    [Fact]
+    public void TheLockIsHeldForTheWholeRunAndReleasedAfter()
+    {
+        var args = Release("0.7.0");
+        _fake.Writable = false;
+        var heldDuringHelper = false;
+        _fake.OnRunElevated = elevated =>
+        {
+            heldDuringHelper = UpdateLock.IsHeld(Install);
+            return UpdateFlow.RunSwap(elevated, _elevated.Host(Temp, Data, PublicPem));
+        };
+
+        Assert.Equal(0, UpdateFlow.RunUpdate(args, Host));
+
+        Assert.True(heldDuringHelper);
+        Assert.False(UpdateLock.IsHeld(Install));
+    }
+
+    [Fact]
     public void WaitsForEveryMatineeInTheFolder()
     {
         var args = Release("0.7.0");
