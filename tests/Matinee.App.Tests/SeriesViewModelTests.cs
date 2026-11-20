@@ -177,4 +177,33 @@ public sealed class SeriesViewModelTests : IDisposable
         vm.OpenCollectionCommand.Execute(vm.PartOf[0]);
         Assert.IsType<Matinee.App.Features.Library.LibraryViewModel>(_shell.Pages.Current);
     }
+
+    [Fact]
+    public async Task SeasonWatchedMarksItsEpisodeCards()
+    {
+        var episodes = new[] { Ep("e1", 1, 1, played: true), Ep("e2", 1, 2), Ep("e3", 1, 3) };
+        var season = new SeasonViewModel(Season(1), _f.Context, _shell, _ => Task.FromResult<IReadOnlyList<MediaItem>>(episodes));
+        await season.OnNavigatedToAsync(CancellationToken.None);
+        Assert.Equal("e2", season.NextToWatch!.Id);
+
+        await season.UserState.ToggleWatchedCommand.ExecuteAsync(null);
+
+        Assert.All(season.Episodes, card => Assert.True(card.Played));
+        Assert.Null(season.NextToWatch);
+
+        await season.UserState.ToggleWatchedCommand.ExecuteAsync(null); // and back
+        Assert.All(season.Episodes, card => Assert.False(card.Played));
+        Assert.Equal("e1", season.NextToWatch!.Id);
+    }
+
+    [Fact]
+    public async Task SeriesWatchedMarksItsSeasonCards()
+    {
+        _f.Server.Seasons = _ => [Season(1), Season(2)];
+        var vm = await Loaded();
+
+        await vm.UserState.ToggleWatchedCommand.ExecuteAsync(null);
+
+        Assert.All(vm.Seasons, card => Assert.True(card.Played));
+    }
 }

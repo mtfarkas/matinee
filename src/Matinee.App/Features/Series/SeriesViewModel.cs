@@ -18,7 +18,13 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
     /// <summary>The watched (every episode) and favorite buttons.</summary>
     public ItemUserState UserState { get; } = new(context, series);
 
-    protected override void OnUserDataChanged(Core.UserData.UserDataChange change) => UserState.Apply(change);
+    /// <summary>Marking the show watched marks every episode (the server does the same), so its season cards follow.</summary>
+    protected override void OnUserDataChanged(Core.UserData.UserDataChange change)
+    {
+        UserState.Apply(change);
+        if (change.ItemId != Series.Id || change.Played is not { } played) return;
+        foreach (var card in Seasons) card.Apply(new Core.UserData.UserDataChange(card.Item.Id, played, null));
+    }
 
     public ObservableCollection<MediaCardViewModel> Seasons { get; } = [];
 
