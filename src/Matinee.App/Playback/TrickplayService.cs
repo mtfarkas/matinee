@@ -94,6 +94,11 @@ public sealed class TrickplayService : IAsyncDisposable
     /// <summary>The closest frame made so far, or null.</summary>
     public VideoFrame? Nearest(TimeSpan position) => _store.Nearest(position);
 
+    private bool IsNewestHover(long id)
+    {
+        lock (_gate) return id == _hoverId;
+    }
+
     private void OnPlayerState(PlayerState state) => Wake();
 
     private void Wake()
@@ -129,9 +134,8 @@ public sealed class TrickplayService : IAsyncDisposable
                 {
                     var frame = await _source.GetAsync(h.Position, ct).ConfigureAwait(false);
                     _store.Add(frame, coarse: false);
-                    bool exact;
-                    lock (_gate) exact = h.Id == _hoverId;
-                    Post(() => FrameReady?.Invoke(frame, exact));
+                    // Judged when the post runs, not now: the pointer may move before the UI thread gets to it.
+                    Post(() => FrameReady?.Invoke(frame, IsNewestHover(h.Id)));
                     continue;
                 }
 

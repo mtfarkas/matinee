@@ -246,5 +246,26 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         Assert.Empty(_ready);
         Assert.Equal(0, _failures);
     }
-}
 
+    [Fact]
+    public async Task HoverMovedBeforeTheFramePostsIsNotExact()
+    {
+        var queued = new ConcurrentQueue<Action>();
+        _service = new TrickplayService(_source, Film, _player, _time, queued.Enqueue, coarsePass: false);
+        _service.FrameReady += (frame, exact) =>
+        {
+            lock (_ready) _ready.Add((frame, exact));
+        };
+        _service.Start();
+        var a = TimeSpan.FromMinutes(5);
+
+        Hover(a);
+        await Eventually(() => _source.Requests.Contains(a), "grab A");
+        _source.Complete(a);
+        await Eventually(() => !queued.IsEmpty, "A's frame queued for the UI thread");
+        _service.Hover(TimeSpan.FromMinutes(50)); // the pointer moves before the UI thread runs the post
+        while (queued.TryDequeue(out var action)) action();
+
+        Assert.DoesNotContain(_ready, r => r.Exact);
+    }
+}
