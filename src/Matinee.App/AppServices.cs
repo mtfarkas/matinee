@@ -13,6 +13,7 @@ using Matinee.App.Playback;
 using Matinee.Core;
 using Matinee.Core.Account;
 using Matinee.Core.Playback;
+using Matinee.Core.Trickplay;
 using Matinee.Core.Settings;
 using Matinee.Core.Tracks;
 using Matinee.Jellyfin;
@@ -217,12 +218,11 @@ public sealed class AppServices
         }
         // How many seconds the player's cache holds at this file's bitrate: nearly that much ahead means it's full.
         double? cacheSeconds = source.Bitrate is > 0 and var bitrate ? Settings.Load().CacheMiB * 8.0 * 1024 * 1024 / bitrate : null;
-        return new Playback.TrickplayService(frames, source.Duration, player, Time, action => Dispatcher.UIThread.Post(action),
-            coarsePass: source.Trickplay is null,
+        var slots = new PreviewSlots(source.Duration, source.Trickplay?.Interval ?? TimeSpan.FromSeconds(10));
+        return new Playback.TrickplayService(frames, slots, player, action => Dispatcher.UIThread.Post(action),
             cacheFull: state => cacheSeconds is { } seconds && state.BufferedAhead?.TotalSeconds >= 0.9 * seconds,
             log: e => Log.Write("trickplay", e),
-            // mpv can't count what it reads: assume each keyframe seek reads about 2 s of the file.
-            estimatedFrameBytes: source.Bitrate is > 0 and var rate ? rate / 8 * 2 : null);
+            fill: source.Trickplay is null);
     }
 
     private IPlayer CreateMpvPlayer(nint videoWindow)

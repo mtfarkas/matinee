@@ -676,7 +676,7 @@ public sealed class PlayerViewModelTests : IDisposable
             {
                 var source = new NoFrames();
                 made.Add((r, source));
-                return new Matinee.App.Playback.TrickplayService(source, r.Source.Duration, player, _time, a => a(), coarsePass: false);
+                return new Matinee.App.Playback.TrickplayService(source, Slots(r), player, a => a(), fill: false);
             },
         };
         return (vm, made);
@@ -789,7 +789,7 @@ public sealed class PlayerViewModelTests : IDisposable
             _settings, _time, a => a())
         {
             TrickplayFactory = (r, player) =>
-                new Matinee.App.Playback.TrickplayService(new StuckSource(), r.Source.Duration, player, _time, a => a(), coarsePass: true),
+                new Matinee.App.Playback.TrickplayService(new StuckSource(), Slots(r), player, a => a()),
         };
         await vm.StartAsync(_player);
         Emit(s => s with { IsPaused = false, BufferedAhead = TimeSpan.FromMinutes(1) });
@@ -797,15 +797,6 @@ public sealed class PlayerViewModelTests : IDisposable
         await vm.CloseAsync().WaitAsync(TimeSpan.FromSeconds(3));
 
         Assert.Equal(1, _player.DisposeCount);
-    }
-
-    private sealed class InstantFrames : Matinee.App.Playback.IFrameSource
-    {
-        public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
-        public long LastReadBytes => 1000;
-        public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
-            Task.FromResult(new Core.Trickplay.VideoFrame(position, 4, 2, 16, new byte[32]));
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class FakeImage : Avalonia.Media.IImage, IDisposable
@@ -816,46 +807,5 @@ public sealed class PlayerViewModelTests : IDisposable
         public void Dispose() => Disposed = true;
     }
 
-    [Fact]
-    public async Task HoverReusesTheShownImageAndFreesReplacedOnes()
-    {
-        var images = new List<FakeImage>();
-        var request = new PlayRequest(E1, Source(E1.Id), new TrackSelection(1, 3), TimeSpan.Zero);
-        var vm = new PlayerViewModel(
-            request,
-            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
-                _memory, _settings.Load, _time, a => a()),
-            _settings, _time, a => a())
-        {
-            TrickplayFactory = (r, player) =>
-                new Matinee.App.Playback.TrickplayService(new InstantFrames(), r.Source.Duration, player, _time, a => a(), coarsePass: false),
-            FrameToImage = _ =>
-            {
-                var image = new FakeImage();
-                lock (images) images.Add(image);
-                return image;
-            },
-        };
-        await vm.StartAsync(_player);
-        Emit(s => s with { IsPaused = false });
-
-        vm.OnSeekHover(0.5);
-        _time.Advance(TimeSpan.FromMilliseconds(100));
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (vm.Preview is null && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
-        Assert.Single(images);
-
-        vm.OnSeekHover(0.5001); // the same nearest frame: no new image
-        vm.OnSeekHover(0.5002);
-        Assert.Single(images);
-        Assert.Same(images[0], vm.Preview);
-
-        vm.OnSeekHover(0.9); // the nearest is still that frame
-        _time.Advance(TimeSpan.FromMilliseconds(100));
-        sw.Restart();
-        while (images.Count < 2 && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
-        Assert.Equal(2, images.Count);
-        Assert.True(images[0].Disposed); // the replaced image is freed
-        Assert.False(images[1].Disposed);
-    }
+    private static Core.Trickplay.PreviewSlots Slots(PlayRequest request) => new(request.Source.Duration, TimeSpan.FromSeconds(10));
 }

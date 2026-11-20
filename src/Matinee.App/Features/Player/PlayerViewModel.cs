@@ -473,7 +473,6 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     private Playback.TrickplayService? _previews;
     private TimeSpan? _hoverPosition;
-    private bool _exactShown;
 
     /// <summary>Makes the previews for one video (the app wires the server's tiles or the hidden mpv). Not called when
     /// the "Seek bar previews" setting is off.</summary>
@@ -512,7 +511,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         var previews = TrickplayFactory(current, _player);
         if (previews is null) return;
         _previews = previews;
-        previews.FrameReady += (frame, exact) => OnPreviewFrame(previews, frame, exact);
+        previews.SlotReady += slot => OnSlotReady(previews, slot);
         previews.Failed += () =>
         {
             if (_previews != previews) return;
@@ -528,7 +527,6 @@ public sealed partial class PlayerViewModel : ObservableObject
         var old = _previews;
         _previews = null;
         ShowFrame(null);
-        _exactShown = false;
         return old?.DisposeAsync().AsTask() ?? Task.CompletedTask;
     }
 
@@ -549,27 +547,16 @@ public sealed partial class PlayerViewModel : ObservableObject
         }
         var position = TimeSpan.FromSeconds(DurationSeconds * Math.Clamp(f, 0, 1));
         _hoverPosition = position;
-        _exactShown = false;
         PreviewFraction = f;
         PreviewTime = Labels.Position(position);
         PreviewVisible = true;
         if (_previews is null) return;
-        ShowFrame(_previews.Nearest(position));
         _previews.Hover(position);
     }
 
-    private void OnPreviewFrame(Playback.TrickplayService source, Core.Trickplay.VideoFrame frame, bool exact)
+    private void OnSlotReady(Playback.TrickplayService source, int slot)
     {
-        if (source != _previews || _hoverPosition is not { } at) return;
-        if (exact)
-        {
-            _exactShown = true;
-            ShowFrame(frame);
-        }
-        else if (!_exactShown)
-        {
-            ShowFrame(source.Nearest(at)); // a coarse frame arrived: maybe a closer one now
-        }
+        if (source != _previews || _hoverPosition is null) return;
     }
 
     private Core.Trickplay.VideoFrame? _shownFrame;

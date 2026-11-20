@@ -4,60 +4,57 @@ using Matinee.App.Playback;
 using Matinee.Core.Playback;
 using Matinee.Core.Trickplay;
 using Matinee.Tests.Fakes;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Matinee.App.Tests;
 
 public sealed class TrickplayServiceTests : IAsyncDisposable
 {
-    private static readonly TimeSpan Film = TimeSpan.FromHours(2);
+    private static readonly PreviewSlots Episode = new(TimeSpan.FromMinutes(24), TimeSpan.FromSeconds(10)); // 144 slots
     private static readonly PlayerState Healthy = PlayerState.Initial with { IsPaused = false, BufferedAhead = TimeSpan.FromSeconds(60) };
-    private readonly FakeTimeProvider _time = new();
+    private static readonly PlayerState LowBuffer = Healthy with { BufferedAhead = TimeSpan.FromSeconds(5) };
     private readonly FakePlayer _player = new();
-    private readonly FakeSource _source;
-    private readonly List<(VideoFrame Frame, bool Exact)> _ready = [];
+    private readonly FakeSource _source = new();
+    private readonly FakeStore _store = new();
+    private readonly ConcurrentQueue<int> _ready = new();
     private int _failures;
-    private volatile bool _cacheFull;
     private TrickplayService? _service;
-
-    public TrickplayServiceTests() => _source = new FakeSource(_time);
 
     public async ValueTask DisposeAsync()
     {
         if (_service is not null) await _service.DisposeAsync();
     }
 
-    /// <summary>Answers each request when the test says so (or at once when <see cref="Auto"/>), optionally taking
-    /// fake time and reporting a read size.</summary>
-    private sealed class FakeSource(FakeTimeProvider time) : IFrameSource
+    /// <summary>Answers each grab when the test says so, or at once when <see cref="Auto"/>; optionally fails some.</summary>
+    private sealed class FakeSource : IFrameSource
     {
-        public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
         private readonly ConcurrentDictionary<TimeSpan, TaskCompletionSource<VideoFrame>> _pending = new();
         public ConcurrentQueue<TimeSpan> Requests { get; } = new();
+        public int Opens;
+        public Exception? OpenFails { get; set; }
+        public Func<TimeSpan, bool> Fails { get; set; } = _ => false;
         public bool Auto { get; set; }
-        public TimeSpan TakesFakeTime { get; set; }
-        public long ReadBytes { get; set; } = 1_000_000;
-        public Exception? Throws { get; set; }
         public bool Disposed { get; private set; }
-        public long LastReadBytes => ReadBytes;
+        public long LastReadBytes => -1;
+
+        public Task OpenAsync(CancellationToken ct)
+        {
+            Interlocked.Increment(ref Opens);
+            return OpenFails is null ? Task.CompletedTask : Task.FromException(OpenFails);
+        }
 
         public Task<VideoFrame> GetAsync(TimeSpan position, CancellationToken ct)
         {
             Requests.Enqueue(position);
-            if (Throws is not null) return Task.FromException<VideoFrame>(Throws);
-            if (Auto)
-            {
-                time.Advance(TakesFakeTime);
-                return Task.FromResult(Frame(position));
-            }
-            var tcs = _pending.GetOrAdd(position, _ => new TaskCompletionSource<VideoFrame>(TaskCreationOptions.RunContinuationsAsynchronously));
+            if (Fails(position)) return Task.FromException<VideoFrame>(new InvalidOperationException("no frame"));
+            if (Auto) return Task.FromResult(Frame(position));
+            var tcs = _pending.GetOrAdd(position, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
             ct.Register(() => tcs.TrySetCanceled(ct));
             return tcs.Task;
         }
 
         public void Complete(TimeSpan position) => _pending[position].TrySetResult(Frame(position));
 
-        public static VideoFrame Frame(TimeSpan position) => new(position, 4, 2, 16, new byte[32]);
+        private static VideoFrame Frame(TimeSpan position) => new(position, 4, 2, 16, new byte[32]);
 
         public ValueTask DisposeAsync()
         {
@@ -66,13 +63,32 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         }
     }
 
-    private TrickplayService Start(bool coarse = true)
+    private sealed class FakeStore : IPreviewStore
     {
-        _service = new TrickplayService(_source, Film, _player, _time, a => a(), coarse, _ => _cacheFull);
-        _service.FrameReady += (frame, exact) =>
+        public Dictionary<int, byte[]> Saved { get; } = [];
+        public ConcurrentQueue<int> Saves { get; } = new();
+
+        public IReadOnlyDictionary<int, byte[]> Load()
         {
-            lock (_ready) _ready.Add((frame, exact));
-        };
+            lock (Saved) return new Dictionary<int, byte[]>(Saved);
+        }
+
+        public void Save(int slot, byte[] jpeg)
+        {
+            Saves.Enqueue(slot);
+            lock (Saved) Saved[slot] = jpeg;
+        }
+    }
+
+    /// <summary>The fake encoder: the thumbnail of slot n is [n % 256, n / 256].</summary>
+    private static byte[] Encode(VideoFrame frame) =>
+        [(byte)(Episode.IndexOf(frame.Position) % 256), (byte)(Episode.IndexOf(frame.Position) / 256)];
+
+    private TrickplayService Start(bool fill = true, bool withStore = true)
+    {
+        _service = new TrickplayService(_source, Episode, _player, a => a(), withStore ? _store : null,
+            encode: Encode, fill: fill);
+        _service.SlotReady += _ready.Enqueue;
         _service.Failed += () => Interlocked.Increment(ref _failures);
         _service.Start();
         return _service;
@@ -91,154 +107,172 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
     /// <summary>Gives the service's loop a moment to (wrongly) do something.</summary>
     private static Task Settle() => Task.Delay(150);
 
-    private void Hover(TimeSpan? position)
-    {
-        _service!.Hover(position);
-        _time.Advance(TimeSpan.FromMilliseconds(100)); // the debounce
-    }
+    private static TimeSpan At(int slot) => Episode.Middle(slot);
 
     [Fact]
-    public async Task CoarsePassWaitsForHealthyPlayback()
+    public async Task SavedSlotsShowWithoutOpeningTheSource()
     {
-        _player.Emit(Healthy with { IsBuffering = true });
-        Start();
-        await Settle();
-        Assert.Empty(_source.Requests);
-
-        _source.Auto = true;
+        for (var i = 0; i < Episode.Count; i++) _store.Saved[i] = [(byte)(i % 256), 9];
         _player.Emit(Healthy);
+        var service = Start();
 
-        await Eventually(() => _source.Requests.Count >= 5, "coarse grabs");
-        Assert.Equal(TimeSpan.FromHours(1) + TimeSpan.FromSeconds(30), _source.Requests.First()); // the middle slot first
-    }
-
-    [Fact]
-    public async Task CoarsePassPausesWhenBufferRunsLow()
-    {
-        _player.Emit(Healthy);
-        Start();
-        await Eventually(() => _source.Requests.Count == 1, "first grab");
-        var first = _source.Requests.Single();
-
-        _player.Emit(Healthy with { BufferedAhead = TimeSpan.FromSeconds(5) });
-        _source.Complete(first);
+        await Eventually(() => service.ImageFor(143) is not null, "the saved slots");
+        Assert.Equal([143 % 256, 9], service.ImageFor(143));
         await Settle();
-        Assert.Single(_source.Requests);
-
-        _cacheFull = true;
-        _player.Emit(Healthy with { BufferedAhead = TimeSpan.FromSeconds(5) });
-        await Eventually(() => _source.Requests.Count == 2, "grabbing again once the cache is full");
-    }
-
-    [Fact]
-    public async Task HoverJumpsTheQueue()
-    {
-        _player.Emit(Healthy);
-        Start();
-        await Eventually(() => _source.Requests.Count == 1, "first coarse grab");
-
-        Hover(TimeSpan.FromMinutes(10));
-        _source.Complete(_source.Requests.Single());
-
-        await Eventually(() => _source.Requests.Count == 2, "the hover grab");
-        Assert.Equal(TimeSpan.FromMinutes(10), _source.Requests.Last());
-    }
-
-    [Fact]
-    public async Task StaleHoverResultNeverReplacesPreview()
-    {
-        Start(coarse: false);
-        var a = TimeSpan.FromMinutes(5);
-        var b = TimeSpan.FromMinutes(50);
-
-        Hover(a);
-        await Eventually(() => _source.Requests.Contains(a), "grab A");
-        Hover(b);
-        _source.Complete(a);
-        await Eventually(() => _source.Requests.Contains(b), "grab B");
-        Assert.DoesNotContain(_ready, r => r.Exact && r.Frame.Position == a);
-        Assert.Null(_service!.Nearest(b)); // A is kept, but 45 minutes away is not "nearby"
-        Assert.Equal(a, _service.Nearest(a + TimeSpan.FromSeconds(30))!.Position);
-
-        _source.Complete(b);
-        await Eventually(() => _ready.Any(r => r.Exact && r.Frame.Position == b), "B shown as exact");
-    }
-
-    [Fact]
-    public async Task HoverOffCancelsTheRequest()
-    {
-        Start(coarse: false);
-
-        _service!.Hover(TimeSpan.FromMinutes(5));
-        _service.Hover(null);
-        _time.Advance(TimeSpan.FromMilliseconds(200));
-        await Settle();
-
+        Assert.Equal(0, _source.Opens);
         Assert.Empty(_source.Requests);
     }
 
     [Fact]
-    public async Task SlowFrameStopsCoarsePass()
+    public async Task OpensAsSoonAsStartedWhenSlotsAreMissing()
     {
-        _source.Auto = true;
-        _source.TakesFakeTime = TimeSpan.FromSeconds(2);
-        _player.Emit(Healthy);
+        _player.Emit(LowBuffer); // nothing may be grabbed yet
         Start();
-        await Eventually(() => _source.Requests.Count >= 1, "first grab");
-        await Settle();
-        Assert.Single(_source.Requests);
 
-        Hover(TimeSpan.FromMinutes(7));
-        await Eventually(() => _source.Requests.Count == 2, "hover still served");
+        await Eventually(() => _source.Opens == 1, "the open");
+        await Settle();
+        Assert.Empty(_source.Requests);
     }
 
     [Fact]
-    public async Task ExpensiveFramesLowerTheFrameCount()
+    public async Task FailedOpenTurnsPreviewsOff()
     {
-        _source.Auto = true;
-        _source.ReadBytes = 20L * 1024 * 1024;
+        _source.OpenFails = new InvalidOperationException("no mpv");
         _player.Emit(Healthy);
         Start();
 
-        await Eventually(() => _source.Requests.Count >= 30, "30 coarse grabs");
+        await Eventually(() => _failures == 1, "previews off");
         await Settle();
-        Assert.Equal(30, _source.Requests.Count);
-    }
-
-    [Fact]
-    public async Task UnknownReadSizeCountsAsOneMegabyte()
-    {
-        _source.Auto = true;
-        _source.ReadBytes = -1;
-        _player.Emit(Healthy);
-        Start();
-
-        await Eventually(() => _source.Requests.Count >= 120, "every coarse slot");
-        await Settle();
-        Assert.Equal(120, _source.Requests.Count);
-    }
-
-    [Fact]
-    public async Task SourceFailureTurnsPreviewsOff()
-    {
-        _source.Throws = new InvalidOperationException("mpv died");
-        _player.Emit(Healthy);
-        Start();
-
-        await Eventually(() => _failures == 1, "failure reported");
-        var requests = _source.Requests.Count;
-        Hover(TimeSpan.FromMinutes(3));
-        await Settle();
-
-        Assert.Equal(requests, _source.Requests.Count);
+        Assert.Empty(_source.Requests);
         Assert.Equal(1, _failures);
+    }
+
+    [Fact]
+    public async Task FillsInHalvingOrderWhileHealthy()
+    {
+        _source.Auto = true;
+        _player.Emit(Healthy);
+        var service = Start();
+
+        await Eventually(() => _ready.Count >= 3, "three thumbnails");
+        var order = Episode.FillOrder();
+        Assert.Equal(order.Take(3).Select(At), _source.Requests.Take(3));
+        Assert.Equal(order.Take(3), _ready.Take(3));
+        Assert.Equal(order.Take(3), _store.Saves.Take(3));
+        Assert.Equal([(byte)order[0], 0], service.ImageFor(order[0]));
+    }
+
+    [Fact]
+    public async Task FillsEverySlotThenStops()
+    {
+        _source.Auto = true;
+        _player.Emit(Healthy);
+        Start();
+
+        await Eventually(() => _ready.Count == Episode.Count, "all thumbnails");
+        await Settle();
+        Assert.Equal(Episode.Count, _source.Requests.Count);
+    }
+
+    [Fact]
+    public async Task FillWaitsWhileTheBufferIsLow()
+    {
+        _source.Auto = true;
+        _player.Emit(LowBuffer);
+        Start();
+        await Settle();
+        Assert.Empty(_source.Requests);
+
+        _player.Emit(Healthy with { BufferedAhead = TimeSpan.FromSeconds(12) });
+
+        await Eventually(() => !_source.Requests.IsEmpty, "the fill");
+    }
+
+    [Fact]
+    public async Task HoverGrabsTheSlotThenItsNeighboursEvenOnALowBuffer()
+    {
+        _source.Auto = true;
+        _player.Emit(LowBuffer);
+        var service = Start();
+        await Eventually(() => _source.Opens == 1, "the open");
+
+        service.Hover(TimeSpan.FromSeconds(100));
+
+        await Eventually(() => _source.Requests.Count == 3, "the hover and its neighbours");
+        Assert.Equal([At(10), At(9), At(11)], _source.Requests);
+        await Settle();
+        Assert.Equal(3, _source.Requests.Count); // the fill still waits
+    }
+
+    [Fact]
+    public async Task HoverDuringAStallWaitsForRecovery()
+    {
+        _source.Auto = true;
+        _player.Emit(LowBuffer with { IsBuffering = true });
+        var service = Start();
+        await Eventually(() => _source.Opens == 1, "the open");
+
+        service.Hover(TimeSpan.FromSeconds(100));
+        await Settle();
+        Assert.Empty(_source.Requests);
+
+        _player.Emit(LowBuffer);
+        await Eventually(() => _source.Requests.Contains(At(10)), "the hover after recovery");
+    }
+
+    [Fact]
+    public async Task HoverThatLeftDuringAStallIsNotGrabbedLater()
+    {
+        _source.Auto = true;
+        _player.Emit(LowBuffer with { IsBuffering = true });
+        var service = Start();
+        await Eventually(() => _source.Opens == 1, "the open");
+
+        service.Hover(TimeSpan.FromSeconds(100));
+        service.Hover(null);
+        _player.Emit(LowBuffer); // recovered, but the fill still may not run
+        await Settle();
+
+        Assert.Empty(_source.Requests);
+    }
+
+    [Fact]
+    public async Task NoFillWhenFillIsOff()
+    {
+        _source.Auto = true;
+        _player.Emit(Healthy);
+        var service = Start(fill: false, withStore: false);
+        await Settle();
+        Assert.Empty(_source.Requests);
+
+        service.Hover(TimeSpan.FromSeconds(100));
+
+        await Eventually(() => _source.Requests.Count == 3, "the hover and its neighbours");
+        await Settle();
+        Assert.Equal(3, _source.Requests.Count);
+    }
+
+    [Fact]
+    public async Task FailedSlotRetriedOnceThenLeftEmpty()
+    {
+        var bad = Episode.FillOrder()[0];
+        _source.Auto = true;
+        _source.Fails = p => p == At(bad);
+        _player.Emit(Healthy);
+        var service = Start();
+
+        await Eventually(() => _ready.Count == Episode.Count - 1, "every other slot");
+        await Settle();
+        Assert.Equal(2, _source.Requests.Count(r => r == At(bad)));
+        Assert.Null(service.ImageFor(bad));
+        Assert.Equal(0, _failures);
     }
 
     [Fact]
     public async Task CloseWhileGrabbingDisposesSourceAndPostsNothing()
     {
-        Start(coarse: false);
-        Hover(TimeSpan.FromMinutes(5));
+        _player.Emit(Healthy);
+        Start();
         await Eventually(() => _source.Requests.Count == 1, "grab started");
 
         await _service!.DisposeAsync();
@@ -250,55 +284,10 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task HoverMovedBeforeTheFramePostsIsNotExact()
+    public void ZeroDurationMakesNothing()
     {
-        var queued = new ConcurrentQueue<Action>();
-        _service = new TrickplayService(_source, Film, _player, _time, queued.Enqueue, coarsePass: false);
-        _service.FrameReady += (frame, exact) =>
-        {
-            lock (_ready) _ready.Add((frame, exact));
-        };
-        _service.Start();
-        var a = TimeSpan.FromMinutes(5);
-
-        Hover(a);
-        await Eventually(() => _source.Requests.Contains(a), "grab A");
-        _source.Complete(a);
-        await Eventually(() => !queued.IsEmpty, "A's frame queued for the UI thread");
-        _service.Hover(TimeSpan.FromMinutes(50)); // the pointer moves before the UI thread runs the post
-        while (queued.TryDequeue(out var action)) action();
-
-        Assert.DoesNotContain(_ready, r => r.Exact);
-    }
-
-    [Fact]
-    public async Task UnknownReadSizeUsesTheBitrateEstimate()
-    {
-        _source.Auto = true;
-        _source.ReadBytes = -1;
-        _player.Emit(Healthy);
-        _service = new TrickplayService(_source, Film, _player, _time, a => a(), coarsePass: true,
-            estimatedFrameBytes: 20L * 1024 * 1024); // e.g. an 80 Mbit/s remux, 2 s of it per keyframe seek
-        _service.Start();
-
-        await Eventually(() => _source.Requests.Count >= 30, "30 coarse grabs");
-        await Settle();
-        Assert.Equal(30, _source.Requests.Count);
-    }
-
-    [Fact]
-    public async Task OnlyAFrameCloseToTheHoverIsOfferedAsNearby()
-    {
-        Start(coarse: false);
-        var intro = TimeSpan.FromSeconds(40);
-        Hover(intro);
-        await Eventually(() => _source.Requests.Contains(intro), "the intro grab");
-        _source.Complete(intro);
-        await Eventually(() => _ready.Any(r => r.Frame.Position == intro), "the intro frame");
-
-        // A two-hour film: background frames are a minute apart, so a minute away still counts as close.
-        Assert.Equal(intro, _service!.Nearest(intro + TimeSpan.FromSeconds(60))!.Position);
-        Assert.Null(_service.Nearest(intro + TimeSpan.FromSeconds(61)));
-        Assert.Null(_service.Nearest(TimeSpan.FromMinutes(60))); // the middle of the film never shows the intro
+        var service = new TrickplayService(_source, new PreviewSlots(TimeSpan.Zero, TimeSpan.FromSeconds(10)), _player, a => a());
+        Assert.Equal(-1, service.Slots.IndexOf(TimeSpan.Zero));
+        Assert.Null(service.ImageFor(0));
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Matinee.Core.Playback;
 using Matinee.Core.Trickplay;
 
@@ -17,99 +18,70 @@ public interface IFrameSource : IAsyncDisposable
 }
 
 /// <summary>
-/// Seek-bar previews for one video. A coarse background pass (about 120 frames, filled in by halving) runs only while
-/// playback has buffer to spare and stops early when frames turn out expensive (a read budget of about 300 MB) or slow
-/// (over 1.5 s each). Hovering asks for the exact spot after a 100 ms rest, ahead of the coarse pass; only the newest
-/// hover is ever shown as exact. Any source failure turns previews off for this video. Grabs run one at a time.
+/// Seek-bar previews for one video, as fixed slots (<see cref="PreviewSlots"/>): one thumbnail per slot, made once
+/// and never replaced, so hovering anywhere in a slot always shows the same picture. Saved thumbnails come from the
+/// store first; the source is opened at once only if some are missing. Then, one grab at a time: the slot under the
+/// pointer and its neighbours (unless playback is stalled), the background fill in halving order while playback has
+/// room (<see cref="PreviewGate"/>), and one retry of each slot that failed. Only a failed open turns previews off.
 /// </summary>
 public sealed class TrickplayService : IAsyncDisposable
 {
-    private const long FrameBudgetBytes = 40L * 1024 * 1024, ReadBudgetBytes = 300L * 1024 * 1024, UnknownReadBytes = 1024 * 1024;
-    private const int MinCoarseFrames = 30, CoarseFrames = 120;
-    private static readonly TimeSpan MinNearby = TimeSpan.FromSeconds(30);
-    private readonly TimeSpan _nearby;
-    private static readonly TimeSpan BufferThreshold = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan SlowFrame = TimeSpan.FromSeconds(1.5);
-    private static readonly TimeSpan HoverDebounce = TimeSpan.FromMilliseconds(100);
-
     private readonly IFrameSource _source;
-    private readonly TimeSpan _duration;
     private readonly IPlayer _player;
-    private readonly TimeProvider _time;
     private readonly Action<Action> _post;
-    private readonly bool _coarsePass;
+    private readonly IPreviewStore? _store;
     private readonly Func<PlayerState, bool>? _cacheFull;
     private readonly Action<Exception>? _log;
-    private readonly long _estimatedFrameBytes;
-    private readonly FrameStore _store = new(FrameBudgetBytes);
+    private readonly Func<VideoFrame, byte[]> _encode;
+    private readonly bool _fill;
+    private readonly SlotTable _table;
+    private readonly ConcurrentDictionary<int, byte[]> _images = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _wake = new(0);
-    private readonly Lock _gate = new();
     private Task? _loop;
-    private ITimer? _debounce;
-    private long _hoverId;
-    private (TimeSpan Position, long Id)? _readyHover;
     private int _disposed;
 
-    /// <param name="cacheFull">Whether the player's cache can hold no more (a high-bitrate file may never reach the
-    /// buffer threshold); null means never.</param>
-    /// <param name="estimatedFrameBytes">What one frame is assumed to cost when the source can't say (the hidden mpv
-    /// can't); 1 MB when null.</param>
-    public TrickplayService(IFrameSource source, TimeSpan duration, IPlayer player, TimeProvider time, Action<Action> post,
-        bool coarsePass, Func<PlayerState, bool>? cacheFull = null, Action<Exception>? log = null, long? estimatedFrameBytes = null)
+    /// <param name="store">Where thumbnails are kept between plays; null keeps them for this play only.</param>
+    /// <param name="cacheFull">Whether the player's cache can hold no more (a high-bitrate file may never reach 10 s
+    /// ahead); null means never.</param>
+    /// <param name="encode">Frame to thumbnail bytes; a JPEG by default.</param>
+    /// <param name="fill">False for the server's tiles: only the hovered slot and its neighbours are fetched.</param>
+    public TrickplayService(IFrameSource source, PreviewSlots slots, IPlayer player, Action<Action> post,
+        IPreviewStore? store = null, Func<PlayerState, bool>? cacheFull = null, Action<Exception>? log = null,
+        Func<VideoFrame, byte[]>? encode = null, bool fill = true)
     {
         _source = source;
-        _duration = duration;
+        Slots = slots;
         _player = player;
-        _time = time;
         _post = post;
-        _coarsePass = coarsePass;
+        _store = store;
         _cacheFull = cacheFull;
         _log = log;
-        _estimatedFrameBytes = estimatedFrameBytes ?? UnknownReadBytes;
-        _nearby = duration / CoarseFrames > MinNearby ? duration / CoarseFrames : MinNearby;
+        _encode = encode ?? (frame => PreviewJpeg.Encode(frame));
+        _fill = fill;
+        _table = new SlotTable(slots);
         player.StateChanged += OnPlayerState;
     }
 
-    /// <summary>A frame arrived; <c>exact</c> when it's the answer to the newest hover. Posted.</summary>
-    public event Action<VideoFrame, bool>? FrameReady;
+    public PreviewSlots Slots { get; }
 
-    /// <summary>Previews stopped for this video (the source failed). Posted, once.</summary>
+    /// <summary>A slot's thumbnail is ready (its index). Posted.</summary>
+    public event Action<int>? SlotReady;
+
+    /// <summary>Previews can't work for this video (the source wouldn't open). Posted, once.</summary>
     public event Action? Failed;
 
     public void Start() => _loop ??= Task.Run(() => RunAsync(_cts.Token));
 
-    /// <summary>The pointer rests over <paramref name="position"/> (null: it left the bar). Only the newest request
-    /// counts.</summary>
+    /// <summary>The slot's thumbnail, or null while it isn't made.</summary>
+    public byte[]? ImageFor(int slot) => _images.GetValueOrDefault(slot);
+
+    /// <summary>The pointer is over <paramref name="position"/> (null: it left the bar). Its slot, then the slot on
+    /// each side, are made next; only the newest hover counts.</summary>
     public void Hover(TimeSpan? position)
     {
-        lock (_gate)
-        {
-            var id = ++_hoverId;
-            _readyHover = null;
-            _debounce?.Dispose();
-            _debounce = null;
-            if (position is not { } at) return;
-            _debounce = _time.CreateTimer(_ =>
-            {
-                lock (_gate)
-                {
-                    if (id != _hoverId) return;
-                    _readyHover = (at, id);
-                }
-                Wake();
-            }, null, HoverDebounce, Timeout.InfiniteTimeSpan);
-        }
-    }
-
-    /// <summary>The closest frame made so far, or null when none is close: a frame from another part of the video
-    /// (the intro, while hovering the middle) would be shown as if it were this spot. Close means within one gap of
-    /// the background pass (the duration / 120), and never less than 30 s.</summary>
-    public VideoFrame? Nearest(TimeSpan position) => _store.Nearest(position, _nearby);
-
-    private bool IsNewestHover(long id)
-    {
-        lock (_gate) return id == _hoverId;
+        _table.SetHover(position is { } at && Slots.Count > 0 ? Slots.IndexOf(at) : null);
+        Wake();
     }
 
     private void OnPlayerState(PlayerState state) => Wake();
@@ -119,68 +91,62 @@ public sealed class TrickplayService : IAsyncDisposable
         if (_wake.CurrentCount == 0) _wake.Release();
     }
 
-    private bool PlaybackHasRoom()
-    {
-        var state = _player.State;
-        return TrickplayGate.IsHealthy(state, _cacheFull?.Invoke(state) ?? false, BufferThreshold);
-    }
-
     private async Task RunAsync(CancellationToken ct)
     {
-        var schedule = _coarsePass ? CoarseSchedule.Positions(_duration) : [];
-        var budget = new ReadBudget(ReadBudgetBytes, MinCoarseFrames, schedule.Count);
-        var coarseOn = schedule.Count > 0;
-        var next = 0;
-        var made = 0;
         try
         {
+            if (_store is not null)
+                foreach (var (slot, image) in _store.Load())
+                {
+                    if (slot < 0 || slot >= Slots.Count) continue;
+                    _images[slot] = image;
+                    _table.MarkReady(slot);
+                }
+            if (_table.MissingCount == 0) return; // everything came from disk: the stream is never opened
+
+            try
+            {
+                await _source.OpenAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                _log?.Invoke(e);
+                Post(() => Failed?.Invoke());
+                return;
+            }
+
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                (TimeSpan Position, long Id)? hover;
-                lock (_gate)
+                var state = _player.State;
+                var canFill = _fill && PreviewGate.CanFill(state, _cacheFull?.Invoke(state) ?? false, Slots.Duration);
+                if (_table.Next(canFill, PreviewGate.CanHover(state)) is not { } slot)
                 {
-                    hover = _readyHover;
-                    _readyHover = null;
-                }
-                if (hover is { } h)
-                {
-                    var frame = await _source.GetAsync(h.Position, ct).ConfigureAwait(false);
-                    _store.Add(frame, coarse: false);
-                    // Judged when the post runs, not now: the pointer may move before the UI thread gets to it.
-                    Post(() => FrameReady?.Invoke(frame, IsNewestHover(h.Id)));
+                    await _wake.WaitAsync(ct).ConfigureAwait(false);
                     continue;
                 }
-
-                if (coarseOn && made < budget.Allowed && PlaybackHasRoom())
+                byte[] image;
+                try
                 {
-                    while (next < schedule.Count && _store.Has(schedule[next])) next++;
-                    if (next >= schedule.Count)
-                    {
-                        coarseOn = false;
-                        continue;
-                    }
-                    var started = _time.GetTimestamp();
-                    var frame = await _source.GetAsync(schedule[next++], ct).ConfigureAwait(false);
-                    var took = _time.GetElapsedTime(started);
-                    _store.Add(frame, coarse: true);
-                    made++;
-                    budget.Record(_source.LastReadBytes is >= 0 and var bytes ? bytes : _estimatedFrameBytes);
-                    if (took > SlowFrame) coarseOn = false; // this file is too heavy to walk; hover still works
-                    Post(() => FrameReady?.Invoke(frame, false));
+                    image = _encode(await _source.GetAsync(Slots.Middle(slot), ct).ConfigureAwait(false));
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested)
+                {
+                    _log?.Invoke(e);
+                    _table.Completed(slot, succeeded: false);
                     continue;
                 }
-
-                await _wake.WaitAsync(ct).ConfigureAwait(false);
+                _images[slot] = image;
+                _store?.Save(slot, image);
+                _table.Completed(slot, succeeded: true);
+                Post(() => SlotReady?.Invoke(slot));
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Exception e)
+        catch (ObjectDisposedException) when (ct.IsCancellationRequested)
         {
-            _log?.Invoke(e);
-            Post(() => Failed?.Invoke());
         }
     }
 
@@ -195,11 +161,6 @@ public sealed class TrickplayService : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _player.StateChanged -= OnPlayerState;
-        lock (_gate)
-        {
-            _debounce?.Dispose();
-            _hoverId++;
-        }
         _cts.Cancel();
         // The source first: disposing it fails a grab in flight, which ends the loop.
         await _source.DisposeAsync().ConfigureAwait(false);
