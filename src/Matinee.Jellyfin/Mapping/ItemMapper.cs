@@ -123,8 +123,20 @@ internal static class ItemMapper
             TimeSpan.FromTicks(dto.RunTimeTicks ?? source.RunTimeTicks ?? 0),
             audio,
             subtitles,
-            chapters);
+            chapters,
+            Trickplay(dto, source.Id));
     }
+
+    /// <summary>The playing source's trickplay entry with the width closest to the 320 px previews.</summary>
+    private static Core.Trickplay.TrickplayManifest? Trickplay(ItemDto dto, string sourceId)
+    {
+        if (dto.Trickplay?.GetValueOrDefault(sourceId) is not { Count: > 0 } widths) return null;
+        var info = widths.Values.MinBy(i => Math.Abs(i.Width - PreviewWidth))!;
+        return new Core.Trickplay.TrickplayManifest(info.Width, info.Height, info.TileWidth, info.TileHeight, info.ThumbnailCount,
+            TimeSpan.FromMilliseconds(info.Interval));
+    }
+
+    private const int PreviewWidth = 320;
 
     public static SkipSegment? ToSegment(MediaSegmentDto dto)
     {

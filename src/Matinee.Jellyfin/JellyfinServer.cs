@@ -80,7 +80,7 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
         ItemMapper.ToPlaybackSource(await GetFullItemAsync(itemId, ct).ConfigureAwait(false), session.ServerUri, AuthorizationHeader);
 
     private Task<ItemDto> GetFullItemAsync(string itemId, CancellationToken ct) =>
-        GetAsync($"Items/{Esc(itemId)}?userId={UserId}&fields=MediaSources,MediaStreams,Chapters,Overview,Genres",
+        GetAsync($"Items/{Esc(itemId)}?userId={UserId}&fields=MediaSources,MediaStreams,Chapters,Overview,Genres,Trickplay",
             JellyfinJsonContext.Default.ItemDto, ct);
 
     private string AuthorizationHeader => JellyfinHttp.AuthorizationHeader(client, session.AccessToken);
@@ -114,6 +114,16 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
     public Task ReportPlaybackProgressAsync(PlaybackReport report, CancellationToken ct) => ReportAsync("Sessions/Playing/Progress", report, ct);
 
     public Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken ct) => ReportAsync("Sessions/Playing/Stopped", report, ct);
+
+    /// <summary>One of the server's trickplay tile sheets (a JPEG). Unlike other images it needs the token.</summary>
+    public async Task<byte[]> GetTrickplayTileAsync(string itemId, string mediaSourceId, int width, int tileIndex, CancellationToken ct)
+    {
+        using var request = JellyfinHttp.Request(HttpMethod.Get, session.ServerUri,
+            $"Videos/{Esc(itemId)}/Trickplay/{width}/{tileIndex}.jpg?mediaSourceId={Esc(mediaSourceId)}", client, session.AccessToken);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        JellyfinHttp.EnsureSuccess(response, request);
+        return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+    }
 
     /// <summary>For a series or season Jellyfin marks every episode in it.</summary>
     public Task SetPlayedAsync(string itemId, bool played, CancellationToken ct) =>

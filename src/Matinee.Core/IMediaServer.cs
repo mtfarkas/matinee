@@ -15,6 +15,7 @@ public interface IMediaServer
     Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct);
     Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct);
     Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct);
+    Task<byte[]> GetTrickplayTileAsync(string itemId, string mediaSourceId, int width, int tileIndex, CancellationToken ct);
     Task SetPlayedAsync(string itemId, bool played, CancellationToken ct);
     Task SetFavoriteAsync(string itemId, bool favorite, CancellationToken ct);
     Task ReportPlaybackStartAsync(PlaybackReport report, CancellationToken ct);

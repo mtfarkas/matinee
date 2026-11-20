@@ -59,6 +59,9 @@ public sealed class FakeMediaServer : IMediaServer
     public Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct) =>
         Run(nameof(GetSegmentsAsync), itemId, () => Segments(itemId), ct);
 
+    public Func<string, int, byte[]> TrickplayTile { get; set; } = (_, _) => throw new InvalidOperationException("No tile");
+    public Task<byte[]> GetTrickplayTileAsync(string itemId, string mediaSourceId, int width, int tileIndex, CancellationToken ct) =>
+        Run(nameof(GetTrickplayTileAsync), $"{itemId}, {width}, {tileIndex}", () => TrickplayTile(itemId, tileIndex), ct);
     public Task SetPlayedAsync(string itemId, bool played, CancellationToken ct) => Run(nameof(SetPlayedAsync), $"{itemId}, {played}", () => 0, ct);
     public Task SetFavoriteAsync(string itemId, bool favorite, CancellationToken ct) => Run(nameof(SetFavoriteAsync), $"{itemId}, {favorite}", () => 0, ct);
 
