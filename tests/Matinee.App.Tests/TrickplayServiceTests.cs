@@ -268,4 +268,19 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
 
         Assert.DoesNotContain(_ready, r => r.Exact);
     }
+
+    [Fact]
+    public async Task UnknownReadSizeUsesTheBitrateEstimate()
+    {
+        _source.Auto = true;
+        _source.ReadBytes = -1;
+        _player.Emit(Healthy);
+        _service = new TrickplayService(_source, Film, _player, _time, a => a(), coarsePass: true,
+            estimatedFrameBytes: 20L * 1024 * 1024); // e.g. an 80 Mbit/s remux, 2 s of it per keyframe seek
+        _service.Start();
+
+        await Eventually(() => _source.Requests.Count >= 30, "30 coarse grabs");
+        await Settle();
+        Assert.Equal(30, _source.Requests.Count);
+    }
 }

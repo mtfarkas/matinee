@@ -34,6 +34,7 @@ public sealed class TrickplayService : IAsyncDisposable
     private readonly bool _coarsePass;
     private readonly Func<PlayerState, bool>? _cacheFull;
     private readonly Action<Exception>? _log;
+    private readonly long _estimatedFrameBytes;
     private readonly FrameStore _store = new(FrameBudgetBytes);
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _wake = new(0);
@@ -46,8 +47,10 @@ public sealed class TrickplayService : IAsyncDisposable
 
     /// <param name="cacheFull">Whether the player's cache can hold no more (a high-bitrate file may never reach the
     /// buffer threshold); null means never.</param>
+    /// <param name="estimatedFrameBytes">What one frame is assumed to cost when the source can't say (the hidden mpv
+    /// can't); 1 MB when null.</param>
     public TrickplayService(IFrameSource source, TimeSpan duration, IPlayer player, TimeProvider time, Action<Action> post,
-        bool coarsePass, Func<PlayerState, bool>? cacheFull = null, Action<Exception>? log = null)
+        bool coarsePass, Func<PlayerState, bool>? cacheFull = null, Action<Exception>? log = null, long? estimatedFrameBytes = null)
     {
         _source = source;
         _duration = duration;
@@ -57,6 +60,7 @@ public sealed class TrickplayService : IAsyncDisposable
         _coarsePass = coarsePass;
         _cacheFull = cacheFull;
         _log = log;
+        _estimatedFrameBytes = estimatedFrameBytes ?? UnknownReadBytes;
         player.StateChanged += OnPlayerState;
     }
 
@@ -152,7 +156,7 @@ public sealed class TrickplayService : IAsyncDisposable
                     var took = _time.GetElapsedTime(started);
                     _store.Add(frame, coarse: true);
                     made++;
-                    budget.Record(_source.LastReadBytes is >= 0 and var bytes ? bytes : UnknownReadBytes);
+                    budget.Record(_source.LastReadBytes is >= 0 and var bytes ? bytes : _estimatedFrameBytes);
                     if (took > SlowFrame) coarseOn = false; // this file is too heavy to walk; hover still works
                     Post(() => FrameReady?.Invoke(frame, false));
                     continue;

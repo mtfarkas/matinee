@@ -220,7 +220,9 @@ public sealed class AppServices
         return new Playback.TrickplayService(frames, source.Duration, player, Time, action => Dispatcher.UIThread.Post(action),
             coarsePass: source.Trickplay is null,
             cacheFull: state => cacheSeconds is { } seconds && state.BufferedAhead?.TotalSeconds >= 0.9 * seconds,
-            log: e => Log.Write("trickplay", e));
+            log: e => Log.Write("trickplay", e),
+            // mpv can't count what it reads: assume each keyframe seek reads about 2 s of the file.
+            estimatedFrameBytes: source.Bitrate is > 0 and var rate ? rate / 8 * 2 : null);
     }
 
     private IPlayer CreateMpvPlayer(nint videoWindow)
