@@ -192,4 +192,19 @@ public sealed class LibraryViewModelTests : IDisposable
 
         Assert.False(vm.SlotFor(25).Card!.IsFavorite);
     }
+
+    [Fact]
+    public async Task SelectedSortOptionFollowsSort()
+    {
+        var vm = await Loaded(Create());
+
+        vm.SelectedSortOption = LibraryViewModel.SortOptions.Single(o => o.Sort == LibrarySort.Runtime);
+        Assert.Equal(LibrarySort.Runtime, vm.Sort);
+
+        var raised = new List<string?>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        vm.Sort = LibrarySort.Name;
+        Assert.Equal("Name", vm.SelectedSortOption.Label);
+        Assert.Contains(nameof(LibraryViewModel.SelectedSortOption), raised);
+    }
 }

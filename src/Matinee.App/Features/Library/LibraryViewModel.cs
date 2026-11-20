@@ -113,7 +113,19 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     ];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedSortOption))]
     public partial LibrarySort Sort { get; set; }
+
+    /// <summary>The dropdown's entry for <see cref="Sort"/> (bound as the selected item, so no reflection binding is
+    /// needed to pick a value out of it).</summary>
+    public SortOption SelectedSortOption
+    {
+        get => SortOptions.First(o => o.Sort == Sort);
+        set
+        {
+            if (value is not null) Sort = value.Sort;
+        }
+    }
 
     [ObservableProperty]
     public partial bool Descending { get; set; }

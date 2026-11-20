@@ -10,7 +10,7 @@
     <DockPanel Grid.Row="0" Margin="40,32,40,16" LastChildFill="True">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <ComboBox ItemsSource="{x:Static vm:LibraryViewModel.SortOptions}" MinWidth="150"
-                  SelectedValueBinding="{ReflectionBinding Sort}" SelectedValue="{Binding Sort}" ToolTip.Tip="Sort by">
+                  SelectedItem="{Binding SelectedSortOption}" ToolTip.Tip="Sort by">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:SortOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
           </ComboBox.ItemTemplate>

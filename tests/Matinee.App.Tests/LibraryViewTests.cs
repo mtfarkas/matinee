@@ -102,4 +102,35 @@ public sealed class LibraryViewTests : IDisposable
         Assert.Contains(view.GetVisualDescendants().OfType<GridRowView>(), r => r.DataContext == last);
         Assert.InRange(view.GetVisualDescendants().OfType<GridRowView>().Count(), 1, 11);
     }
+
+    [Fact]
+    public void LibraryViewHasNoReflectionBindings()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Matinee.slnx"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+
+        var xaml = File.ReadAllText(Path.Combine(dir.FullName, "src", "Matinee.App", "Features", "Library", "LibraryView.axaml"));
+        Assert.DoesNotContain("ReflectionBinding", xaml);
+    }
+
+    [AvaloniaFact]
+    public async Task SortDropdownShowsAndSetsTheSort()
+    {
+        _f.Server.LibraryPage = (_, _, start, count) =>
+            new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 3 - start)).Select(Item).ToList(), 3);
+        var vm = new LibraryViewModel(new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
+        vm.Sort = LibrarySort.Rating;
+        await vm.CurrentLoad!;
+        var window = new Window { Content = new LibraryView { DataContext = vm }, Width = 1200, Height = 800 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var combo = window.GetVisualDescendants().OfType<ComboBox>().Single();
+        Assert.Equal(LibrarySort.Rating, Assert.IsType<SortOption>(combo.SelectedItem).Sort);
+
+        combo.SelectedItem = LibraryViewModel.SortOptions.Single(o => o.Sort == LibrarySort.Runtime);
+        Assert.Equal(LibrarySort.Runtime, vm.Sort);
+        window.Close();
+    }
 }
