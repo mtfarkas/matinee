@@ -4,6 +4,7 @@
     <Project Path="src/Matinee.Core/Matinee.Core.csproj" />
     <Project Path="src/Matinee.Jellyfin/Matinee.Jellyfin.csproj" />
     <Project Path="src/Matinee.Mpv/Matinee.Mpv.csproj" />
+    <Project Path="src/Matinee.Update/Matinee.Update.csproj" />
   </Folder>
   <Folder Name="/build/">
     <Project Path="build/Matinee.Build/Matinee.Build.csproj" />
@@ -14,5 +15,6 @@
     <Project Path="tests/Matinee.Core.Tests/Matinee.Core.Tests.csproj" />
     <Project Path="tests/Matinee.Jellyfin.Tests/Matinee.Jellyfin.Tests.csproj" />
     <Project Path="tests/Matinee.Mpv.Tests/Matinee.Mpv.Tests.csproj" />
+    <Project Path="tests/Matinee.Update.Tests/Matinee.Update.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,107 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Matinee.Update.Tests;
+
+public class ManifestVerifierTests
+{
+    private const string Sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    private static string Manifest(int schema = 1, string? package = null)
+    {
+        package ??= $"\"file\":\"Matinee-0.7.0-win-x64.zip\",\"size\":1234,\"sha256\":\"{Sha}\"";
+        return $"{{\"schema\":{schema},\"version\":\"0.7.0\",\"tag\":\"v0.7.0\",\"packages\":{{\"win-x64\":{{{package}}}}}}}";
+    }
+
+    private static (byte[] Json, byte[] Signature, string PublicPem) Sign(string manifest)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var json = Encoding.UTF8.GetBytes(manifest);
+        var signature = key.SignData(json, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        return (json, signature, key.ExportSubjectPublicKeyInfoPem());
+    }
+
+    [Fact]
+    public void VerifiesAndParsesASignedManifest()
+    {
+        var (json, signature, pem) = Sign(Manifest());
+
+        var manifest = ManifestVerifier.VerifyAndParse(json, signature, pem);
+
+        Assert.Equal(new AppVersion(0, 7, 0), manifest.Version);
+        Assert.Equal("v0.7.0", manifest.Tag);
+        Assert.Equal(Sha, manifest.Packages["win-x64"].Sha256);
+        Assert.Equal("Matinee-0.7.0-win-x64.zip", manifest.Packages["win-x64"].File);
+        Assert.Equal(1234, manifest.Packages["win-x64"].Size);
+    }
+
+    [Fact]
+    public void RejectsATamperedManifest()
+    {
+        var (json, signature, pem) = Sign(Manifest());
+        json[^3] ^= 1;
+
+        var e = Assert.Throws<UpdateCheckException>(() => ManifestVerifier.VerifyAndParse(json, signature, pem));
+        Assert.Equal("signature", e.Message);
+    }
+
+    [Fact]
+    public void RejectsASignatureFromAnotherKey()
+    {
+        var (json, signature, _) = Sign(Manifest());
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+        Assert.Throws<UpdateCheckException>(() =>
+            ManifestVerifier.VerifyAndParse(json, signature, other.ExportSubjectPublicKeyInfoPem()));
+    }
+
+    [Fact]
+    public void RejectsAGarbageSignatureOrKey()
+    {
+        var (json, _, pem) = Sign(Manifest());
+
+        Assert.Throws<UpdateCheckException>(() => ManifestVerifier.VerifyAndParse(json, [1, 2, 3], pem));
+        Assert.Throws<UpdateCheckException>(() => ManifestVerifier.VerifyAndParse(json, [1, 2, 3], "not a key"));
+    }
+
+    [Fact]
+    public void RejectsSchema2()
+    {
+        var (json, signature, pem) = Sign(Manifest(schema: 2));
+
+        Assert.Throws<UpdateCheckException>(() => ManifestVerifier.VerifyAndParse(json, signature, pem));
+    }
+
+    [Fact]
+    public void RejectsAPackageWithoutSha256()
+    {
+        var (json, signature, pem) = Sign(Manifest(package: "\"file\":\"Matinee-0.7.0-win-x64.zip\",\"size\":1234"));
+
+        Assert.Throws<UpdateCheckException>(() => ManifestVerifier.VerifyAndParse(json, signature, pem));
+    }
+
+    [Fact]
+    public void RejectsABadVersionAndBadJson()
+    {
+        var (json, signature, pem) = Sign(Manifest().Replace("\"0.7.0\"", "\"0.7.0-beta\""));
+        Assert.Throws<UpdateCheckException>(() => ManifestVerifier.VerifyAndParse(json, signature, pem));
+
+        var (junk, junkSignature, junkPem) = Sign("{not json");
+        Assert.Throws<UpdateCheckException>(() => ManifestVerifier.VerifyAndParse(junk, junkSignature, junkPem));
+    }
+
+    [Fact]
+    public void TrustedKeyIsTheCommittedPublicKey()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "build", "release-signing.pub.pem")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+
+        var committed = File.ReadAllText(Path.Combine(dir.FullName, "build", "release-signing.pub.pem"));
+
+        Assert.Equal(Normalise(committed), Normalise(TrustedKey.Pem));
+    }
+
+    private static string Normalise(string text) => text.Replace("\r\n", "\n").Trim();
+}

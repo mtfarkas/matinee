@@ -46,7 +46,7 @@ jobs:
       - name: Build and test
         run: |
           status=0
-          for project in Core Jellyfin Build; do
+          for project in Core Jellyfin Build Update; do
             dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults || status=1
           done
           exit $status

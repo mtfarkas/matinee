@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <EmbeddedResource Include="../../build/release-signing.pub.pem" LogicalName="release-signing.pub.pem" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Matinee.Update.Tests" />
+  </ItemGroup>
+
+</Project>
