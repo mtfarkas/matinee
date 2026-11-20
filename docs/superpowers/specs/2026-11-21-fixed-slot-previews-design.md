@@ -1,6 +1,7 @@
 # Fixed-slot seek-bar previews — design
 
-Date: 2026-11-21. Status: draft for approval.
+Date: 2026-11-21. Status: approved; built on `fix/qol-followups` (plan 11,
+`docs/superpowers/plans/2026-11-21-fixed-slot-previews.md`).
 
 ## Intent
 

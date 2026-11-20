@@ -42,14 +42,19 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
   - Playback start, progress, pause and stop are reported to the server, so resume points and watched marks match
     the web app.
   - While stalled, a buffering line shows how much is buffered and the download speed.
-  - **Seek-bar previews:** hovering the bar shows a thumbnail. Matinee uses the server's trickplay images when it
-    has them; otherwise a second, hidden mpv reads keyframes from the file (no work for the server beyond serving
-    it). That reads about 1 MB per preview on a typical 1080p file and a few hundred MB at most per film, only while
-    playback has buffer to spare. Turn it off in Settings on a metered or remote connection.
+  - **Seek-bar previews:** hovering the bar shows the thumbnail for that 10-second stretch at once, and it never
+    changes while the pointer stays in the stretch. Matinee uses the server's trickplay images when it has them;
+    otherwise a second, hidden mpv makes them from the file's keyframes (no work for the server beyond serving it):
+    - from the start of playback, coarse first and then finer, pausing whenever the video has under 10 s buffered;
+    - the stretch under the pointer and its neighbours first;
+    - about 100 MB of extra reading for a new 1080p episode, once: the thumbnails (about 2 MB an episode) are kept
+      on disk, so a rewatch or resume has them all at once.
+
+    Turn it off in Settings on a metered or remote connection.
   - Subtitle and audio delay keys for an out-of-sync file (they reset with each video).
   - Windows doesn't sleep or start the screensaver while a video plays.
 - **Settings:**
-  - seek step, autoplay, hardware decoding, seek-bar previews;
+  - seek step, autoplay, hardware decoding, seek-bar previews and their disk space (200 MB by default);
   - default audio and subtitle languages (used for movies, and for a show until you pick its tracks);
   - subtitle size, network cache size;
   - the chapter names that count as intros and credits;
