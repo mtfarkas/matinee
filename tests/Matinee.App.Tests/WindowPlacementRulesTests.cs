@@ -24,8 +24,8 @@ public class WindowPlacementRulesTests
         Assert.Equal(new WindowPlacement(260, 70, 1400, 900, false), Fit(new WindowPlacement(-1600, 120, 1400, 900, false)));
 
     [Fact]
-    public void HalfVisibleTitleBarIsKept() =>
-        Assert.Equal(new WindowPlacement(1500, 100, 1000, 700, false), Fit(new WindowPlacement(1500, 100, 1000, 700, false)));
+    public void HalfVisibleWindowIsMovedFullyOnScreen() =>
+        Assert.Equal(new WindowPlacement(920, 100, 1000, 700, false), Fit(new WindowPlacement(1500, 100, 1000, 700, false)));
 
     [Fact]
     public void BarelyVisibleTitleBarIsMoved() =>
@@ -46,4 +46,13 @@ public class WindowPlacementRulesTests
     [Fact]
     public void MaximizedFlagIsKept() =>
         Assert.True(Fit(new WindowPlacement(100, 100, 1200, 800, true)).Maximized);
+
+    [Fact]
+    public void ScreenThatShrankKeepsTheWindowInside() =>
+        // Saved on a 2560 px wide screen that's now 1920: kept on it, pulled in from the right edge.
+        Assert.Equal(new WindowPlacement(120, 0, 1800, 1040, false), Fit(new WindowPlacement(600, 50, 1800, 1200, false)));
+
+    [Fact]
+    public void WindowOnSecondMonitorIsKeptInsideIt() =>
+        Assert.Equal(new WindowPlacement(3280, 100, 1200, 800, false), Fit(new WindowPlacement(3400, 100, 1200, 800, false), Primary, Right));
 }

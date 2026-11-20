@@ -12,7 +12,8 @@ public static class WindowPlacementRules
 
     /// <summary>
     /// Keeps the saved position when enough of the title bar (the top 40 px) is on a connected screen to grab it: at
-    /// least 100 × 20 px. Otherwise the window goes to the centre of the primary screen. Either way it's never larger
+    /// least 100 × 20 px, moving it only as far as needed to lie fully on that screen. Otherwise the window goes to the
+    /// centre of the primary screen. Either way it's never larger
     /// than the working area it ends up on.
     /// </summary>
     public static WindowPlacement Fit(WindowPlacement saved, IReadOnlyList<ScreenArea> workingAreas, ScreenArea primary)
@@ -32,7 +33,18 @@ public static class WindowPlacementRules
         }
 
         if (best is { } target)
-            return saved with { Width = Math.Min(saved.Width, target.Width), Height = Math.Min(saved.Height, target.Height) };
+        {
+            // Stays on that screen, moved only as far as needed to fit inside its working area.
+            var width = Math.Min(saved.Width, target.Width);
+            var height = Math.Min(saved.Height, target.Height);
+            return saved with
+            {
+                X = Math.Clamp(saved.X, target.X, target.X + target.Width - width),
+                Y = Math.Clamp(saved.Y, target.Y, target.Y + target.Height - height),
+                Width = width,
+                Height = height,
+            };
+        }
 
         var w = Math.Min(saved.Width, primary.Width);
         var h = Math.Min(saved.Height, primary.Height);
