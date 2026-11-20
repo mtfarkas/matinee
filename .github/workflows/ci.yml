@@ -31,9 +31,10 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
 
   portable:
-    # Everything that doesn't need Windows: Core, the Jellyfin client and the build tool (fetch-deps, publish,
-    # release-notes) and its tests. None of them reference libmpv, so no dependency is fetched. Built and tested
-    # project by project because the solution also holds the Windows-only projects.
+    # Everything that doesn't need Windows: Core, the Jellyfin client, the build tool (fetch-deps, publish,
+    # release-notes), the update library and the updater's flows, with their tests. None of them reference libmpv, so
+    # no dependency is fetched. Built and tested project by project because the solution also holds the Windows-only
+    # projects.
     name: tests (linux)
     runs-on: ubuntu-latest
     steps:
@@ -46,7 +47,7 @@ jobs:
       - name: Build and test
         run: |
           status=0
-          for project in Core Jellyfin Build; do
+          for project in Core Jellyfin Build Update Updater; do
             dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults || status=1
           done
           exit $status

@@ -19,6 +19,7 @@ using Matinee.Core.Tracks;
 using Matinee.Jellyfin;
 using Matinee.Mpv;
 using Matinee.App.Diagnostics;
+using Matinee.App.Updates;
 
 namespace Matinee.App;
 
@@ -28,13 +29,15 @@ public sealed record AppEnvironment(
     ISecretStore Secrets,
     HttpMessageHandler ApiHandler,
     HttpMessageHandler ImageHandler,
-    TimeProvider Time)
+    TimeProvider Time,
+    Func<Action<string, Exception>, UpdateService?>? CreateUpdates = null)
 {
     public static AppEnvironment ForCurrentUser()
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Matinee v1 runs on Windows.");
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Matinee");
-        return new AppEnvironment(data, new DpapiSecretStore(data), CreateHandler(), CreateHandler(), TimeProvider.System);
+        return new AppEnvironment(data, new DpapiSecretStore(data), CreateHandler(), CreateHandler(), TimeProvider.System,
+            log => UpdateServiceFactory.CreateForCurrentUser(data, TimeProvider.System, log));
     }
 
     private static SocketsHttpHandler CreateHandler() => new()
@@ -73,6 +76,30 @@ public sealed class AppServices
         ImageLoader = new ImageLoader(() => Server, new DiskImageCache(Path.Combine(env.DataDirectory, "images"), Images),
             new DisplayTrackedCache<string, Bitmap>(48L * 1024 * 1024, b => (long)b.PixelSize.Width * b.PixelSize.Height * 4));
         RemoteImage.Loader = ImageLoader;
+        Updates = env.CreateUpdates?.Invoke(Log.Write);
+        if (Updates is not null)
+        {
+            // Created here (on the UI thread, which the banner captures); the first check only starts in StartUpdates.
+            Root.Update = new UpdateBannerViewModel(Updates, () => Root.Player is not null, FlushAndExitAsync,
+                System.Environment.ProcessId, e => Log.Write("update", e));
+            Root.PlayerClosed += Root.Update.PlayerClosed;
+        }
+    }
+
+    /// <summary>Null where updating isn't supported (not Windows) and in tests that don't pass one.</summary>
+    public UpdateService? Updates { get; }
+
+    /// <summary>Set by the app lifetime: closes the main window and ends the process.</summary>
+    public Action? Exit { get; set; }
+
+    /// <summary>Starts the update schedule (first check 10 s later). Called once the window is up, never before the first frame.</summary>
+    public void StartUpdates() => Updates?.Start();
+
+    // The updater is already running and waiting for this process to end: settings are written, then the app closes.
+    private async Task FlushAndExitAsync()
+    {
+        await Settings.FlushAsync(CancellationToken.None);
+        Dispatcher.UIThread.Post(() => Exit?.Invoke());
     }
 
     public ImageLoader ImageLoader { get; }
@@ -264,7 +291,8 @@ public sealed class AppServices
             UiState,
             new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()),
             SignOutAsync,
-            Previews));
+            Previews,
+            Updates));
     }
 
     /// <summary>The seek-bar thumbnails Matinee makes, kept between plays (<c>trickplay\</c> in the data directory).</summary>

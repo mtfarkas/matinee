@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Matinee.Updater</AssemblyName>
+    <RootNamespace>Matinee.Updater</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- LibraryImport-generated Win32 interop and the task dialog's callback (Windows/). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The AOT compiler the SDK picks by default (10.0.12 with SDK 10.0.401) has a known high-severity advisory
+         (GHSA-p3jp-9v83-76w9), which NuGet audit turns into a build error. Pinned to a fixed servicing release;
+         drop this once global.json moves to an SDK that ships a fixed one. -->
+    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Matinee.Update\Matinee.Update.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Matinee.Updater.Tests" />
+  </ItemGroup>
+
+</Project>

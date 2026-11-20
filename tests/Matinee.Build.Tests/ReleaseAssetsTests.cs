@@ -1,6 +1,8 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Matinee.Build;
+using Matinee.Update;
 
 namespace Matinee.Build.Tests;
 
@@ -16,10 +18,19 @@ public sealed class ReleaseAssetsTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
+    private void PackageZip(string name, bool withUpdater = true, int padding = 3)
+    {
+        using var archive = ZipFile.Open(Path.Combine(_dir, name), ZipArchiveMode.Create);
+        void Add(string entry, string text) { using var w = new StreamWriter(archive.CreateEntry(entry).Open()); w.Write(text); }
+        Add("Matinee/Matinee.exe", new string('a', padding));
+        if (withUpdater) Add("Matinee/Matinee.Updater.exe", "updater exe bytes");
+    }
+
     private string PrivatePem => _key.ExportPkcs8PrivateKeyPem();
     private string PublicPem => _key.ExportSubjectPublicKeyInfoPem();
 
-    private void Zip(string name, int size) => File.WriteAllBytes(Path.Combine(_dir, name), Enumerable.Range(0, size).Select(i => (byte)i).ToArray());
+    // A Windows package always carries the updater (setup is built from it); other platforms' don't.
+    private void Zip(string name, int size) => PackageZip(name, withUpdater: name.Contains("-win-"), padding: size);
 
     private void Run(string version = "0.6.0", string? privatePem = null, string? publicPem = null) =>
         ReleaseAssets.Run(_dir, version, privatePem ?? PrivatePem, publicPem ?? PublicPem, TextWriter.Null);
@@ -43,19 +54,102 @@ public sealed class ReleaseAssetsTests : IDisposable
         Assert.Equal(["linux-x64", "win-x64"], packages.EnumerateObject().Select(p => p.Name));
         var win = packages.GetProperty("win-x64");
         Assert.Equal("Matinee-0.6.0-win-x64.zip", win.GetProperty("file").GetString());
-        Assert.Equal(100, win.GetProperty("size").GetInt64());
+        Assert.Equal(new FileInfo(Path.Combine(_dir, "Matinee-0.6.0-win-x64.zip")).Length, win.GetProperty("size").GetInt64());
         Assert.Equal(Files.Sha256(Path.Combine(_dir, "Matinee-0.6.0-win-x64.zip")), win.GetProperty("sha256").GetString());
     }
 
     [Fact]
     public void SumsAreInSha256sumFormat()
     {
-        Zip("Matinee-0.6.0-win-x64.zip", 10);
+        Zip("Matinee-0.6.0-linux-x64.zip", 10);
 
         Run();
 
         var sums = File.ReadAllText(Path.Combine(_dir, ReleaseAssets.SumsName));
-        Assert.Equal($"{Files.Sha256(Path.Combine(_dir, "Matinee-0.6.0-win-x64.zip"))}  Matinee-0.6.0-win-x64.zip\n", sums);
+        Assert.Equal($"{Files.Sha256(Path.Combine(_dir, "Matinee-0.6.0-linux-x64.zip"))}  Matinee-0.6.0-linux-x64.zip\n", sums);
+    }
+
+    [Fact]
+    public void ReleaseAssetsBuildsASetupExeWhoseBundleVerifies()
+    {
+        PackageZip("Matinee-0.6.0-win-x64.zip");
+
+        Run();
+
+        var setup = Path.Combine(_dir, "Matinee-0.6.0-win-x64-setup.exe");
+        var payload = SetupBundle.TryRead(setup);
+        Assert.NotNull(payload);
+        Assert.Equal(Read(ReleaseAssets.ManifestName), payload.Manifest);
+        Assert.Equal(Read(ReleaseAssets.ManifestName + ".sig"), payload.Signature);
+        using var verifier = ECDsa.Create();
+        verifier.ImportFromPem(PublicPem);
+        Assert.True(ReleaseAssets.Verify(verifier, payload.Manifest, payload.Signature));
+        Assert.StartsWith("updater exe bytes", File.ReadAllText(setup));
+        var extracted = Path.Combine(_dir, "extracted.zip");
+        payload.ExtractZip(setup, extracted);
+        Assert.Equal(Files.Sha256(Path.Combine(_dir, "Matinee-0.6.0-win-x64.zip")), Files.Sha256(extracted));
+    }
+
+    [Fact]
+    public void SumsListTheSetupExe()
+    {
+        PackageZip("Matinee-0.6.0-win-x64.zip");
+
+        Run();
+
+        var zip = "Matinee-0.6.0-win-x64.zip";
+        var setup = "Matinee-0.6.0-win-x64-setup.exe";
+        Assert.Equal($"{Files.Sha256(Path.Combine(_dir, zip))}  {zip}\n{Files.Sha256(Path.Combine(_dir, setup))}  {setup}\n",
+            File.ReadAllText(Path.Combine(_dir, ReleaseAssets.SumsName)));
+    }
+
+    [Fact]
+    public void ANonWindowsPackageWithoutTheUpdaterGetsNoSetupExe()
+    {
+        PackageZip("Matinee-0.6.0-linux-x64.zip", withUpdater: false);
+
+        Run();
+
+        Assert.Empty(Directory.GetFiles(_dir, "*-setup.exe"));
+        Assert.Equal($"{Files.Sha256(Path.Combine(_dir, "Matinee-0.6.0-linux-x64.zip"))}  Matinee-0.6.0-linux-x64.zip\n",
+            File.ReadAllText(Path.Combine(_dir, ReleaseAssets.SumsName)));
+    }
+
+    [Fact]
+    public void AWindowsPackageWithoutTheUpdaterFailsAndWritesNothing()
+    {
+        PackageZip("Matinee-0.6.0-win-x64.zip", withUpdater: false);
+
+        var failure = Assert.Throws<BuildFailure>(() => Run());
+
+        Assert.Contains("Matinee-0.6.0-win-x64.zip has no Matinee/Matinee.Updater.exe", failure.Message);
+        Assert.False(File.Exists(Path.Combine(_dir, ReleaseAssets.ManifestName)));
+        Assert.Empty(Directory.GetFiles(_dir, "*-setup.exe"));
+    }
+
+    [Fact]
+    public void AStaleSetupExeOfAnotherVersionFails()
+    {
+        PackageZip("Matinee-0.6.0-win-x64.zip");
+        File.WriteAllText(Path.Combine(_dir, "Matinee-0.5.0-win-x64-setup.exe"), "old");
+
+        var failure = Assert.Throws<BuildFailure>(() => Run());
+
+        Assert.Contains("Matinee-0.5.0-win-x64-setup.exe is not a setup of 0.6.0", failure.Message);
+    }
+
+    [Fact]
+    public void ARerunReplacesTheCurrentSetupExe()
+    {
+        PackageZip("Matinee-0.6.0-win-x64.zip");
+        Run();
+
+        Run();
+
+        var payload = SetupBundle.TryRead(Path.Combine(_dir, "Matinee-0.6.0-win-x64-setup.exe"));
+        Assert.NotNull(payload);
+        Assert.Equal(Read(ReleaseAssets.ManifestName + ".sig"), payload.Signature); // the new run's, not the first run's
+        Assert.Single(Directory.GetFiles(_dir, "*-setup.exe"));
     }
 
     [Fact]

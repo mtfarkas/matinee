@@ -3,7 +3,7 @@ name: release
 # The only workflow that builds a package. release-please keeps a release PR open; when it is merged, it creates the
 # GitHub release as a draft, the packages are built (package), attached to it, and only then is it published (release).
 # The tag is created with the draft (force-tag-creation), since release-please finds its last release by it.
-# Next to the zips go SHA256SUMS.txt and release.json, each signed (.sig) with the RELEASE_SIGNING_KEY secret.
+# Next to the zips go a setup exe per package, SHA256SUMS.txt and release.json, each signed (.sig) with the RELEASE_SIGNING_KEY secret.
 
 on:
   push:
@@ -136,9 +136,10 @@ jobs:
         with:
           scope: release
 
-      # Checks that every zip is a package of this version, then writes SHA256SUMS.txt and release.json (the manifest an
-      # updater reads) and signs both. The key must pair with build/release-signing.pub.pem, the key the app trusts;
-      # without the secret the release fails and stays a draft.
+      # Checks that every zip is a package of this version, then writes release.json (the manifest an updater reads), the setup
+      # exe of each package (the updater from the zip with the package and the signed manifest appended), and SHA256SUMS.txt
+      # over the zips and setup exes, signing each. The key must pair with build/release-signing.pub.pem, the key the app
+      # trusts; without the secret the release fails and stays a draft.
       - name: Checksums, manifest and signatures
         shell: bash
         env:
@@ -150,7 +151,7 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
-          gh release upload "$TAG" Matinee-*.zip SHA256SUMS.txt SHA256SUMS.txt.sig release.json release.json.sig --clobber
+          gh release upload "$TAG" Matinee-*.zip Matinee-*-setup.exe SHA256SUMS.txt SHA256SUMS.txt.sig release.json release.json.sig --clobber
 
       # The body goes through files byte for byte (bash redirection), not a shell variable, which would split it into
       # lines and re-encode it. One source note per platform that was built.

@@ -30,10 +30,12 @@ public partial class App : Application
             };
             var window = new MainWindow { DataContext = services.Root, UiState = services.UiState };
             desktop.MainWindow = window;
+            services.Exit = () => desktop.Shutdown();
             StartupTrace.HomeInteractive += () => StartupTrace.WriteIfEnabled(services.Environment.DataDirectory);
             window.Opened += (_, _) =>
             {
                 StartupTrace.Mark("window-shown");
+                services.StartUpdates();
                 window.RequestAnimationFrame(_ => StartupTrace.Mark("first-frame"));
                 // Started once: it waits for Home (or reports that there's no session, or that Home never loaded).
                 if (StartupTrace.PerfProbeRequested) new PerfProbe(services, window).StartAsync(TimeSpan.FromSeconds(60)).Forget();

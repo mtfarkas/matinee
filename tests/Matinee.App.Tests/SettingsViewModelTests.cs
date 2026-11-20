@@ -1,4 +1,9 @@
+using System.Security.Cryptography;
+using System.Text;
 using Avalonia.Headless.XUnit;
+using Matinee.App.Updates;
+using Matinee.Update;
+using Microsoft.Extensions.Time.Testing;
 using Matinee.App.Features.Settings;
 using Matinee.App.Features.Shell;
 using Matinee.App.Navigation;
@@ -133,5 +138,76 @@ public sealed class SettingsViewModelTests : IDisposable
         var expected = Matinee.Core.Segments.ChapterKeywords.Normalize(["Intro", "Opening"]);
         Assert.Equal(string.Join(", ", expected), settings.IntroKeywordsText);
         Assert.Equal(expected, f.Settings.Load().IntroKeywords);
+    }
+
+    private sealed class StubSource(byte[]? manifest, byte[]? signature) : IUpdateSource
+    {
+        public Task<byte[]> ReadAsync(string name, long maxBytes, CancellationToken ct) =>
+            (name == "release.json" ? manifest : signature) is { } bytes ? Task.FromResult(bytes) : throw new IOException("offline");
+
+        public Task DownloadAsync(string name, string destination, long expectedSize, IProgress<double>? progress, CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
+
+    private static UpdateService UpdatesOver(string version, bool online)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var json = Encoding.UTF8.GetBytes(
+            $"{{\"schema\":1,\"version\":\"{version}\",\"tag\":\"v{version}\",\"packages\":{{\"win-x64\":{{\"file\":\"m.zip\",\"size\":1,\"sha256\":\"{new string('0', 64)}\"}}}}}}");
+        var signature = key.SignData(json, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        var source = online ? new StubSource(json, signature) : new StubSource(null, null);
+        return new UpdateService(new UpdateChecker(source, key.ExportSubjectPublicKeyInfoPem()), source, new AppVersion(0, 6, 0), "win-x64",
+            Path.GetTempPath(), Path.GetTempPath(), Path.GetTempPath(), new NoLauncher(), new FakeTimeProvider(), (_, _) => { });
+    }
+
+    private sealed class NoLauncher : IUpdaterLauncher
+    {
+        public bool TryLaunch(UpdaterArgs args, string installFolder) => false;
+    }
+
+    [Fact]
+    public async Task AboutCheckReportsUpToDate()
+    {
+        using var f = new ShellFixture();
+        var vm = new SettingsViewModel(f.Context with { Updates = UpdatesOver("0.6.0", online: true) });
+
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Equal("Matinee is up to date (0.6.0).", vm.UpdateResult);
+    }
+
+    [Fact]
+    public async Task AboutCheckReportsFailure()
+    {
+        using var f = new ShellFixture();
+        var vm = new SettingsViewModel(f.Context with { Updates = UpdatesOver("0.6.0", online: false) });
+
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Equal("Couldn't check for updates.", vm.UpdateResult);
+    }
+
+    [Fact]
+    public async Task AboutCheckSaysNothingExtraWhenAnUpdateIsAvailable()
+    {
+        using var f = new ShellFixture();
+        var updates = UpdatesOver("0.7.0", online: true);
+        var offers = new List<UpdateOffer>();
+        updates.Offered += offers.Add;
+        var vm = new SettingsViewModel(f.Context with { Updates = updates });
+
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.UpdateResult);
+        // Offered as the user's own check, so a banner hidden with "Later" shows it again.
+        Assert.True(offers[^1].Manual);
+    }
+
+    [Fact]
+    public void NoUpdateServiceHidesTheButton()
+    {
+        using var f = new ShellFixture();
+
+        Assert.False(new SettingsViewModel(f.Context).CanCheckForUpdates);
     }
 }

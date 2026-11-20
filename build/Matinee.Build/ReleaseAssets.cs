@@ -1,7 +1,9 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Matinee.Update;
 
 namespace Matinee.Build;
 
@@ -28,25 +30,97 @@ internal static class ReleaseAssets
     {
         dir = Path.GetFullPath(dir);
         var packages = Packages(dir, version);
+        CheckSetups(dir, version);
 
-        var sums = string.Concat(packages.Select(p => $"{p.Sha256}  {p.File}\n"));
-        var manifest = Manifest(version, packages);
+        var manifest = Utf8.GetBytes(Manifest(version, packages));
 
         using var signer = LoadKey(privateKeyPem, "the signing key", isPrivate: true);
         using var verifier = LoadKey(publicKeyPem, "the public key", isPrivate: false);
-        var files = new[] { (Name: SumsName, Bytes: Utf8.GetBytes(sums)), (Name: ManifestName, Bytes: Utf8.GetBytes(manifest)) };
-        var signed = files.Select(f => (f.Name, f.Bytes, Signature: Sign(signer, f.Bytes))).ToList();
-        foreach (var (name, bytes, signature) in signed)
-        {
-            if (!Verify(verifier, bytes, signature))
-                throw new BuildFailure($"the signature of {name} does not verify with the public key; the signing key and the committed public key are not a pair");
-        }
+        var manifestSignature = SignChecked(signer, verifier, ManifestName, manifest);
 
-        foreach (var (name, bytes, signature) in signed)
+        // Everything is computed, signed and verified before anything is written to dir; the setup exes are built aside.
+        var scratch = Directory.CreateTempSubdirectory("matinee-release-").FullName;
+        try
         {
-            File.WriteAllBytes(Path.Combine(dir, name), bytes);
-            File.WriteAllBytes(Path.Combine(dir, name + ".sig"), signature);
-            log.WriteLine($"wrote {name} and {name}.sig");
+            var setups = new List<(string Name, string Path)>();
+            foreach (var package in packages)
+            {
+                var updater = ExtractUpdater(Path.Combine(dir, package.File), scratch);
+                if (updater is null)
+                {
+                    // Every Windows release has a setup exe (the release job uploads it); other platforms have none yet.
+                    if (package.Platform.StartsWith("win-", StringComparison.Ordinal))
+                        throw new BuildFailure($"{package.File} has no {PackageLayout.TopFolder}/Matinee.Updater.exe, so it gets no setup exe");
+                    continue;
+                }
+                var name = $"Matinee-{version}-{package.Platform}-setup.exe";
+                var built = Path.Combine(scratch, name);
+                SetupBundle.Write(updater, Path.Combine(dir, package.File), manifest, manifestSignature, built);
+                File.Delete(updater);
+                setups.Add((name, built));
+            }
+
+            var sums = string.Concat(packages.Select(p => $"{p.Sha256}  {p.File}\n")
+                .Concat(setups.Select(s => $"{Files.Sha256(s.Path)}  {s.Name}\n")));
+            var sumsBytes = Utf8.GetBytes(sums);
+            var sumsSignature = SignChecked(signer, verifier, SumsName, sumsBytes);
+
+            Write(dir, ManifestName, manifest, log);
+            Write(dir, ManifestName + ".sig", manifestSignature, log);
+            foreach (var (name, path) in setups)
+            {
+                File.Move(path, Path.Combine(dir, name), overwrite: true);
+                log.WriteLine($"wrote {name}");
+            }
+            Write(dir, SumsName, sumsBytes, log);
+            Write(dir, SumsName + ".sig", sumsSignature, log);
+        }
+        finally
+        {
+            Directory.Delete(scratch, recursive: true);
+        }
+    }
+
+    private static byte[] SignChecked(ECDsa signer, ECDsa verifier, string name, byte[] bytes)
+    {
+        var signature = Sign(signer, bytes);
+        if (!Verify(verifier, bytes, signature))
+            throw new BuildFailure($"the signature of {name} does not verify with the public key; the signing key and the committed public key are not a pair");
+        return signature;
+    }
+
+    private static void Write(string dir, string name, byte[] bytes, TextWriter log)
+    {
+        File.WriteAllBytes(Path.Combine(dir, name), bytes);
+        log.WriteLine($"wrote {name}");
+    }
+
+    /// <summary>Copies the zip's Matinee/Matinee.Updater.exe into <paramref name="scratch"/>; null if the package has none.</summary>
+    private static string? ExtractUpdater(string zipPath, string scratch)
+    {
+        try
+        {
+            using var archive = ZipFile.OpenRead(zipPath);
+            var entry = archive.GetEntry($"{PackageLayout.TopFolder}/Matinee.Updater.exe");
+            if (entry is null) return null;
+            var path = Path.Combine(scratch, "Matinee.Updater.exe");
+            entry.ExtractToFile(path, overwrite: true);
+            return path;
+        }
+        catch (InvalidDataException)
+        {
+            throw new BuildFailure($"{Path.GetFileName(zipPath)} is not a readable zip");
+        }
+    }
+
+    // A setup exe left from another version is a stray, like a stray zip. This version's are rebuilt, overwriting.
+    private static void CheckSetups(string dir, string version)
+    {
+        var name = new Regex($"^Matinee-{Regex.Escape(version)}-[A-Za-z0-9.-]+-setup\\.exe$", RegexOptions.CultureInvariant);
+        foreach (var path in Directory.GetFiles(dir, "Matinee-*-setup.exe").Order(StringComparer.Ordinal))
+        {
+            var file = Path.GetFileName(path);
+            if (!name.IsMatch(file)) throw new BuildFailure($"{file} is not a setup of {version} (expected Matinee-{version}-<platform>-setup.exe)");
         }
     }
 

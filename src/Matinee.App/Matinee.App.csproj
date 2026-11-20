@@ -27,6 +27,7 @@
     <ProjectReference Include="..\Matinee.Core\Matinee.Core.csproj" />
     <ProjectReference Include="..\Matinee.Jellyfin\Matinee.Jellyfin.csproj" />
     <ProjectReference Include="..\Matinee.Mpv\Matinee.Mpv.csproj" />
+    <ProjectReference Include="..\Matinee.Update\Matinee.Update.csproj" />
   </ItemGroup>
 
   <ItemGroup>
