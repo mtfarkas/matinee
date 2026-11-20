@@ -101,7 +101,11 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Keeps the PC awake while a video plays (not while loading, paused or closed).</summary>
     public Platform.IKeepAwake? KeepAwake { get; init; }
 
-    partial void OnIsLoadingChanged(bool value) => UpdateKeepAwake();
+    partial void OnIsLoadingChanged(bool value)
+    {
+        UpdateKeepAwake();
+        TryStartPreviews();
+    }
 
     private void UpdateKeepAwake() =>
         KeepAwake?.Set(_player is not null && !IsLoading && _close is null && !_player.State.IsPaused);
@@ -310,6 +314,7 @@ public sealed partial class PlayerViewModel : ObservableObject
             Volume = state.Volume;
             IsMuted = state.IsMuted;
             UpdateKeepAwake();
+            TryStartPreviews();
         }
         finally
         {
@@ -486,10 +491,24 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>The thumbnail, or null while none is near (only the time shows).</summary>
     [ObservableProperty] public partial Avalonia.Media.IImage? Preview { get; private set; }
 
+    private PlayRequest? _previewsWaitingFor;
+
+    /// <summary>The old video's previews stop now; the new video's start once it actually plays, so the hidden reader
+    /// never competes with the video's own startup.</summary>
     private void RestartPreviews(PlayRequest current)
     {
         StopPreviews();
-        if (_player is null || TrickplayFactory is null || !_settings.Load().SeekBarPreviews || _close is not null) return;
+        _previewsWaitingFor = current;
+        TryStartPreviews();
+    }
+
+    private void TryStartPreviews()
+    {
+        if (_previewsWaitingFor is not { } current || _player is null || IsLoading || _close is not null) return;
+        var state = _player.State;
+        if (state.IsPaused || state.IsBuffering) return;
+        _previewsWaitingFor = null;
+        if (TrickplayFactory is null || !_settings.Load().SeekBarPreviews) return;
         var previews = TrickplayFactory(current, _player);
         if (previews is null) return;
         _previews = previews;

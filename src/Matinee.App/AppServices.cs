@@ -200,7 +200,7 @@ public sealed class AppServices
     private const int PreviewWidth = 320;
 
     /// <summary>The server's trickplay tiles when it has them (no hidden mpv then); otherwise a hidden mpv makes frames,
-    /// with a coarse background pass. Null when the hidden mpv can't start (previews just stay off).</summary>
+    /// with a coarse background pass.</summary>
     private Playback.TrickplayService? CreatePreviews(IMediaServer server, PlayRequest request, IPlayer player)
     {
         var source = request.Source;
@@ -211,16 +211,9 @@ public sealed class AppServices
         }
         else
         {
-            try
-            {
-                frames = new Playback.GrabberFrameSource(MpvFrameGrabber.Create(line => Log.Write("mpv", line)),
-                    source.StreamUri, source.RequestHeaders, PreviewWidth);
-            }
-            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or MpvException)
-            {
-                Log.Write("trickplay", e);
-                return null;
-            }
+            // Created on the previews' loop; if libmpv can't start, that video's previews just turn off (and it's logged).
+            frames = new Playback.GrabberFrameSource(() => MpvFrameGrabber.Create(line => Log.Write("mpv", line)),
+                source.StreamUri, source.RequestHeaders, PreviewWidth);
         }
         // How many seconds the player's cache holds at this file's bitrate: nearly that much ahead means it's full.
         double? cacheSeconds = source.Bitrate is > 0 and var bitrate ? Settings.Load().CacheMiB * 8.0 * 1024 * 1024 / bitrate : null;

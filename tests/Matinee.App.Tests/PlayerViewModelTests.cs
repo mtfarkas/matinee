@@ -746,4 +746,25 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.True(vm.PreviewVisible);
         Assert.Equal("6:00", vm.PreviewTime);
     }
+
+    [Fact]
+    public async Task PreviewsWaitUntilTheVideoPlays()
+    {
+        var load = new TaskCompletionSource();
+        _player.LoadBehaviour = _ => load.Task;
+        var (vm, made) = WithPreviews();
+
+        var start = vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false, IsBuffering = true });
+        Assert.Empty(made); // still loading: the video's own startup comes first
+
+        load.SetResult();
+        await start;
+        Assert.Empty(made); // loaded and unpaused, but stalled
+
+        Emit(s => s with { IsBuffering = false });
+        Assert.Single(made);
+        Emit(s => s with { Position = TimeSpan.FromSeconds(5) });
+        Assert.Single(made);
+    }
 }

@@ -8,21 +8,41 @@ using Matinee.Mpv;
 
 namespace Matinee.App.Playback;
 
-/// <summary>Frames Matinee makes itself, with a hidden mpv reading the same stream. Opens on the first request.</summary>
-public sealed class GrabberFrameSource(MpvFrameGrabber grabber, Uri stream, IReadOnlyDictionary<string, string> headers, int width)
+/// <summary>Frames Matinee makes itself, with a hidden mpv reading the same stream. The mpv is created and opened on
+/// the first request, which runs on the previews' background loop, never on the UI thread.</summary>
+public sealed class GrabberFrameSource(Func<MpvFrameGrabber> create, Uri stream, IReadOnlyDictionary<string, string> headers, int width)
     : IFrameSource
 {
+    private readonly Lock _gate = new();
+    private MpvFrameGrabber? _grabber;
     private Task? _open;
+    private bool _disposed;
 
-    public long LastReadBytes => grabber.BytesRead;
+    public long LastReadBytes => _grabber?.BytesRead ?? -1;
 
     public async Task<VideoFrame> GetAsync(TimeSpan position, CancellationToken ct)
     {
-        await (_open ??= grabber.OpenAsync(stream, headers, CancellationToken.None)).WaitAsync(ct).ConfigureAwait(false);
+        MpvFrameGrabber grabber;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            grabber = _grabber ??= create();
+            _open ??= grabber.OpenAsync(stream, headers, CancellationToken.None);
+        }
+        await _open.WaitAsync(ct).ConfigureAwait(false);
         return await grabber.GrabAsync(position, width, ct).ConfigureAwait(false);
     }
 
-    public ValueTask DisposeAsync() => grabber.DisposeAsync();
+    public ValueTask DisposeAsync()
+    {
+        MpvFrameGrabber? grabber;
+        lock (_gate)
+        {
+            _disposed = true;
+            grabber = _grabber;
+        }
+        return grabber?.DisposeAsync() ?? ValueTask.CompletedTask;
+    }
 }
 
 /// <summary>Cells of the server's trickplay tile sheets. Each sheet is fetched (with the token) and decoded once, and
