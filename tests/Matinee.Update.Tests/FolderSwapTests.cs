@@ -54,18 +54,106 @@ public sealed class FolderSwapTests : IDisposable
         Assert.Equal("new", Marker(install));
     }
 
+    private static Action<string, string> FailOnMoveInto(string target, Func<Exception> error) =>
+        (from, to) =>
+        {
+            if (string.Equals(to, target, StringComparison.OrdinalIgnoreCase)) throw error();
+            Directory.Move(from, to);
+        };
+
     [Fact]
     public void SwapRestoresTheOldFolderWhenTheSecondRenameFails()
     {
         var install = Folder("Matinee", "old");
-        var staging = Path.Combine(_root, "Matinee.new-0.7.0"); // never created
+        var staging = Folder("Matinee.new-0.7.0", "new");
+        var moves = 0;
 
-        var sleeps = 0;
-        Assert.ThrowsAny<IOException>(() => FolderSwap.Swap(install, staging, Old, _ => sleeps++));
+        // Fails the staging -> install move only; the restore (old -> install) goes through.
+        var e = Assert.Throws<SwapFailedException>(() =>
+            FolderSwap.Swap(install, staging, Old, _ => { }, (from, to) =>
+            {
+                if (from == staging) throw new IOException("boom");
+                moves++;
+                Directory.Move(from, to);
+            }));
 
+        Assert.Null(e.OldFolder);
+        Assert.Equal(2, moves);
         Assert.Equal("old", Marker(install));
         Assert.False(Directory.Exists(Path.Combine(_root, "Matinee.old-0.6.1")));
-        Assert.True(sleeps > 0);
+        Assert.Equal("new", Marker(staging));
+    }
+
+    [Fact]
+    public void SwapSaysWhereTheOldFolderIsWhenTheRestoreFailsToo()
+    {
+        var install = Folder("Matinee", "old");
+        var staging = Folder("Matinee.new-0.7.0", "new");
+        var oldFolder = Path.Combine(_root, "Matinee.old-0.6.1");
+
+        // Every move into the install fails: the new one, and the restore.
+        var e = Assert.Throws<SwapFailedException>(() =>
+            FolderSwap.Swap(install, staging, Old, _ => { }, FailOnMoveInto(install, () => new IOException("boom"))));
+
+        Assert.Equal(oldFolder, e.OldFolder);
+        Assert.Equal("old", Marker(oldFolder));
+        Assert.False(Directory.Exists(install));
+        Assert.IsType<AggregateException>(e.InnerException);
+    }
+
+    [Fact]
+    public void AMissingStagingFolderLeavesTheInstallUntouched()
+    {
+        var install = Folder("Matinee", "old");
+        var sleeps = 0;
+
+        Assert.Throws<DirectoryNotFoundException>(() =>
+            FolderSwap.Swap(install, Path.Combine(_root, "Matinee.new-0.7.0"), Old, _ => sleeps++));
+
+        Assert.Equal("old", Marker(install));
+        Assert.Empty(Directory.GetDirectories(_root, "Matinee.old-*"));
+        Assert.Equal(0, sleeps);
+    }
+
+    [Fact]
+    public void TransientErrorsAreRetriedButMissingFoldersAreNot()
+    {
+        var install = Folder("Matinee", "old");
+        var staging = Folder("Matinee.new-0.7.0", "new");
+        var failures = 3;
+        var sleeps = 0;
+        FolderSwap.Swap(install, staging, Old, _ => sleeps++, (from, to) =>
+        {
+            if (failures-- > 0) throw new UnauthorizedAccessException();
+            Directory.Move(from, to);
+        });
+        Assert.Equal("new", Marker(install));
+        Assert.Equal(3, sleeps);
+
+        var other = Folder("Other", "old");
+        var otherStaging = Folder("Other.new-0.7.0", "new");
+        sleeps = 0;
+        Assert.Throws<SwapFailedException>(() =>
+            FolderSwap.Swap(other, otherStaging, Old, _ => sleeps++,
+                (from, to) =>
+                {
+                    if (from == otherStaging) throw new DirectoryNotFoundException();
+                    Directory.Move(from, to);
+                }));
+        Assert.Equal(0, sleeps);
+        Assert.Equal("old", Marker(other));
+    }
+
+    [Fact]
+    public void RollbackWithAMissingOldFolderLeavesTheNewOneInPlace()
+    {
+        var install = Folder("Matinee", "new");
+
+        Assert.Throws<DirectoryNotFoundException>(() =>
+            FolderSwap.Rollback(install, new SwapResult(Path.Combine(_root, "Matinee.old-0.6.1")), _ => { }));
+
+        Assert.Equal("new", Marker(install));
+        Assert.Empty(Directory.GetDirectories(_root, "Matinee.failed*"));
     }
 
     [Fact]

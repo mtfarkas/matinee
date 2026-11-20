@@ -34,10 +34,25 @@ public static class Staging
     /// stale one) and returns that path. Throws <see cref="UpdateCheckException"/> ("package") for entries that escape
     /// the folder, a missing <c>Matinee.exe</c>, or a file list of another version. A failed extraction leaves nothing behind.
     /// </summary>
-    public static string Extract(string zipPath, string installFolder, AppVersion version)
+    public static string Extract(string zipPath, string installFolder, AppVersion version) =>
+        Extract(zipPath, installFolder, version, folder => Directory.Delete(folder, true));
+
+    internal static string Extract(string zipPath, string installFolder, AppVersion version, Action<string> delete)
     {
         var staging = StagingPath(installFolder, version);
-        if (Directory.Exists(staging)) Directory.Delete(staging, true);
+        if (Directory.Exists(staging))
+        {
+            try
+            {
+                delete(staging);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // A stale folder we can't remove (something holds it open): stage beside it instead.
+                var stale = staging;
+                for (var n = 2; Directory.Exists(staging); n++) staging = $"{stale}-{n}";
+            }
+        }
 
         try
         {

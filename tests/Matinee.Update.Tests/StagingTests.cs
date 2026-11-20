@@ -111,4 +111,18 @@ public sealed class StagingTests : IDisposable
         Assert.False(File.Exists(Path.Combine(staging, "leftover.txt")));
         Assert.True(File.Exists(Path.Combine(staging, "Matinee.exe")));
     }
+
+    [Fact]
+    public void ExtractStagesBesideAStaleFolderItCannotDelete()
+    {
+        var stale = Path.Combine(_root, "apps", "Matinee.new-0.7.0");
+        Directory.CreateDirectory(stale);
+
+        var staging = Staging.Extract(GoodZip("0.7.0"), InstallPath(), new AppVersion(0, 7, 0),
+            _ => throw new IOException("in use"));
+
+        Assert.Equal(stale + "-2", staging);
+        Assert.True(File.Exists(Path.Combine(staging, "Matinee.exe")));
+        Assert.True(Directory.Exists(stale));
+    }
 }

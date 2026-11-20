@@ -15,43 +15,67 @@ public static class FolderSwap
     private static StringComparison PathComparison =>
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    public static SwapResult Swap(string installFolder, string stagingFolder, AppVersion oldVersion, Action<TimeSpan>? sleep = null)
+    public static SwapResult Swap(string installFolder, string stagingFolder, AppVersion oldVersion, Action<TimeSpan>? sleep = null) =>
+        Swap(installFolder, stagingFolder, oldVersion, sleep, Directory.Move);
+
+    internal static SwapResult Swap(string installFolder, string stagingFolder, AppVersion oldVersion,
+        Action<TimeSpan>? sleep, Action<string, string> move)
     {
         sleep ??= Thread.Sleep;
         var install = Normalize(installFolder);
 
+        // Nothing is touched until the new folder is known to be there.
+        if (!Directory.Exists(stagingFolder))
+            throw new DirectoryNotFoundException($"The staged update folder is missing: {stagingFolder}");
+
         if (InstallFolder.IsEmptyOrMissing(install))
         {
             if (Directory.Exists(install)) Directory.Delete(install);
-            MoveWithRetry(stagingFolder, install, sleep);
+            MoveWithRetry(stagingFolder, install, sleep, move);
             return new SwapResult("");
         }
 
         var oldFolder = FreeName(install + ".old-" + oldVersion);
-        MoveWithRetry(install, oldFolder, sleep);
+        MoveWithRetry(install, oldFolder, sleep, move);
         try
         {
-            MoveWithRetry(stagingFolder, install, sleep);
+            MoveWithRetry(stagingFolder, install, sleep, move);
         }
-        catch
+        catch (Exception original)
         {
             // The new folder never landed: put the old one back before reporting the failure.
-            MoveWithRetry(oldFolder, install, sleep);
-            throw;
+            try
+            {
+                MoveWithRetry(oldFolder, install, sleep, move);
+            }
+            catch (Exception restore)
+            {
+                throw new SwapFailedException(
+                    $"The update failed and the previous version could not be put back; it is in {oldFolder}.",
+                    oldFolder, new AggregateException(original, restore));
+            }
+            throw new SwapFailedException("The update could not be put in place; the previous version was kept.", null, original);
         }
         return new SwapResult(oldFolder);
     }
 
     /// <summary>Moves the failed new folder aside (to <c>&lt;name&gt;.failed</c>) and puts the old one back.</summary>
-    public static void Rollback(string installFolder, SwapResult swap, Action<TimeSpan>? sleep = null)
+    public static void Rollback(string installFolder, SwapResult swap, Action<TimeSpan>? sleep = null) =>
+        Rollback(installFolder, swap, sleep, Directory.Move);
+
+    internal static void Rollback(string installFolder, SwapResult swap, Action<TimeSpan>? sleep, Action<string, string> move)
     {
         sleep ??= Thread.Sleep;
         var install = Normalize(installFolder);
 
+        // Never move the new folder away unless the old one is there to take its place.
+        if (swap.OldFolder.Length > 0 && !Directory.Exists(swap.OldFolder))
+            throw new DirectoryNotFoundException($"The previous version is missing: {swap.OldFolder}");
+
         if (Directory.Exists(install))
-            MoveWithRetry(install, FreeName(install + ".failed"), sleep);
-        if (swap.OldFolder.Length > 0 && Directory.Exists(swap.OldFolder))
-            MoveWithRetry(swap.OldFolder, install, sleep);
+            MoveWithRetry(install, FreeName(install + ".failed"), sleep, move);
+        if (swap.OldFolder.Length > 0)
+            MoveWithRetry(swap.OldFolder, install, sleep, move);
     }
 
     /// <summary>Deletes the <c>.old-*</c>, <c>.new-*</c> and <c>.failed*</c> folders beside the install folder. Best effort.</summary>
@@ -93,21 +117,39 @@ public static class FolderSwap
         return candidate;
     }
 
-    private static void MoveWithRetry(string from, string to, Action<TimeSpan> sleep)
+    private static void MoveWithRetry(string from, string to, Action<TimeSpan> sleep, Action<string, string> move)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                Directory.Move(from, to);
+                move(from, to);
                 return;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (IsTransient(e))
             {
-                // Typically a file in the folder still open (antivirus, Explorer). Try again shortly.
+                // A file in the folder still open (antivirus, Explorer). Try again shortly.
                 if (attempt >= Attempts) throw;
                 sleep(RetryDelay);
             }
         }
     }
+
+    /// <summary>Errors that can clear up on their own: access denied, or a sharing/lock violation on Windows.</summary>
+    private static bool IsTransient(Exception e) => e switch
+    {
+        UnauthorizedAccessException => true,
+        DirectoryNotFoundException or FileNotFoundException => false,
+        IOException io when OperatingSystem.IsWindows() => (io.HResult & 0xFFFF) is 32 or 33,
+        _ => false,
+    };
+}
+
+/// <summary>
+/// The swap didn't land. <see cref="OldFolder"/> is null when the previous version is back under the install name,
+/// otherwise the path where it now sits.
+/// </summary>
+public sealed class SwapFailedException(string message, string? oldFolder, Exception inner) : IOException(message, inner)
+{
+    public string? OldFolder { get; } = oldFolder;
 }
