@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Matinee.App.Features.Cards"
+             x:Class="Matinee.App.Features.Cards.CardBadges"
+             x:DataType="vm:MediaCardViewModel"
+             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
+  <!-- A card's state badges, one row in the top-right corner, in this order. A new badge is one more child here. -->
+  <StackPanel Orientation="Horizontal" Spacing="4">
+    <Border Classes="badge favorite" IsVisible="{Binding IsFavorite}">
+      <Path Data="{StaticResource IconHeart}" />
+    </Border>
+    <Border Classes="badge watched" IsVisible="{Binding Played}">
+      <Path Data="{StaticResource IconWatched}" />
+    </Border>
+  </StackPanel>
+</UserControl>

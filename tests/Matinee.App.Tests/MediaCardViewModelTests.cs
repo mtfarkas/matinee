@@ -1,3 +1,7 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Matinee.App.Features.Cards;
 using Matinee.App.Features.Home;
 using Matinee.App.Features.Shell;
@@ -128,5 +132,50 @@ public sealed class MediaCardViewModelTests : IDisposable
         await shell.SetFavoriteAsync(ShellFixture.Item("Dune"), true);
 
         Assert.Equal(["Couldn't update Dune."], _f.Notices);
+    }
+
+    private static List<string> ShownBadges(Control card, MediaItem item)
+    {
+        card.DataContext = new MediaCardViewModel(item, card is PosterCard ? CardShape.Poster : CardShape.Landscape, new RecordingActions());
+        var window = new Window { Content = card };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var row = card.GetVisualDescendants().OfType<CardBadges>().Single();
+        var shown = row.GetVisualDescendants().OfType<Border>()
+            .Where(b => b.Classes.Contains("badge") && b.IsVisible)
+            .Select(b => b.Classes.Contains("favorite") ? "favorite" : b.Classes.Contains("watched") ? "watched" : "?")
+            .ToList();
+        window.Close();
+        return shown;
+    }
+
+    [AvaloniaFact]
+    public void PosterBadgesShowFavoriteThenWatched() =>
+        Assert.Equal(["favorite", "watched"], ShownBadges(new PosterCard(), ShellFixture.Item("m1") with { Played = true, IsFavorite = true }));
+
+    [AvaloniaFact]
+    public void LandscapeBadgesShowFavoriteThenWatched() =>
+        Assert.Equal(["favorite", "watched"],
+            ShownBadges(new LandscapeCard(), ShellFixture.Item("e1", MediaItemKind.Episode, TimeSpan.FromMinutes(5), "s1") with { Played = true, IsFavorite = true }));
+
+    [AvaloniaFact]
+    public void OnlyFavoriteShowsOnlyTheHeart() =>
+        Assert.Equal(["favorite"], ShownBadges(new PosterCard(), ShellFixture.Item("m1") with { IsFavorite = true }));
+
+    [AvaloniaFact]
+    public void BadgeFollowsAFavoriteChange()
+    {
+        var item = ShellFixture.Item("m1");
+        var vm = new MediaCardViewModel(item, CardShape.Poster, new RecordingActions());
+        var card = new PosterCard { DataContext = vm };
+        var window = new Window { Content = card };
+        window.Show();
+
+        vm.Apply(new UserDataChange("m1", null, true));
+        Dispatcher.UIThread.RunJobs();
+
+        var heart = card.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("favorite"));
+        Assert.True(heart.IsVisible);
+        window.Close();
     }
 }

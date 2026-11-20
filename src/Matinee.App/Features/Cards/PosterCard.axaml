@@ -20,9 +20,7 @@
           <Path Classes="icon" HorizontalAlignment="Center" VerticalAlignment="Center"
                 Data="{Binding PlaceholderIcon, Converter={x:Static fmt:IconConverter.Instance}}" />
           <Image Classes="remote" img:RemoteImage.Source="{Binding Image}" img:RemoteImage.DecodeWidth="150" />
-          <Border Classes="watched" IsVisible="{Binding Played}" HorizontalAlignment="Right" VerticalAlignment="Top">
-            <Path Data="{StaticResource IconWatched}" />
-          </Border>
+          <vm:CardBadges />
           <ProgressBar Classes="thin" VerticalAlignment="Bottom" Minimum="0" Maximum="1"
                        Value="{Binding Progress}" IsVisible="{Binding HasProgress}" />
         </Grid>

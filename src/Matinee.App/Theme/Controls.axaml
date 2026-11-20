@@ -219,14 +219,20 @@
   <Style Selector="Button.card:pointerover Button.playOverlay">
     <Setter Property="Opacity" Value="1" />
   </Style>
-  <Style Selector="Border.watched">
+  <!-- Card badges (CardBadges): 20-DIP accent circles in one row. -->
+  <Style Selector="Border.badge">
     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
     <Setter Property="CornerRadius" Value="10" />
     <Setter Property="Width" Value="20" />
     <Setter Property="Height" Value="20" />
-    <Setter Property="Margin" Value="6" />
   </Style>
-  <Style Selector="Border.watched > Path">
+  <Style Selector="Border.badge.favorite > Path">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Fill" Value="{DynamicResource OnAccentBrush}" />
+  </Style>
+  <Style Selector="Border.badge.watched > Path">
     <Setter Property="Width" Value="20" />
     <Setter Property="Height" Value="20" />
     <Setter Property="Stretch" Value="None" />
