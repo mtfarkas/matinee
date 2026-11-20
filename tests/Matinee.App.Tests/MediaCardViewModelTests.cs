@@ -199,4 +199,19 @@ public sealed class MediaCardViewModelTests : IDisposable
         var card = new MediaCardViewModel(episode, CardShape.Poster, new RecordingActions(), subtitle: "sub", title: "The Return");
         Assert.Equal(("The Return", "sub"), (card.Title, card.Subtitle));
     }
+
+    [Fact]
+    public void EpisodePosterWithoutAShowNameShowsItsNameOnce()
+    {
+        var episode = new MediaItem("e1", "The Return", MediaItemKind.Episode, null, null, 2, 5, null, null, false);
+        var card = new MediaCardViewModel(episode, CardShape.Poster, new RecordingActions());
+        Assert.Equal(("The Return", "S2 E5"), (card.Title, card.Subtitle));
+    }
+
+    [Fact]
+    public void EpisodePosterWithNeitherShowNorNumbersHasNoSubtitle()
+    {
+        var episode = new MediaItem("e1", "The Return", MediaItemKind.Episode, null, null, null, null, null, null, false);
+        Assert.Null(new MediaCardViewModel(episode, CardShape.Poster, new RecordingActions()).Subtitle);
+    }
 }
