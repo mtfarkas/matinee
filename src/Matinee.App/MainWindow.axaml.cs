@@ -20,6 +20,7 @@ public partial class MainWindow : Window
 {
     private RootViewModel? _root;
     private WindowState _stateBeforeFullscreen = WindowState.Normal;
+    private WindowState _lastShownState = WindowState.Normal; // the last Normal or Maximized, for closing while minimized
     private bool _closeAfterPlayer;
 
     public MainWindow()
@@ -66,6 +67,13 @@ public partial class MainWindow : Window
 
     private static ScreenArea Area(PixelRect r) => new(r.X, r.Y, r.Width, r.Height);
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && change.GetNewValue<WindowState>() is WindowState.Normal or WindowState.Maximized)
+            _lastShownState = change.GetNewValue<WindowState>();
+    }
+
     private void TrackNormalBounds()
     {
         if (WindowState != WindowState.Normal || !IsVisible) return;
@@ -78,8 +86,7 @@ public partial class MainWindow : Window
     {
         TrackNormalBounds();
         if (_uiState is null || _normalBounds is not { } b) return;
-        var maximized = WindowState == WindowState.Maximized
-                        || (WindowState == WindowState.FullScreen && _stateBeforeFullscreen == WindowState.Maximized);
+        var maximized = WindowPlacementRules.SavedAsMaximized(WindowState, _stateBeforeFullscreen, _lastShownState);
         _uiState.SaveWindow(new WindowPlacement(b.X, b.Y, b.Width, b.Height, maximized));
     }
 
