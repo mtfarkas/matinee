@@ -21,6 +21,7 @@ public static class UpdateFlow
     internal const string StillInPlace = "The previous version is still in place.";
 
     internal static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan RetryWait = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan StartWatch = TimeSpan.FromSeconds(5);
 
     public static int RunUpdate(UpdaterArgs a, UpdaterHost h)
@@ -185,22 +186,29 @@ public static class UpdateFlow
     }
 
     /// <summary>
-    /// Waits for the app that handed over (<paramref name="pid"/>), then for every other Matinee running from the
-    /// folder; asks Retry / Cancel while any is left. False when cancelled. Never kills anything.
+    /// Waits for the app that handed over (<paramref name="pid"/>), up to <see cref="ExitWait"/>. Any other Matinee
+    /// still running from the folder is asked about at once (Retry / Cancel) rather than waited for, since nothing else
+    /// is on screen meanwhile; after Retry they get <see cref="RetryWait"/> to close before it asks again. False when
+    /// cancelled. Never kills anything.
     /// </summary>
     internal static bool WaitForMatinee(int? pid, string install, UpdaterHost h)
     {
+        if (pid is int own) h.Processes.WaitForExit(own, ExitWait);
+        var retried = false;
         while (true)
         {
-            var clock = Stopwatch.StartNew();
-            var exited = pid is not int own || h.Processes.WaitForExit(own, ExitWait);
-            foreach (var other in h.Processes.RunningFrom(install, ExeName))
+            if (retried)
             {
-                var left = ExitWait - clock.Elapsed;
-                exited &= h.Processes.WaitForExit(other, left > TimeSpan.Zero ? left : TimeSpan.Zero);
+                var clock = Stopwatch.StartNew();
+                foreach (var other in h.Processes.RunningFrom(install, ExeName))
+                {
+                    var left = RetryWait - clock.Elapsed;
+                    h.Processes.WaitForExit(other, left > TimeSpan.Zero ? left : TimeSpan.Zero);
+                }
             }
-            if (exited && h.Processes.RunningFrom(install, ExeName).Count == 0) return true;
+            if (h.Processes.RunningFrom(install, ExeName).Count == 0) return true;
             if (!h.Ui.AskRetry(Title, "Close the other Matinee windows to finish updating.")) return false;
+            retried = true;
         }
     }
 

@@ -110,6 +110,13 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         State = BannerState.Failed;
     }
 
+    /// <summary>Another window's updater is already at work on this install: nothing to retry, only Later.</summary>
+    private void ShowBusy()
+    {
+        Text = "Matinee is already being updated.";
+        State = BannerState.Blocked;
+    }
+
     [RelayCommand(CanExecute = nameof(CanUpdate))]
     private Task UpdateNowAsync() => DownloadAndHandOffAsync();
 
@@ -141,6 +148,11 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
                 ShowAvailable();
                 return;
             }
+            catch (UpdateCheckException busy) when (busy.Message == UpdateService.Busy)
+            {
+                ShowBusy();
+                return;
+            }
             catch (Exception e)
             {
                 _log?.Invoke(e);
@@ -152,7 +164,8 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
 
             if (!_service.HandOff(staged, _pid))
             {
-                Fail("Couldn't download the update.");
+                if (_service.IsUpdating) ShowBusy();
+                else Fail("Couldn't start the update.");
                 return;
             }
         }

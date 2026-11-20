@@ -348,6 +348,44 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         await banner.UpdateNowCommand.ExecuteAsync(null);
 
         Assert.Equal(BannerState.Failed, banner.State);
+        Assert.Equal("Couldn't start the update.", banner.Text);
         Assert.Equal(["handoff"], _events);
+    }
+
+    [Fact]
+    public async Task AnUpdateAlreadyRunningSaysSoWithOnlyLater()
+    {
+        var (service, launcher) = Service();
+        var banner = Banner(service);
+        await service.CheckNowAsync(CancellationToken.None);
+        // Another updater holds the lock: taken and released on a thread of its own (a mutex is thread-affine, and
+        // this test's awaits can resume on another thread).
+        using var taken = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holder = new Thread(() =>
+        {
+            using var held = UpdateLock.TryTake(_install);
+            taken.Set();
+            release.Wait();
+        });
+        holder.Start();
+        taken.Wait();
+
+        try
+        {
+            await banner.UpdateNowCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            release.Set();
+            holder.Join();
+        }
+
+        Assert.Equal(BannerState.Blocked, banner.State);
+        Assert.Equal("Matinee is already being updated.", banner.Text);
+        Assert.False(banner.RetryCommand.CanExecute(null));
+        Assert.True(banner.LaterCommand.CanExecute(null));
+        Assert.Empty(launcher.Launches);
+        Assert.Empty(_events);
     }
 }

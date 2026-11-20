@@ -70,9 +70,13 @@ internal sealed class FakeHost : IUpdaterUi, IProcesses, IElevation, IShellInteg
         return OnAskUninstall();
     }
 
+    /// <summary>Every <see cref="WaitForExit"/> call, in order, with its timeout.</summary>
+    public List<(int Pid, TimeSpan Timeout)> Waits { get; } = [];
+
     public bool WaitForExit(int pid, TimeSpan timeout)
     {
         Waited.Add(pid);
+        Waits.Add((pid, timeout));
         if (WaitThrows is not null) throw WaitThrows;
         return !Running.Contains(pid);
     }

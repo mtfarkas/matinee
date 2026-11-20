@@ -183,6 +183,9 @@ public sealed class UpdateService(
         }
     }
 
+    /// <summary>True while an updater holds this install's <see cref="UpdateLock"/> (from this window or another).</summary>
+    public bool IsUpdating => UpdateLock.IsHeld(installFolder);
+
     /// <summary>
     /// Starts the updater for a staged update. False if it couldn't be started, or an updater is already running for
     /// this install; the app then keeps running.

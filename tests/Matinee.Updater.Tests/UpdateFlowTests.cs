@@ -168,8 +168,37 @@ public sealed class UpdateFlowTests : IDisposable
         Assert.Equal(0, code);
         Assert.Equal(["Close the other Matinee windows to finish updating."], _fake.Retries);
         Assert.Contains(4242, _fake.Waited);
-        Assert.Contains(77, _fake.Waited);
         Assert.Equal("exe 0.7.0", File.ReadAllText(Exe));
+    }
+
+    [Fact]
+    public void AsksAboutOtherWindowsAtOnceAndWaitsBrieflyAfterRetry()
+    {
+        var args = Release("0.7.0");
+        _fake.Running.Add(77);
+        var waitsBeforeFirstAsk = -1;
+        _fake.OnAskRetry = () =>
+        {
+            if (waitsBeforeFirstAsk < 0)
+            {
+                waitsBeforeFirstAsk = _fake.Waits.Count;
+                return true;
+            }
+            _fake.Running.Clear();
+            return true;
+        };
+
+        var code = UpdateFlow.RunUpdate(args, Host);
+
+        Assert.Equal(0, code);
+        // Only the app that handed over is waited for (up to 30 s) before the first question; the other window isn't.
+        Assert.Equal(1, waitsBeforeFirstAsk);
+        Assert.Equal((4242, UpdateFlow.ExitWait), _fake.Waits[0]);
+        // After Retry, the other window gets at most a few seconds before the question comes back.
+        var afterRetry = _fake.Waits.Skip(1).ToList();
+        Assert.Contains(afterRetry, w => w.Pid == 77);
+        Assert.All(afterRetry, w => Assert.True(w.Timeout <= UpdateFlow.RetryWait));
+        Assert.Equal(2, _fake.Retries.Count);
     }
 
     [Fact]
