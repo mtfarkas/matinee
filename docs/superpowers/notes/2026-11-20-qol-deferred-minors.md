@@ -9,7 +9,14 @@
 - Minor 5 has no dedicated test (no seam for counting events per wake-up); the drain is capped at 100 events per idle
   wake-up so a log flood can't starve grabs.
 
-From the final whole-branch review of `feature/qol-pass` (2026-11-20). None broke normal use. All are now fixed (see the status above).
+- Plan 10's own final review (Opus) found one Important (F5 on Settings lost typed keywords) and eight minors; all are
+  fixed on the same branch: a failed grid save stays in memory, a fast filter toggle never shows the middle choice,
+  refresh keeps a library grid's scroll position and a renamed library's new name, the season link opens nothing once
+  the user has moved on (and says when the season is gone), an episode poster without a show name shows its name
+  once, and long names in the episode links end in "…".
+
+From the final whole-branch review of `feature/qol-pass` (2026-11-20). None broke normal use. All eleven are fixed in
+code; the one thing still open is minor 8's manual check on real monitors (see the status above).
 
 1. **Spinner vanishes during a quick second sort change.** `LibraryViewModel.LoadAsync` with
    `PageViewModel.RunLoadAsync`: a superseded load that finishes sets `IsLoading = false` while the newer load still runs,
