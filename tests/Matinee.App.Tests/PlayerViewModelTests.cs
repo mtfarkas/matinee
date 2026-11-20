@@ -767,4 +767,33 @@ public sealed class PlayerViewModelTests : IDisposable
         Emit(s => s with { Position = TimeSpan.FromSeconds(5) });
         Assert.Single(made);
     }
+
+    private sealed class StuckSource : Matinee.App.Playback.IFrameSource
+    {
+        public long LastReadBytes => -1;
+        public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
+            new TaskCompletionSource<Core.Trickplay.VideoFrame>().Task; // a download that never ends, ignoring ct
+        public ValueTask DisposeAsync() => new(new TaskCompletionSource().Task); // never finishes either
+    }
+
+    [Fact]
+    public async Task ClosingDoesNotWaitForPreviews()
+    {
+        var request = new PlayRequest(E1, Source(E1.Id), new TrackSelection(1, 3), TimeSpan.Zero);
+        var vm = new PlayerViewModel(
+            request,
+            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
+                _memory, _settings.Load, _time, a => a()),
+            _settings, _time, a => a())
+        {
+            TrickplayFactory = (r, player) =>
+                new Matinee.App.Playback.TrickplayService(new StuckSource(), r.Source.Duration, player, _time, a => a(), coarsePass: true),
+        };
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false, BufferedAhead = TimeSpan.FromMinutes(1) });
+
+        await vm.CloseAsync().WaitAsync(TimeSpan.FromSeconds(3));
+
+        Assert.Equal(1, _player.DisposeCount);
+    }
 }

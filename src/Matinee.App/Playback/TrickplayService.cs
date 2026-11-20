@@ -187,18 +187,21 @@ public sealed class TrickplayService : IAsyncDisposable
             _debounce?.Dispose();
             _hoverId++;
         }
-        await _cts.CancelAsync().ConfigureAwait(false);
+        _cts.Cancel();
+        // The source first: disposing it fails a grab in flight, which ends the loop.
+        await _source.DisposeAsync().ConfigureAwait(false);
         if (_loop is not null)
         {
             try
             {
-                await _loop.ConfigureAwait(false);
+                await _loop.WaitAsync(LoopStopTimeout).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (Exception e) when (e is OperationCanceledException or TimeoutException or ObjectDisposedException)
             {
+                // A source that ignores cancellation can't hold this up; nothing it returns is posted.
             }
         }
-        await _source.DisposeAsync().ConfigureAwait(false);
-        _cts.Dispose();
     }
+
+    private static readonly TimeSpan LoopStopTimeout = TimeSpan.FromSeconds(5);
 }

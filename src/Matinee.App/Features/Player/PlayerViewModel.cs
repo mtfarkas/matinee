@@ -277,7 +277,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _hideTimer?.Dispose();
         _noticeTimer?.Dispose();
         KeepAwake?.Set(false);
-        await StopPreviewsAsync();
+        StopPreviews(); // not awaited: nothing they make reaches this view model any more, and closing must not wait on them
         if (_session is not null) await _session.StopAsync();
         if (_player is not null)
         {
