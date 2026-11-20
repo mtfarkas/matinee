@@ -130,4 +130,39 @@ public sealed class UiStateStoreTests : IDisposable
         Assert.Equal(Placement, reread.Window);
         Assert.Equal(Query, reread.Queries["lib-1"]);
     }
+
+    [Fact]
+    public async Task FailedWriteKeepsTheChoiceForTheSession()
+    {
+        Directory.CreateDirectory(FilePath); // a folder where the file should be: every write fails
+        var store = new UiStateStore(_dir);
+
+        await store.SaveQuery("lib-1", Query);
+
+        Assert.Equal(Query, store.QueryFor("lib-1"));
+    }
+
+    [Fact]
+    public async Task FastToggleNeverShowsTheMiddleChoice()
+    {
+        var store = new UiStateStore(_dir);
+        var writes = 0;
+        using var third = new ManualResetEventSlim();
+        store.BeforeQueryWrite = () =>
+        {
+            if (Interlocked.Increment(ref writes) == 3) third.Wait(TimeSpan.FromSeconds(10));
+        };
+        var on = Query with { UnwatchedOnly = true };
+        var off = Query with { UnwatchedOnly = false };
+
+        _ = store.SaveQuery("lib-1", on);
+        var second = store.SaveQuery("lib-1", off);
+        var last = store.SaveQuery("lib-1", on);
+        await second; // "off" is on disk; the last "on" is still waiting to be written
+
+        Assert.Equal(on, store.QueryFor("lib-1"));
+        third.Set();
+        await last;
+        Assert.Equal(on, store.QueryFor("lib-1"));
+    }
 }
