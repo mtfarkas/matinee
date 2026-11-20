@@ -138,7 +138,7 @@ public class JellyfinServerDetailsTests
 
         var results = await server.SearchAsync("blade runner & co", 40, CancellationToken.None);
 
-        Assert.Equal(2, results.Count);
+        Assert.Equal(4, results.Count);
         Assert.Equal("/jellyfin/Items", stub.Requests[0].Path);
         Assert.Equal(
             "?userId=user-1&searchTerm=blade%20runner%20%26%20co&includeItemTypes=Movie,Series,Episode&recursive=true&limit=40" + ImageParams,

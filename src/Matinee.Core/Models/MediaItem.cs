@@ -1,6 +1,6 @@
 namespace Matinee.Core;
 
-public enum MediaItemKind { Movie, Series, Season, Episode, Other }
+public enum MediaItemKind { Movie, Series, Season, Episode, Collection, Other }
 
 /// <summary><see cref="Poster"/> is 2:3, <see cref="Landscape"/> 16:9 (episode screenshot or thumb).</summary>
 public sealed record MediaItem(
@@ -16,7 +16,8 @@ public sealed record MediaItem(
     bool Played,
     ImageRef? Poster = null,
     ImageRef? Landscape = null,
-    ImageRef? Backdrop = null);
+    ImageRef? Backdrop = null,
+    bool IsFavorite = false);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount);
 

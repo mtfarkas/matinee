@@ -33,6 +33,6 @@ internal sealed class ItemDto
     public List<ChapterDto>? Chapters { get; init; }
 }
 
-internal sealed record UserItemDataDto(long PlaybackPositionTicks, bool Played);
+internal sealed record UserItemDataDto(long PlaybackPositionTicks, bool Played, bool IsFavorite = false);
 
 internal sealed record ItemsResultDto(IReadOnlyList<ItemDto>? Items, int TotalRecordCount);
