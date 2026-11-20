@@ -28,6 +28,13 @@ it; a rewatched or resumed video has all its thumbnails at once; the disk use st
      When it arrives it shows if the pointer is still in that slot. From then on it's the only image for that slot.
    - Moving between slots changes the image only because the slot changed.
    - No "nearest frame" stand-ins from other slots, and no exact-position grabs.
+   - **Neighbours next.** After the slot under the pointer, the slot on each side of it is grabbed (if missing), still
+     ahead of the background fill. Dragging along the bar then usually finds the next slot already made. Only the
+     newest hover counts: a new hover replaces the old one's queued slot and neighbours, and the grab already in
+     flight finishes (and is kept). These grabs follow the hover rules for the buffer (settled call 1 below).
+   - **The hidden mpv opens with playback.** When a video starts and any of its slots are missing, the hidden mpv
+     opens the stream as soon as the player is playing, not on the first hover. The first hover then doesn't wait
+     the 1–2 s it takes to open. When every slot is already on disk, it isn't opened at all.
 3. **Background fill from the start of playback.** All slots are filled in the existing halving order (coarse first,
    then finer), so the bar is usable early everywhere. The fill pauses only while the video itself needs the
    network: paused when the player is stalled/buffering or has less than 10 s buffered ahead, and resumes when it's
@@ -89,6 +96,19 @@ The owner picked A, with the disk limit adjustable (200 MB default) and an advis
 - Approach A.
 - The disk limit is a setting, 200 MB by default, with a warning/advisory for too-small values.
 - The stand-in-then-switch behavior goes.
+- The hidden mpv opens when playback starts, and a hover's neighbouring slots are grabbed right after it.
+
+## Expected timing (from the spike's numbers, not yet measured with this design)
+
+On the owner's server, a 1080p H.264 thumbnail took about 170–300 ms. For a 24-minute episode (144 slots):
+- **first 1–3 s:** the hidden mpv opens and the player builds its 10 s of buffer;
+- **about 5 s:** ~15 thumbnails, spread evenly over the bar;
+- **about 15 s:** ~50;
+- **40–60 s:** all, if the buffer stays healthy;
+- **on rewatch or resume:** all at once, from disk.
+
+A hover on a slot not yet made shows the time for about a quarter second before its thumbnail appears. Heavier files
+(4K, HEVC) stretch all of this out.
 
 ## My calls (correct me if wrong)
 
