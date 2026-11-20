@@ -145,4 +145,21 @@ public sealed class MpvFrameGrabberTests : IDisposable
         Assert.Contains(mapped.Bgra, b => b != 0);
         Assert.NotEqual(Hash(plain), Hash(mapped)); // the filter really ran
     }
+
+    [Fact]
+    public async Task DisposeReturnsWithinTheBoundWhenDestroyHangs()
+    {
+        var release = new ManualResetEventSlim();
+        var grabber = MpvFrameGrabber.Create();
+        grabber.BeforeDestroy = () => release.Wait(TimeSpan.FromSeconds(30));
+
+        var watch = Stopwatch.StartNew();
+        var dispose = grabber.DisposeAsync().AsTask();
+        var finished = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromSeconds(10))) == dispose;
+        watch.Stop();
+        release.Set();
+
+        Assert.True(finished, "dispose waited on the hung destroy");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(7), $"took {watch.Elapsed}");
+    }
 }
