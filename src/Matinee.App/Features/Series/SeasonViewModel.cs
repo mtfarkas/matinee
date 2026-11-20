@@ -18,6 +18,11 @@ public sealed partial class SeasonViewModel(
 {
     public MediaItem Season { get; } = season;
 
+    /// <summary>The watched (every episode) and favorite buttons.</summary>
+    public ItemUserState UserState { get; } = new(context, season);
+
+    protected override void OnUserDataChanged(Core.UserData.UserDataChange change) => UserState.Apply(change);
+
     public string SeriesName => series?.Name ?? Season.SeriesName ?? "";
 
     public ImageRef? Backdrop => series?.Backdrop ?? Season.Backdrop;

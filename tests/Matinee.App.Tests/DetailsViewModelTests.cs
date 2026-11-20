@@ -165,4 +165,30 @@ public sealed class DetailsViewModelTests : IDisposable
         Assert.False(vm.ResumeCommand.CanExecute(null));
         Assert.False(vm.StartOverCommand.CanExecute(null));
     }
+
+    [Fact]
+    public async Task DetailsToggleWatchedUpdatesButtonAndCallsServer()
+    {
+        var vm = await Loaded(Movie());
+        Assert.False(vm.UserState.IsPlayed);
+        Assert.False(vm.UserState.IsFavorite);
+
+        await vm.UserState.ToggleWatchedCommand.ExecuteAsync(null);
+        await vm.UserState.ToggleFavoriteCommand.ExecuteAsync(null);
+
+        Assert.True(vm.UserState.IsPlayed);
+        Assert.True(vm.UserState.IsFavorite);
+        Assert.Contains("SetPlayedAsync(movie-1, True)", _f.Server.Calls);
+        Assert.Contains("SetFavoriteAsync(movie-1, True)", _f.Server.Calls);
+    }
+
+    [Fact]
+    public async Task DetailsButtonsFollowAChangeMadeElsewhere()
+    {
+        var vm = await Loaded(Movie());
+
+        await _f.Context.UserData.SetFavoriteAsync(Movie(), true);
+
+        Assert.True(vm.UserState.IsFavorite);
+    }
 }

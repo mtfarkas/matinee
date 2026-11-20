@@ -3,6 +3,7 @@
              xmlns:vm="using:Matinee.App.Features.Series"
              xmlns:cards="using:Matinee.App.Features.Cards"
              xmlns:img="using:Matinee.App.Images"
+             xmlns:shell="using:Matinee.App.Features.Shell"
              x:Class="Matinee.App.Features.Series.SeriesView"
              x:DataType="vm:SeriesViewModel">
   <Grid>
@@ -26,6 +27,7 @@
         </Grid>
 
         <StackPanel Margin="40,8,40,40" Spacing="24">
+          <shell:ItemToggles DataContext="{Binding UserState}" HorizontalAlignment="Left" />
           <TextBlock x:Name="Overview" Text="{Binding Details.Overview}" TextWrapping="Wrap" MaxLines="4"
                      MaxWidth="820" HorizontalAlignment="Left" Classes="muted" />
           <Button x:Name="MoreButton" Classes="bare" HorizontalAlignment="Left">

@@ -20,9 +20,15 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
     {
         Item = item;
         Tracks.Picked += _ => Remember();
+        UserState = new ItemUserState(context, item);
     }
 
     public MediaItem Item { get; private set; }
+
+    /// <summary>The watched and favorite buttons.</summary>
+    public ItemUserState UserState { get; }
+
+    protected override void OnUserDataChanged(Core.UserData.UserDataChange change) => UserState.Apply(change);
 
     /// <summary>The audio and subtitle pickers, preselected from the series' memory or the global defaults.</summary>
     public TrackPicker Tracks { get; } = new();
@@ -60,6 +66,7 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         var details = await Server.GetItemDetailsAsync(Item.Id, ct);
         Details = details;
         Item = details.Item;
+        UserState.Reset(Item);
         _source = details.Source;
         OnPropertyChanged(nameof(Backdrop));
         Meta = string.Join(" · ", new[]

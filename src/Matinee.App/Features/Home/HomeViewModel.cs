@@ -26,8 +26,18 @@ public sealed partial class HomeViewModel(ShellContext context, ShellViewModel s
     [ObservableProperty]
     public partial bool HasContinueWatching { get; private set; }
 
+    private long _loadedAt = -1;
+
+    /// <summary>Next Up and Continue Watching depend on watched state: after any change since the last load, coming back
+    /// reloads.</summary>
+    protected internal override void OnRevealed()
+    {
+        if (Context.UserData.Version != _loadedAt) RetryCommand.Execute(null);
+    }
+
     protected override async Task LoadAsync(CancellationToken ct)
     {
+        _loadedAt = Context.UserData.Version; // a change while loading still counts as unseen
         var nextUp = Server.GetNextUpAsync(NextUpLimit, ct);
         var resume = Server.GetResumeAsync(ResumeLimit, ct);
         // Recently added starts as soon as the libraries arrive, without waiting for Next Up or Resume.

@@ -115,4 +115,31 @@ public class NavigatorTests
         await page.RetryCommand.ExecuteAsync(null);
         Assert.Equal("Can't reach Pi.", page.ErrorMessage);
     }
+
+    private sealed class RevealPage : PageViewModel
+    {
+        public int Reveals { get; private set; }
+        protected internal override void OnRevealed() => Reveals++;
+    }
+
+    [Fact]
+    public void GoBackRevealsThePageUnderneath()
+    {
+        var nav = new Navigator();
+        var home = new RevealPage();
+        var details = new RevealPage();
+        var player = new RevealPage();
+
+        nav.Push(home);
+        nav.Push(details);
+        nav.Push(player);
+        Assert.Equal((0, 0, 0), (home.Reveals, details.Reveals, player.Reveals));
+
+        nav.GoBack();
+        Assert.Equal((0, 1), (home.Reveals, details.Reveals));
+
+        nav.Push(new RevealPage());
+        nav.PopToRoot();
+        Assert.Equal(1, home.Reveals);
+    }
 }

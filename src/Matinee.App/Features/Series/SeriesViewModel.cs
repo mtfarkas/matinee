@@ -15,6 +15,11 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
 
     public MediaItem Series { get; } = series;
 
+    /// <summary>The watched (every episode) and favorite buttons.</summary>
+    public ItemUserState UserState { get; } = new(context, series);
+
+    protected override void OnUserDataChanged(Core.UserData.UserDataChange change) => UserState.Apply(change);
+
     public ObservableCollection<MediaCardViewModel> Seasons { get; } = [];
 
     [ObservableProperty]
@@ -38,6 +43,7 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
         await Task.WhenAll(detailsFetch, seasonsFetch); // both observed, whichever fails
         var seasons = await seasonsFetch;
         Details = await detailsFetch;
+        UserState.Reset(Details.Item);
         OnPropertyChanged(nameof(Backdrop));
         Meta = string.Join(" · ", new[] { Details.Year?.ToString(), string.Join(", ", Details.Genres) }.Where(p => !string.IsNullOrEmpty(p)));
 

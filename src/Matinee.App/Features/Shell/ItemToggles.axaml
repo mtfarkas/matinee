@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Matinee.App.Features.Shell"
+             x:Class="Matinee.App.Features.Shell.ItemToggles"
+             x:DataType="vm:ItemUserState">
+  <!-- Two quiet icon buttons beside the play buttons: watched (check) and favorite (heart), filled when on. -->
+  <StackPanel Orientation="Horizontal" Spacing="8">
+    <Button Classes="toggleIcon" Classes.on="{Binding IsPlayed}" Command="{Binding ToggleWatchedCommand}"
+            IsVisible="{Binding CanMarkWatched}" ToolTip.Tip="{Binding WatchedLabel}">
+      <Path Classes="toggleIcon check" Data="{StaticResource IconCheck}" />
+    </Button>
+    <Button Classes="toggleIcon" Classes.on="{Binding IsFavorite}" Command="{Binding ToggleFavoriteCommand}"
+            ToolTip.Tip="{Binding FavoriteLabel}">
+      <Path Classes="toggleIcon heart" Data="{StaticResource IconHeart}" />
+    </Button>
+  </StackPanel>
+</UserControl>

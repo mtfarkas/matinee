@@ -150,4 +150,15 @@ public sealed class SeriesViewModelTests : IDisposable
         Assert.IsType<SeasonViewModel>(_shell.Pages.Current);
         await _shell.Pages.Current!.CurrentLoad!;
     }
+
+    [Fact]
+    public async Task SeriesToggleWatchedMarksTheSeries()
+    {
+        var vm = await Loaded();
+
+        await vm.UserState.ToggleWatchedCommand.ExecuteAsync(null);
+
+        Assert.True(vm.UserState.IsPlayed);
+        Assert.Contains("SetPlayedAsync(series-1, True)", _f.Server.Calls);
+    }
 }
