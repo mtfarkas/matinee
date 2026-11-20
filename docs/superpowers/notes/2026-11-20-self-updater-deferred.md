@@ -1,6 +1,7 @@
 # Self-updater — deferred items
 
-**Status:** open: 1, 4, 6–9, 11, 13–22, 24–54, 56–58, 60 and 69–71 (3 and 59's CI first runs done on PR #15's CI) (55, 72 and 73 done in `b37d381`; the owner's
+**Status:** open: 1, 4, 6–9, 11, 13–22, 24–54, 56–58, 60, 69 and 71 (70 done in `f21c4d6`; 3 and 59's CI first
+runs done on PR #15's CI) (55, 72 and 73 done in `b37d381`; the owner's
 manual run, item 59, passed in full on 2026-11-20, and item 15 has two small checks left; build prerequisites
 are 60). Done: 2, 5, 10, 12, 23 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
 Task 12 checked every `file:line` against the code at `156d098`, added the minors from the review ledger, and the
@@ -405,6 +406,11 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     5 s start watch, `DeleteLeftovers` then removes `.old-<v>` (final fix-wave re-review). Fix: `UpdateLock.TryTake(target)`
     in `SetupFlow.Run` before `WaitForMatinee`/`PutInPlace`, held on the main thread to the end of `Run`, refusing with
     "An update of Matinee is already running." when it is taken; plus a test.
+    **Done in `f21c4d6`:** `SetupFlow.Run` takes `UpdateLock.TryTake(target)` right after the folder is chosen, before
+    the adoption check, the wait for Matinee and `PutInPlace`, and holds it on its thread to the end of `Run` (so a
+    banner update can't start under setup either). Taken → "Matinee in {folder} is already being updated. Run setup
+    again when it has finished.", exit 2, nothing changed. Tests `SetupFlowTests.SetupStaysOutWhileAnUpdateOfTheFolderRuns`
+    and `SetupHoldsTheLockWhileItUpdatesAndReleasesItAfter`; both fail without the fix.
 71. **Two lock tests are weaker than they look.** `src/Matinee.Update/UpdateLock.cs:44`–`:48`: the abandoned-mutex path
     of `TryTake` (a holder that ended without releasing counts as taken) has no test, including on Linux where CI is the
     first run. And `UpdateFlowTests.TheLockIsHeldForTheWholeRunAndReleasedAfter` runs `RunSwap` on the outer updater's
