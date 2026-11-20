@@ -23,6 +23,7 @@ public sealed record ShellContext(
     Action<string> Notify,
     UserDataHub UserData,
     CollectionIndex Collections,
+    UiStateStore UiState,
     AccountInfo? Account = null,
     Func<Task>? SignOutAsync = null);
 

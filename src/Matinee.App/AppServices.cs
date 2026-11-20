@@ -60,6 +60,7 @@ public sealed class AppServices
         Accounts = new AccountStore(env.DataDirectory);
         Settings = new SettingsStore(env.DataDirectory);
         TrackMemory = new TrackMemoryStore(env.DataDirectory);
+        UiState = new UiStateStore(env.DataDirectory);
         Secrets = env.Secrets;
         Api = new HttpClient(env.ApiHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
         Images = new HttpClient(env.ImageHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
@@ -82,6 +83,7 @@ public sealed class AppServices
     public AccountStore Accounts { get; }
     public SettingsStore Settings { get; }
     public TrackMemoryStore TrackMemory { get; }
+    public UiStateStore UiState { get; }
     public ISecretStore Secrets { get; }
     public HttpClient Api { get; }
     public HttpClient Images { get; }
@@ -215,6 +217,7 @@ public sealed class AppServices
             Root.ShowNotice,
             new Core.UserData.UserDataHub(server),
             new Core.Collections.CollectionIndex(server),
+            UiState,
             new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()),
             SignOutAsync));
     }

@@ -59,6 +59,10 @@ public abstract partial class PageViewModel : ObservableObject
 
     private Task LoadAsync() => CurrentLoad = RunLoadAsync();
 
+    /// <summary>Loads again now, even while an earlier load still runs (Retry would wait its turn). The page itself must
+    /// ignore what the older load brings back.</summary>
+    protected Task ReloadAsync() => LoadAsync();
+
     private async Task RunLoadAsync()
     {
         if (_lifetime.IsCancellationRequested) return;

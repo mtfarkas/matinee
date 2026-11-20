@@ -30,32 +30,120 @@ public sealed class GridRowViewModel(GridRow row, LibraryViewModel owner)
     public IReadOnlyList<SlotViewModel> Slots => _slots ??= Enumerable.Range(Row.Start, Row.Count).Select(owner.SlotFor).ToList();
 }
 
-/// <summary>A library's items as a virtualized poster grid, sorted by name, paged from the server.</summary>
+/// <summary>One entry of the sort dropdown.</summary>
+public sealed record SortOption(LibrarySort Sort, string Label);
+
+/// <summary>A library's or a collection's items as a virtualized poster grid, paged from the server, sorted and
+/// filtered by the server as the toolbar says. Each grid remembers its own choice.</summary>
 public sealed partial class LibraryViewModel : ServerPageViewModel
 {
     public const double CardWidth = 150, Gap = 16;
     private const double DefaultWidth = 1100;
 
     private readonly ShellViewModel _shell;
+    private readonly string _stateKey;
+    private readonly Func<LibraryQuery, int, int, CancellationToken, Task<PagedResult<MediaItem>>> _fetch;
     private readonly Dictionary<int, SlotViewModel> _slots = [];
     private readonly UiContext _ui = UiContext.Capture();
+    private CancellationTokenSource? _queryLifetime;
+    private bool _restoring;
     private int _columns;
     private double _width = DefaultWidth; // last width the view reported; it reports before the data arrives
 
-    public LibraryViewModel(MediaLibrary library, ShellContext context, ShellViewModel shell) : base(context)
+    public LibraryViewModel(MediaLibrary library, ShellContext context, ShellViewModel shell)
+        : this(library.Name, library.Id,
+            (query, start, count, ct) => context.Server.GetLibraryItemsAsync(library, query, start, count, ct), context, shell)
     {
-        Library = library;
-        _shell = shell;
-        Items = new PagedItemSource((start, count, ct) => Server.GetLibraryItemsAsync(library, LibraryQuery.Default, start, count, ct), time: context.Time);
-        Items.RangeLoaded += (start, count) => OnUi(() => Fill(start, count));
-        Items.PageFailed += OnPageFailed;
     }
+
+    public LibraryViewModel(string title, string stateKey,
+        Func<LibraryQuery, int, int, CancellationToken, Task<PagedResult<MediaItem>>> fetch, ShellContext context, ShellViewModel shell)
+        : base(context)
+    {
+        Title = title;
+        _stateKey = stateKey;
+        _fetch = fetch;
+        _shell = shell;
+        var saved = context.UiState.QueryFor(stateKey);
+        _restoring = true;
+        Sort = saved.Sort;
+        Descending = saved.Descending;
+        UnwatchedOnly = saved.UnwatchedOnly;
+        FavoritesOnly = saved.FavoritesOnly;
+        _restoring = false;
+        Items = NewSource();
+    }
+
+    /// <summary>A collection's members, mixed movies and shows.</summary>
+    public static LibraryViewModel ForCollection(MediaItem collection, ShellContext context, ShellViewModel shell) =>
+        new(collection.Name, collection.Id,
+            (query, start, count, ct) => context.Server.GetCollectionItemsAsync(collection.Id, query, start, count, ct), context, shell)
+        {
+            Collection = collection,
+        };
+
+    public string Title { get; }
+
+    /// <summary>The collection this page shows, or null for a library.</summary>
+    public MediaItem? Collection { get; private init; }
+
+    public static IReadOnlyList<SortOption> SortOptions { get; } =
+    [
+        new(LibrarySort.Name, "Name"),
+        new(LibrarySort.DateAdded, "Date added"),
+        new(LibrarySort.ReleaseDate, "Release date"),
+        new(LibrarySort.Rating, "Rating"),
+        new(LibrarySort.Runtime, "Runtime"),
+    ];
+
+    [ObservableProperty]
+    public partial LibrarySort Sort { get; set; }
+
+    [ObservableProperty]
+    public partial bool Descending { get; set; }
+
+    [ObservableProperty]
+    public partial bool UnwatchedOnly { get; set; }
+
+    [ObservableProperty]
+    public partial bool FavoritesOnly { get; set; }
+
+    public LibraryQuery Query => new(Sort, Descending, UnwatchedOnly, FavoritesOnly);
+
+    partial void OnSortChanged(LibrarySort value)
+    {
+        if (_restoring) return;
+        _restoring = true;
+        Descending = LibraryQuery.DefaultDescending(value);
+        _restoring = false;
+        QueryChanged();
+    }
+
+    partial void OnDescendingChanged(bool value) => QueryChanged();
+    partial void OnUnwatchedOnlyChanged(bool value) => QueryChanged();
+    partial void OnFavoritesOnlyChanged(bool value) => QueryChanged();
+
+    private void QueryChanged()
+    {
+        if (_restoring) return;
+        Context.UiState.SaveQuery(_stateKey, Query);
+        OnPropertyChanged(nameof(EmptyMessage));
+        ReloadAsync().Forget();
+    }
+
+    public string EmptyMessage => (UnwatchedOnly, FavoritesOnly) switch
+    {
+        (true, true) => "No unwatched favorites here.",
+        (true, false) => "Nothing unwatched here.",
+        (false, true) => "No favorites here.",
+        _ => Collection is null ? "This library is empty." : "This collection is empty.",
+    };
 
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
 
     /// <summary>A 401 goes to login (once, via the guard). Anything else: after the retry delay, ask again for the
     /// page's slots that are on screen, so a blip heals itself instead of leaving grey placeholders.</summary>
-    private void OnPageFailed(int page, Exception error)
+    private void OnPageFailed(PagedItemSource source, int page, Exception error)
     {
         if (error is Jellyfin.AuthExpiredException)
         {
@@ -66,20 +154,19 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         timer = Context.Time.CreateTimer(_ =>
         {
             timer?.Dispose();
-            OnUi(() => Refill(page));
+            OnUi(() => Refill(source, page));
         }, null, RetryDelay, Timeout.InfiniteTimeSpan);
     }
 
-    private void Refill(int page)
+    private void Refill(PagedItemSource source, int page)
     {
-        if (Lifetime.IsCancellationRequested) return;
+        if (Lifetime.IsCancellationRequested || source != Items) return;
         foreach (var slot in _slots.Values.Where(s => s.Card is null && s.Index / Items.PageSize == page).ToList())
             if (Items.Get(slot.Index) is { } item) slot.Card = Card(item);
     }
 
-    public MediaLibrary Library { get; }
-
-    public PagedItemSource Items { get; }
+    /// <summary>The current query's items. A new query gets a new source; pages of an older one are ignored.</summary>
+    public PagedItemSource Items { get; private set; }
 
     public ObservableCollection<GridRowViewModel> Rows { get; } = [];
 
@@ -90,10 +177,37 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
 
     protected override async Task LoadAsync(CancellationToken ct)
     {
-        await Items.InitializeAsync(ct);
-        IsEmpty = Items.Count == 0;
+        _queryLifetime?.Cancel();
+        _queryLifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var source = Items = NewSource();
+        _slots.Clear();
+        Rows.Clear();
         _columns = 0;
+        IsEmpty = false;
+        try
+        {
+            await source.InitializeAsync(_queryLifetime.Token);
+        }
+        catch (Exception) when (source != Items)
+        {
+            return; // superseded: its cancellation or late failure must not show over the newer grid
+        }
+        if (source != Items) return; // a newer query took over while this one loaded
+        IsEmpty = source.Count == 0;
         Reflow();
+    }
+
+    private PagedItemSource NewSource()
+    {
+        var query = Query;
+        PagedItemSource? source = null;
+        source = new PagedItemSource((start, count, c) => _fetch(query, start, count, c), time: Context.Time);
+        source.RangeLoaded += (start, count) => OnUi(() =>
+        {
+            if (source == Items) Fill(start, count);
+        });
+        source.PageFailed += (page, error) => OnPageFailed(source, page, error);
+        return source;
     }
 
     /// <summary>Re-flows rows when the number of columns changes.</summary>

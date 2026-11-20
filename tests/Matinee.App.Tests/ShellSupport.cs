@@ -52,7 +52,8 @@ public sealed class ShellFixture : IDisposable
             TimeProvider.System,
             Notices.Add,
             new UserDataHub(Server),
-            new CollectionIndex(Server));
+            new CollectionIndex(Server),
+            new UiStateStore(_dir.Path));
     }
 
     public static MediaItem Item(string id, MediaItemKind kind = MediaItemKind.Movie, TimeSpan? resume = null, string? seriesId = null) =>
