@@ -10,6 +10,26 @@ public sealed class ShellViewModelTests : IDisposable
 
     public void Dispose() => _f.Dispose();
 
+    private sealed class ClosingPage(ShellContext context) : ServerPageViewModel(context)
+    {
+        public int Changes { get; private set; }
+        public bool ClosedHookRan { get; private set; }
+        protected override Task LoadAsync(CancellationToken ct) => Task.CompletedTask;
+        protected override void OnUserDataChanged(Core.UserData.UserDataChange change) => Changes++;
+        protected override void OnPageClosed() => ClosedHookRan = true;
+    }
+
+    [Fact]
+    public async Task ClosedPageStopsListeningAndRunsItsHook()
+    {
+        var page = new ClosingPage(_f.Context);
+        page.Close();
+        await _f.Context.UserData.SetPlayedAsync(ShellFixture.Item("m1"), true);
+
+        Assert.True(page.ClosedHookRan);
+        Assert.Equal(0, page.Changes);
+    }
+
     [Fact]
     public async Task RailBuiltFromLibrariesInOrderWithIcons()
     {
