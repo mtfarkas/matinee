@@ -40,43 +40,63 @@ internal static class UpdateVerification
         [NotNullWhen(true)] out VerifiedUpdate? update, [NotNullWhen(false)] out string? problem)
     {
         update = null;
-        ReleaseManifest manifest;
-        ManifestPackage? expected;
+        return TryVerifyRelease(manifestJson, signature, package, publicKeyPem, out var release, out problem)
+            && TryCheckFolder(release, install, out update, out problem);
+    }
+
+    /// <summary>
+    /// The release on its own, before any folder is chosen: the manifest's signature and the package against it. The
+    /// result's <see cref="VerifiedUpdate.Installed"/> is null until <see cref="TryCheckFolder"/> has looked at a folder.
+    /// </summary>
+    public static bool TryVerifyRelease(byte[] manifestJson, byte[] signature, string package, string publicKeyPem,
+        [NotNullWhen(true)] out VerifiedUpdate? release, [NotNullWhen(false)] out string? problem)
+    {
+        release = null;
         try
         {
-            manifest = ManifestVerifier.VerifyAndParse(manifestJson, signature, publicKeyPem);
-            if (!manifest.Packages.TryGetValue(Platform, out expected))
+            var manifest = ManifestVerifier.VerifyAndParse(manifestJson, signature, publicKeyPem);
+            if (!manifest.Packages.TryGetValue(Platform, out var expected))
             {
                 problem = DidNotPass;
                 return false;
             }
             PackageCheck.Verify(package, expected);
+            release = new VerifiedUpdate(manifest, expected, null);
+            problem = null;
+            return true;
         }
         catch (UpdateCheckException)
         {
             problem = DidNotPass;
             return false;
         }
+    }
 
+    /// <summary>A verified release against the folder it would go into: empty or missing, or a clean Matinee install older than the release.</summary>
+    public static bool TryCheckFolder(VerifiedUpdate release, string install,
+        [NotNullWhen(true)] out VerifiedUpdate? update, [NotNullWhen(false)] out string? problem)
+    {
+        update = null;
+        var version = release.Manifest.Version;
         AppVersion? installed = null;
         if (!InstallFolder.IsEmptyOrMissing(install))
         {
             var list = InstallFolder.Inspect(install) == FolderKind.Matinee ? InstallFolder.ReadList(install) : null;
             if (list is null)
             {
-                problem = $"Matinee {manifest.Version} is available. Move Matinee into a folder of its own to update it.";
+                problem = $"Matinee {version} is available. Move Matinee into a folder of its own to update it.";
                 return false;
             }
             // Strictly older: an old, validly signed release replayed at us must not downgrade the install.
-            if (list.Version >= manifest.Version)
+            if (list.Version >= version)
             {
-                problem = $"Matinee {list.Version} is already installed, so Matinee {manifest.Version} wasn't installed.";
+                problem = $"Matinee {list.Version} is already installed, so Matinee {version} wasn't installed.";
                 return false;
             }
             installed = list.Version;
         }
 
-        update = new VerifiedUpdate(manifest, expected, installed);
+        update = release with { Installed = installed };
         problem = null;
         return true;
     }

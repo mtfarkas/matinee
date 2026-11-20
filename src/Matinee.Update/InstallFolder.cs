@@ -66,13 +66,23 @@ public static class InstallFolder
 
     /// <summary>
     /// True if a file can be created and deleted both in the folder and in its parent (the swap renames the
-    /// folder, which needs the parent).
+    /// folder, which needs the parent). A folder or parent that doesn't exist yet is probed at its nearest existing
+    /// ancestor, where it would be created: a fresh install into a missing folder needs no admin rights when that is
+    /// writable.
     /// </summary>
     public static bool IsWritable(string folder)
     {
-        var full = Path.GetFullPath(folder);
-        var parent = Path.GetDirectoryName(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        return CanWriteIn(full) && (parent is null || CanWriteIn(parent));
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var parent = Path.GetDirectoryName(full);
+        return CanWriteIn(NearestExisting(full)) && (parent is null || CanWriteIn(NearestExisting(parent)));
+    }
+
+    /// <summary>The directory itself if it exists, otherwise its closest ancestor that does (the root at worst).</summary>
+    private static string NearestExisting(string directory)
+    {
+        var current = directory;
+        while (!Directory.Exists(current) && Path.GetDirectoryName(current) is { } up) current = up;
+        return current;
     }
 
     private static bool CanWriteIn(string directory)

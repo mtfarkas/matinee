@@ -39,7 +39,10 @@ internal static class Program
                 UpdaterMode.Update => UpdateFlow.RunUpdate(parsed, host),
                 UpdaterMode.Swap => UpdateFlow.RunSwap(parsed, host),
                 UpdaterMode.Rollback => UpdateFlow.RunRollback(parsed, host),
-                _ => NotAvailable(host),
+                UpdaterMode.RemoveFiles => UninstallFlow.RunRemoveFiles(parsed, host),
+                UpdaterMode.Uninstall => UninstallFlow.Run(parsed, host, host.DataDirectory),
+                UpdaterMode.Setup => SetupFlow.Run(host, DefaultInstallFolder),
+                _ => throw new ArgumentException($"Unknown mode {parsed.Mode}."),
             };
         }
         catch (Exception e)
@@ -57,12 +60,9 @@ internal static class Program
         }
     }
 
-    // Setup and uninstall arrive with SetupFlow.
-    private static int NotAvailable(UpdaterHost host)
-    {
-        host.Ui.Error(UpdateFlow.Title, "This updater can't do that yet.");
-        return UpdateFlow.Failed;
-    }
+    /// <summary>Where setup offers to install: <c>%LOCALAPPDATA%\Programs\Matinee</c>.</summary>
+    private static string DefaultInstallFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Matinee");
 }
 
 /// <summary>The Windows host: task dialogs, processes, UAC and the installed-apps entry.</summary>

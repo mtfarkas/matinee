@@ -8,25 +8,38 @@ internal sealed class FakeHost : IUpdaterUi, IProcesses, IElevation, IShellInteg
     public List<(string Title, string Text)> Errors { get; } = [];
     public List<string> Retries { get; } = [];
     public List<string> Started { get; } = [];
+    public List<(string Exe, IReadOnlyList<string> Arguments)> Spawned { get; } = [];
     public List<int> Waited { get; } = [];
     public List<UpdaterArgs> ElevatedRuns { get; } = [];
     public List<(string Folder, AppVersion Version)> VersionUpdates { get; } = [];
+    public List<InstallPrompt> Prompts { get; } = [];
+    public List<(string Text, string OpenLabel)> Dones { get; } = [];
+    public List<(string Folder, AppVersion Version, long Size, bool DesktopShortcut)> Registrations { get; } = [];
+    public int UninstallQuestions { get; private set; }
+    public int Unregistered { get; private set; }
 
     /// <summary>Pids reported by <see cref="RunningFrom"/>; they never exit on their own.</summary>
     public List<int> Running { get; } = [];
 
     public Func<bool> OnAskRetry { get; set; } = () => false;
+    public Func<InstallPrompt, InstallChoice?> OnAskInstall { get; set; } = _ => null;
+    public Func<bool> OnDone { get; set; } = () => false;
+    public Func<bool?> OnAskUninstall { get; set; } = () => null;
     public Queue<LaunchOutcome> Launches { get; } = new();
     public Func<UpdaterArgs, int?> OnRunElevated { get; set; } = _ => null;
     public RegisteredInstall? Registered { get; set; }
     public bool IsElevated { get; set; }
     public bool Writable { get; set; } = true;
+
+    /// <summary>Probe the real file system (<see cref="InstallFolder.IsWritable"/>) instead of answering <see cref="Writable"/>.</summary>
+    public bool RealWritable { get; set; }
+
     public Exception? WaitThrows { get; set; }
 
-    public UpdaterHost Host(string temp, string data, string publicKeyPem) =>
-        new(this, this, this, this, temp, Path.Combine(temp, "Matinee.Updater.exe"), data, publicKeyPem)
+    public UpdaterHost Host(string temp, string data, string publicKeyPem, string? self = null) =>
+        new(this, this, this, this, temp, self ?? Path.Combine(temp, "Matinee.Updater.exe"), data, publicKeyPem)
         {
-            IsWritable = _ => Writable,
+            IsWritable = folder => RealWritable ? InstallFolder.IsWritable(folder) : Writable,
         };
 
     public IProgressWindow Progress(string title, string text) => new FakeProgress();
@@ -38,9 +51,23 @@ internal sealed class FakeHost : IUpdaterUi, IProcesses, IElevation, IShellInteg
         return OnAskRetry();
     }
 
-    public InstallChoice? AskInstall(InstallPrompt prompt) => throw new NotSupportedException();
-    public bool Done(string title, string text, string openLabel) => throw new NotSupportedException();
-    public bool? AskUninstall() => throw new NotSupportedException();
+    public InstallChoice? AskInstall(InstallPrompt prompt)
+    {
+        Prompts.Add(prompt);
+        return OnAskInstall(prompt);
+    }
+
+    public bool Done(string title, string text, string openLabel)
+    {
+        Dones.Add((text, openLabel));
+        return OnDone();
+    }
+
+    public bool? AskUninstall()
+    {
+        UninstallQuestions++;
+        return OnAskUninstall();
+    }
 
     public bool WaitForExit(int pid, TimeSpan timeout)
     {
@@ -57,6 +84,8 @@ internal sealed class FakeHost : IUpdaterUi, IProcesses, IElevation, IShellInteg
         return Launches.Count > 0 ? Launches.Dequeue() : LaunchOutcome.Started;
     }
 
+    public void Start(string exe, IReadOnlyList<string> arguments) => Spawned.Add((exe, arguments));
+
     public int? RunElevated(UpdaterArgs args)
     {
         ElevatedRuns.Add(args);
@@ -64,9 +93,12 @@ internal sealed class FakeHost : IUpdaterUi, IProcesses, IElevation, IShellInteg
     }
 
     public RegisteredInstall? FindRegistered() => Registered;
-    public void Register(string folder, AppVersion version, long sizeBytes, bool desktopShortcut) => throw new NotSupportedException();
+
+    public void Register(string folder, AppVersion version, long sizeBytes, bool desktopShortcut) =>
+        Registrations.Add((folder, version, sizeBytes, desktopShortcut));
+
     public void UpdateVersion(string folder, AppVersion version) => VersionUpdates.Add((folder, version));
-    public void Unregister() => throw new NotSupportedException();
+    public void Unregister() => Unregistered++;
 
     private sealed class FakeProgress : IProgressWindow
     {

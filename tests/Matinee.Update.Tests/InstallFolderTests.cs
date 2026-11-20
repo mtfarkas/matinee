@@ -153,6 +153,27 @@ public sealed class InstallFolderTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(folder));
     }
 
+    [Fact]
+    public void MissingFolderUnderAWritableOneIsWritable()
+    {
+        // A fresh install to %LOCALAPPDATA%\Programs\Matinee, where Programs may not exist yet.
+        var folder = Path.Combine(_root, "Programs", "Matinee");
+        Assert.True(InstallFolder.IsWritable(folder));
+        Assert.False(Directory.Exists(Path.Combine(_root, "Programs")));
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+    }
+
+    [SkippableOnWindowsFact]
+    public void MissingFolderUnderAReadOnlyOneIsNotWritable()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var parent = Path.Combine(_root, "ro");
+        Directory.CreateDirectory(parent);
+        File.SetUnixFileMode(parent, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && Environment.UserName == "root") return;
+        Assert.False(InstallFolder.IsWritable(Path.Combine(parent, "Programs", "Matinee")));
+    }
+
     [Theory]
     [InlineData("../x")]
     [InlineData("/etc/x")]

@@ -1,6 +1,6 @@
 # Self-updater — deferred items
 
-**Status:** open: 1–9 (from Task 6). Task 12 adds the manual Windows checks here.
+**Status:** open: 1–4, 6–9 (from Task 6), 10–13 (from Task 7). Done: 5 (Task 7). Task 12 adds the manual Windows checks here.
 
 ## From Task 6 (updater exe, update/swap/rollback modes)
 
@@ -26,6 +26,9 @@
    `src/Matinee.Updater/UpdateFlow.cs:47`. For update mode the folder always exists. What the user would notice:
    setup's fresh install into a folder that doesn't exist yet (Task 7) would always ask for admin. Fix in Task 7:
    probe the nearest existing ancestor when the folder is missing.
+   **Done in Task 7** (`feat(updater): setup and uninstall modes`): `InstallFolder.IsWritable` probes the nearest
+   existing ancestor of the folder and of its parent; covered by `InstallFolderTests.MissingFolderUnderAWritableOneIsWritable`
+   and `SetupFlowTests.AMissingFolderUnderAWritableOneNeedsNoAdmin`.
 6. **The downgrade check uses the installed file list's version, not `Matinee.exe`'s file version** (spec "Update
    mode" step 2). `src/Matinee.Updater/UpdateVerification.cs:71`. This follows the controller's ruling: the list is
    written by the same package as the exe, works cross-platform, and the folder must have a valid list to be updated
@@ -45,3 +48,28 @@
    (the best-effort catch around `Shell.UpdateVersion`). What the user would notice: nothing today; a regression there
    would go unseen. Fix: add FakeHost tests (a non-elevated host, a mixed install folder, a result path in a missing
    directory, a Shell that throws).
+
+## From Task 7 (setup and uninstall modes)
+
+10. **Setup re-registers an updated install with the page's desktop-shortcut choice.**
+    `src/Matinee.Updater/SetupFlow.cs:107` calls `Shell.Register(folder, version, size, desktopShortcut)` for a fresh
+    install, an adopted folder and an update of the registered install alike. The update page may have no checkbox,
+    so `desktopShortcut` is false there. What the user would notice: if the Windows `Register` deletes the desktop
+    shortcut when the flag is false, running a newer setup over an install removes the user's desktop shortcut. Fix:
+    the Windows shell integration (Task 8) only ever adds the desktop shortcut and never removes it in `Register`, or
+    setup calls `UpdateVersion` for the registered-update case.
+11. **Uninstall leaves its temp copy of the updater behind.** `src/Matinee.Updater/UninstallFlow.cs:107`–`:112`
+    copies the updater to `%TEMP%\matinee-uninstall-<guid>\` and runs from there; nothing deletes that copy. What the
+    user would notice: an exe of a few MB left in their temp folder until temp is cleaned. Fix idea: schedule its deletion
+    with `MoveFileEx(MOVEFILE_DELAY_UNTIL_REBOOT)` in the Windows host, or have it start a short-lived
+    `cmd /c` that deletes the folder after the updater exits.
+12. **Setup's update of an existing install doesn't watch the new version start or roll back.**
+    `src/Matinee.Updater/SetupFlow.cs:100`. Update mode starts the new Matinee, and puts the previous version back if
+    it fails to start; setup ends with "Matinee is installed." and Open / Close (spec "Setup mode" step 3), and the
+    `.old-*` folder is deleted right after the swap. What the user would notice: if the new build can't start, Open
+    does nothing visible and the previous version is gone. Fix idea: keep the `.old-*` folder until Open's
+    `StartAndWatch` reports Started, and roll back through `UpdateFlow`'s rollback when it fails.
+13. **Uninstall shows no final confirmation.** `src/Matinee.Updater/UninstallFlow.cs` ends silently after success;
+    `IUpdaterUi` has no plain message dialog. What the user would notice: the Installed apps list just drops the entry,
+    which is what Windows users expect, but nothing says "Matinee was uninstalled". Fix idea: add an `Info` dialog to
+    `IUpdaterUi` if the owner wants one.

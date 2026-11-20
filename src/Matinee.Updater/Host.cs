@@ -47,6 +47,9 @@ public interface IProcesses
 
     /// <summary>Starts the exe, never elevated by us, and watches it: started means still running, or exited with 0, after <paramref name="watch"/>.</summary>
     LaunchOutcome StartAndWatch(string exe, TimeSpan watch);
+
+    /// <summary>Starts the exe with these arguments (each its own item, no quoting) and doesn't wait. Never elevated by us.</summary>
+    void Start(string exe, IReadOnlyList<string> arguments);
 }
 
 public interface IElevation

@@ -19,8 +19,8 @@ public static class UpdateFlow
     internal const string ExeName = "Matinee.exe";
     internal const string StillInPlace = "The previous version is still in place.";
 
-    private static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan StartWatch = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan StartWatch = TimeSpan.FromSeconds(5);
 
     public static int RunUpdate(UpdaterArgs a, UpdaterHost h)
     {
@@ -180,7 +180,7 @@ public static class UpdateFlow
     /// Waits for the app that handed over (<paramref name="pid"/>), then for every other Matinee running from the
     /// folder; asks Retry / Cancel while any is left. False when cancelled. Never kills anything.
     /// </summary>
-    private static bool WaitForMatinee(int? pid, string install, UpdaterHost h)
+    internal static bool WaitForMatinee(int? pid, string install, UpdaterHost h)
     {
         while (true)
         {
@@ -203,6 +203,8 @@ public static class UpdateFlow
     internal static SwapResult? SwapHere(string package, string install, VerifiedUpdate update, IProgressWindow progress, out string? problem)
     {
         var version = update.Manifest.Version;
+        // A fresh install (setup into an empty folder) has no previous version to keep.
+        var kept = update.Installed is null ? "" : " " + StillInPlace;
         string? staging = null;
         try
         {
@@ -220,20 +222,20 @@ public static class UpdateFlow
         }
         catch (UpdateCheckException)
         {
-            problem = UpdateVerification.DidNotPass + " " + StillInPlace;
+            problem = UpdateVerification.DidNotPass + kept;
             return null;
         }
         catch (Exception e)
         {
             // Disk full, a file held open, anything: the install was never moved, or was moved back.
             if (staging is not null) DeleteQuietly(staging);
-            problem = $"Matinee {version} couldn't be installed. {StillInPlace}\n\n{e.Message}";
+            problem = $"Matinee {version} couldn't be installed.{kept}\n\n{e.Message}";
             return null;
         }
     }
 
     /// <summary>Runs the elevated swap helper: its exit code (null if UAC was declined) and, on success, where the old folder went.</summary>
-    private static int? SwapElevated(UpdaterArgs a, UpdaterHost h, out SwapResult? swap)
+    internal static int? SwapElevated(UpdaterArgs a, UpdaterHost h, out SwapResult? swap)
     {
         swap = null;
         var resultFile = Path.Combine(h.TempPath, $"matinee-swap-{Guid.NewGuid():N}.txt");
@@ -344,7 +346,7 @@ public static class UpdateFlow
     private static string Required(string? value, string option) =>
         value ?? throw new ArgumentException($"The updater needs {option}.");
 
-    private static void DeleteQuietly(string folder)
+    internal static void DeleteQuietly(string folder)
     {
         try
         {
