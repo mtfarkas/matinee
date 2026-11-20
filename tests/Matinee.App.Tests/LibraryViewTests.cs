@@ -102,4 +102,62 @@ public sealed class LibraryViewTests : IDisposable
         Assert.Contains(view.GetVisualDescendants().OfType<GridRowView>(), r => r.DataContext == last);
         Assert.InRange(view.GetVisualDescendants().OfType<GridRowView>().Count(), 1, 11);
     }
+
+    [Fact]
+    public void LibraryViewHasNoReflectionBindings()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Matinee.slnx"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+
+        var xaml = File.ReadAllText(Path.Combine(dir.FullName, "src", "Matinee.App", "Features", "Library", "LibraryView.axaml"));
+        Assert.DoesNotContain("ReflectionBinding", xaml);
+    }
+
+    [AvaloniaFact]
+    public async Task SortDropdownShowsAndSetsTheSort()
+    {
+        _f.Server.LibraryPage = (_, _, start, count) =>
+            new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 3 - start)).Select(Item).ToList(), 3);
+        var vm = new LibraryViewModel(new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
+        vm.Sort = LibrarySort.Rating;
+        await vm.CurrentLoad!;
+        var window = new Window { Content = new LibraryView { DataContext = vm }, Width = 1200, Height = 800 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var combo = window.GetVisualDescendants().OfType<ComboBox>().Single();
+        Assert.Equal(LibrarySort.Rating, Assert.IsType<SortOption>(combo.SelectedItem).Sort);
+
+        combo.SelectedItem = LibraryViewModel.SortOptions.Single(o => o.Sort == LibrarySort.Runtime);
+        Assert.Equal(LibrarySort.Runtime, vm.Sort);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task RefreshKeepsTheGridScrolledWhereItWas()
+    {
+        _f.Server.LibraryPage = (_, _, start, count) =>
+            new PagedResult<MediaItem>(Enumerable.Range(start, Math.Min(count, 1000 - start)).Select(Item).ToList(), 1000);
+        var vm = new LibraryViewModel(new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
+        var view = new LibraryView { DataContext = vm };
+        var window = new Window { Content = view, Width = 1200, Height = 800 };
+        window.Show();
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        Dispatcher.UIThread.RunJobs();
+        var scroller = view.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "Scroller");
+        scroller.Offset = new Avalonia.Vector(0, 3000);
+        Dispatcher.UIThread.RunJobs();
+
+        var hold = new TaskCompletionSource();
+        _f.Server.BeforeCall = (_, _) => hold.Task;
+        var reload = vm.RetryCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs(); // laid out while the grid is empty, as with a real server
+        hold.SetResult();
+        await reload;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(3000, scroller.Offset.Y, 1);
+        window.Close();
+    }
 }

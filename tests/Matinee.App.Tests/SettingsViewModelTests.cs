@@ -116,4 +116,22 @@ public sealed class SettingsViewModelTests : IDisposable
         await save;
         Assert.Equal("prologue", vm.IntroKeywordsText);
     }
+
+    [Fact]
+    public async Task RefreshOnSettingsKeepsTypedKeywords()
+    {
+        using var f = new ShellFixture();
+        var shell = new ShellViewModel(f.Context);
+        shell.Selected = shell.SettingsItem;
+        var settings = Assert.IsType<SettingsViewModel>(shell.Pages.Current);
+        await settings.CurrentLoad!;
+
+        settings.IntroKeywordsText = "Intro, Opening"; // typed, cursor still in the box: never committed
+        await shell.ReloadAllCommand.ExecuteAsync(null);
+        await settings.CurrentLoad!;
+
+        var expected = Matinee.Core.Segments.ChapterKeywords.Normalize(["Intro", "Opening"]);
+        Assert.Equal(string.Join(", ", expected), settings.IntroKeywordsText);
+        Assert.Equal(expected, f.Settings.Load().IntroKeywords);
+    }
 }

@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Matinee.App.Platform;
 using Matinee.Core.Settings;
 
@@ -55,4 +56,15 @@ public class WindowPlacementRulesTests
     [Fact]
     public void WindowOnSecondMonitorIsKeptInsideIt() =>
         Assert.Equal(new WindowPlacement(3280, 100, 1200, 800, false), Fit(new WindowPlacement(3400, 100, 1200, 800, false), Primary, Right));
+
+    [Theory]
+    [InlineData(WindowState.Maximized, WindowState.Normal, WindowState.Normal, true)]
+    [InlineData(WindowState.FullScreen, WindowState.Maximized, WindowState.Maximized, true)]
+    [InlineData(WindowState.FullScreen, WindowState.Normal, WindowState.Normal, false)]
+    [InlineData(WindowState.Minimized, WindowState.Normal, WindowState.Maximized, true)]
+    [InlineData(WindowState.Minimized, WindowState.Normal, WindowState.Normal, false)]
+    [InlineData(WindowState.Normal, WindowState.Maximized, WindowState.Maximized, false)]
+    public void SavedAsMaximizedFollowsTheLastShownState(WindowState current, WindowState beforeFullscreen,
+        WindowState lastShown, bool expected) =>
+        Assert.Equal(expected, WindowPlacementRules.SavedAsMaximized(current, beforeFullscreen, lastShown));
 }

@@ -18,19 +18,24 @@ public sealed class GrabberFrameSource(Func<MpvFrameGrabber> create, Uri stream,
     private Task? _open;
     private bool _disposed;
 
-    public long LastReadBytes => _grabber?.BytesRead ?? -1;
+    public Task OpenAsync(CancellationToken ct) => Opened(out _).WaitAsync(ct);
 
     public async Task<VideoFrame> GetAsync(TimeSpan position, CancellationToken ct)
     {
-        MpvFrameGrabber grabber;
+        var open = Opened(out var grabber);
+        await open.WaitAsync(ct).ConfigureAwait(false);
+        return await grabber.GrabAsync(position, width, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The one open of the hidden mpv, started by whichever call comes first.</summary>
+    private Task Opened(out MpvFrameGrabber grabber)
+    {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             grabber = _grabber ??= create();
-            _open ??= grabber.OpenAsync(stream, headers, CancellationToken.None);
+            return _open ??= grabber.OpenAsync(stream, headers, CancellationToken.None);
         }
-        await _open.WaitAsync(ct).ConfigureAwait(false);
-        return await grabber.GrabAsync(position, width, ct).ConfigureAwait(false);
     }
 
     public ValueTask DisposeAsync()
@@ -100,10 +105,10 @@ public sealed class ServerTileFrameSource(
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Lock _gate = new();
     private (int Index, ITileSheet Sheet)? _decoded;
-    private long _lastRead;
     private bool _disposed;
 
-    public long LastReadBytes => Interlocked.Read(ref _lastRead);
+    /// <summary>Nothing to open: sheets are fetched when a thumbnail needs one.</summary>
+    public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
 
     public async Task<VideoFrame> GetAsync(TimeSpan position, CancellationToken ct)
     {
@@ -116,7 +121,6 @@ public sealed class ServerTileFrameSource(
                 _jpegs[tileIndex] = fetch = server.GetTrickplayTileAsync(itemId, mediaSourceId, manifest.Width, tileIndex, _lifetime.Token);
         }
         var jpeg = await fetch.WaitAsync(ct).ConfigureAwait(false);
-        Interlocked.Exchange(ref _lastRead, jpeg.Length);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);

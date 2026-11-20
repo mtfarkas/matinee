@@ -23,26 +23,83 @@ internal sealed record LibraryQueryFile(string? Sort, bool Descending, bool Unwa
 /// </summary>
 public sealed class UiStateStore(string dataDirectory)
 {
+    private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(2);
+
     private readonly Lock _gate = new();
+    // Saved, maybe not yet on disk. The number is the save's place in the queue: only that save's own write may clear it.
+    private readonly Dictionary<string, (LibraryQuery Query, long Save)> _pending = [];
+    private long _saves;
+    private Task _tail = Task.CompletedTask; // the last queued write
+
+    /// <summary>Test hook: runs on the write queue just before each grid choice is written.</summary>
+    internal Action? BeforeQueryWrite { get; set; }
 
     private string FilePath => Path.Combine(dataDirectory, "ui-state.json");
 
+    /// <summary>What's on disk, with queued grid choices laid over it.</summary>
     public UiState Load()
     {
-        lock (_gate) return ToState(AtomicJsonFile.Read(FilePath, SettingsJsonContext.Default.UiStateFile));
+        lock (_gate)
+        {
+            var state = ToState(AtomicJsonFile.Read(FilePath, SettingsJsonContext.Default.UiStateFile));
+            if (_pending.Count == 0) return state;
+            var queries = new Dictionary<string, LibraryQuery>(state.Queries);
+            foreach (var (key, (query, _)) in _pending) queries[key] = query;
+            return state with { Queries = queries };
+        }
     }
 
     public LibraryQuery QueryFor(string key) => Load().Queries.GetValueOrDefault(key) ?? LibraryQuery.Default;
 
-    public void SaveWindow(WindowPlacement placement) => Update(file => file with { Window = placement });
-
-    public void SaveQuery(string key, LibraryQuery query) => Update(file =>
+    /// <summary>Runs while the window closes, so it first gives queued grid writes a moment to land.</summary>
+    public void SaveWindow(WindowPlacement placement)
     {
-        var queries = new Dictionary<string, LibraryQueryFile>(file.Queries ?? []) { [key] = ToFile(query) };
-        return file with { Queries = queries };
-    });
+        Flush(FlushTimeout);
+        Update(file => file with { Window = placement });
+    }
 
-    private void Update(Func<UiStateFile, UiStateFile> change)
+    /// <summary>Waits up to <paramref name="timeout"/> for the queued grid writes; false if they're still running.</summary>
+    public bool Flush(TimeSpan timeout)
+    {
+        Task tail;
+        lock (_gate) tail = _tail;
+        return tail.Wait(timeout);
+    }
+
+    /// <summary>Remembers a grid's choice at once (<see cref="QueryFor"/> returns it) and writes it in the background,
+    /// one write at a time in call order, so a toolbar click never waits on the disk. A write that fails leaves the
+    /// choice in memory for the rest of the session. The task completes when this write has finished; it never
+    /// faults.</summary>
+    public Task SaveQuery(string key, LibraryQuery query)
+    {
+        lock (_gate)
+        {
+            var save = ++_saves;
+            _pending[key] = (query, save);
+            return _tail = _tail.ContinueWith(_ =>
+            {
+                BeforeQueryWrite?.Invoke();
+                bool written;
+                try
+                {
+                    written = Update(file =>
+                    {
+                        var queries = new Dictionary<string, LibraryQueryFile>(file.Queries ?? []) { [key] = ToFile(query) };
+                        return file with { Queries = queries };
+                    });
+                }
+                catch (Exception)
+                {
+                    written = false; // never fault the queue
+                }
+                lock (_gate)
+                    if (written && _pending.TryGetValue(key, out var current) && current.Save == save) _pending.Remove(key);
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>False when the file couldn't be read or written (the failure is swallowed).</summary>
+    private bool Update(Func<UiStateFile, UiStateFile> change)
     {
         lock (_gate)
         {
@@ -50,16 +107,18 @@ public sealed class UiStateStore(string dataDirectory)
             {
                 var current = AtomicJsonFile.ReadStrict(FilePath, SettingsJsonContext.Default.UiStateFile) ?? new UiStateFile(null, null);
                 AtomicJsonFile.Write(FilePath, change(current), SettingsJsonContext.Default.UiStateFile);
+                return true;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                return false;
             }
         }
     }
 
     private static UiState ToState(UiStateFile? file) => file is null
         ? UiState.Empty
-        : new UiState(file.Window, (file.Queries ?? []).ToDictionary(q => q.Key, q => ToQuery(q.Value)));
+        : new UiState(file.Window, (file.Queries ?? []).Where(q => q.Value is not null).ToDictionary(q => q.Key, q => ToQuery(q.Value)));
 
     private static LibraryQuery ToQuery(LibraryQueryFile file) => new(
         Enum.TryParse<LibrarySort>(file.Sort, ignoreCase: false, out var sort) && Enum.IsDefined(sort) ? sort : LibrarySort.Name,

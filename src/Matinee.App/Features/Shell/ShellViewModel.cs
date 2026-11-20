@@ -18,12 +18,24 @@ namespace Matinee.App.Features.Shell;
 public sealed partial class RailItem(string label, string iconKey, Func<PageViewModel> create, MediaLibrary? library = null)
     : ObservableObject
 {
-    public string Label { get; } = label;
-    public string IconKey { get; } = iconKey;
+    [ObservableProperty]
+    public partial string Label { get; private set; } = label;
+
+    [ObservableProperty]
+    public partial string IconKey { get; private set; } = iconKey;
+
     public Func<PageViewModel> Create { get; } = create;
 
     /// <summary>The library a library entry opens; null for Home, Search and Settings.</summary>
-    public MediaLibrary? Library { get; } = library;
+    public MediaLibrary? Library { get; private set; } = library;
+
+    /// <summary>The server renamed the library (or changed its type): same entry, so it stays selected.</summary>
+    internal void Update(MediaLibrary library, string iconKey)
+    {
+        Library = library;
+        Label = library.Name;
+        IconKey = iconKey;
+    }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -40,7 +52,6 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
     internal ShellContext Context => _context;
     private Task<IReadOnlyList<MediaLibrary>>? _libraries;
     private bool _started;
-    private bool _railFilled;
 
     public ShellViewModel(ShellContext context)
     {
@@ -122,13 +133,52 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
     private async Task<IReadOnlyList<MediaLibrary>> FetchLibrariesAsync()
     {
         var libraries = await _context.Server.GetLibrariesAsync(CancellationToken.None); // resumes on the UI thread
-        if (!_railFilled)
-        {
-            _railFilled = true;
-            var index = Rail.IndexOf(Search);
-            foreach (var library in libraries) Rail.Insert(index++, LibraryItem(library));
-        }
+        FillRail(libraries);
         return libraries;
+    }
+
+    /// <summary>Makes the rail's library entries match <paramref name="libraries"/>, in server order between Home and
+    /// Search. An entry whose library is still there is kept (the same object), so the selected one stays selected.</summary>
+    private void FillRail(IReadOnlyList<MediaLibrary> libraries)
+    {
+        var existing = new Dictionary<string, RailItem>();
+        foreach (var item in Rail)
+            if (item.Library is { } library) existing.TryAdd(library.Id, item);
+        var wanted = new List<RailItem>();
+        foreach (var library in libraries.DistinctBy(l => l.Id))
+        {
+            if (existing.GetValueOrDefault(library.Id) is not { } item) item = LibraryItem(library);
+            else if (item.Library != library) item.Update(library, IconFor(library));
+            wanted.Add(item);
+        }
+
+        foreach (var stale in existing.Values.Except(wanted)) Rail.Remove(stale);
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var target = Rail.IndexOf(Home) + 1 + i;
+            var current = Rail.IndexOf(wanted[i]);
+            if (current < 0) Rail.Insert(target, wanted[i]);
+            else if (current != target) Rail.Move(current, target);
+        }
+    }
+
+    /// <summary>The refresh button and F5: the server's libraries and collections again, and the current page. The
+    /// page, its sort and filter, the back stack and the selection all stay; a failed library fetch keeps the rail.</summary>
+    [RelayCommand]
+    private async Task ReloadAllAsync()
+    {
+        _context.Collections.Invalidate();
+        _libraries = null;
+        var libraries = GetLibrariesAsync(CancellationToken.None); // started first, so a reloading Home shares it
+        Pages.Current?.RetryCommand.Execute(null);
+        try
+        {
+            await libraries;
+        }
+        catch (Exception)
+        {
+            // The page shows the outage (or the guard sends the user to login); the rail stays as it was.
+        }
     }
 
     /// <summary>The shell is replaced (sign-out, expiry): stop all page work tied to this session.</summary>
@@ -150,7 +200,35 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         MediaItemKind.Season => new SeasonViewModel(item, _context, this,
             ct => _context.Server.GetEpisodesAsync(item.SeriesId ?? item.Id, ct)),
         MediaItemKind.Collection => LibraryViewModel.ForCollection(item, _context, this),
-        _ => new DetailsViewModel(item, _context, this),
+        _ => new DetailsViewModel(item, _context, this, this),
+    });
+
+    /// <summary>A show's page from a link (an episode's or a season's). The page loads the show's details itself.</summary>
+    public void OpenSeries(string seriesId, string? seriesName) =>
+        Open(new MediaItem(seriesId, seriesName ?? "", MediaItemKind.Series, null, null, null, null, null, null, false));
+
+    /// <summary>An episode's season page. The season is looked up among its show's seasons first, so the page gets the
+    /// real item (its watched and favorite buttons start right). Does nothing without both IDs, or when the user has
+    /// moved to another page by the time the server answers; a season that's gone gets a notice.</summary>
+    public Task OpenSeasonAsync(MediaItem episode) => _context.Guard.RunAsync(async () =>
+    {
+        if (episode is not { SeriesId: { } seriesId, SeasonId: { } seasonId }) return;
+        var from = Pages.Current;
+        try
+        {
+            var seasons = await _context.Server.GetSeasonsAsync(seriesId, CancellationToken.None);
+            if (Pages.Current != from) return; // the user moved on while the server answered
+            if (seasons.FirstOrDefault(s => s.Id == seasonId) is { } season) Open(season);
+            else _context.Notify("This season is no longer on the server.");
+        }
+        catch (Exception e) when (ServerErrors.IsUnreachable(e))
+        {
+            _context.Notify($"Can't reach {_context.ServerName}.");
+        }
+        catch (Exception e) when (ServerErrors.IsUnexpectedReply(e))
+        {
+            _context.Notify("Couldn't open the season: the server sent an unexpected reply.");
+        }
     });
 
     public Task SetPlayedAsync(MediaItem item, bool played) => UserDataCommands.SetPlayedAsync(_context, item, played);
@@ -179,15 +257,19 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         }
     });
 
-    private RailItem LibraryItem(MediaLibrary library) => new(
-        library.Name,
-        library.Kind switch
-        {
-            LibraryKind.Movies => "IconMovies",
-            LibraryKind.Shows => "IconShows",
-            LibraryKind.Collections => "IconCollections",
-            _ => "IconFolder",
-        },
-        () => new LibraryViewModel(library, _context, this),
-        library);
+    private RailItem LibraryItem(MediaLibrary library)
+    {
+        RailItem? item = null;
+        // Reads the entry's library when the page opens, so a rename (Refresh) reaches pages opened after it.
+        item = new RailItem(library.Name, IconFor(library), () => new LibraryViewModel(item!.Library!, _context, this), library);
+        return item;
+    }
+
+    private static string IconFor(MediaLibrary library) => library.Kind switch
+    {
+        LibraryKind.Movies => "IconMovies",
+        LibraryKind.Shows => "IconShows",
+        LibraryKind.Collections => "IconCollections",
+        _ => "IconFolder",
+    };
 }

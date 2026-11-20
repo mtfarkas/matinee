@@ -25,7 +25,8 @@ public sealed record ShellContext(
     CollectionIndex Collections,
     UiStateStore UiState,
     AccountInfo? Account = null,
-    Func<Task>? SignOutAsync = null);
+    Func<Task>? SignOutAsync = null,
+    PreviewDiskCache? Previews = null);
 
 /// <summary>Who's signed in where, for the account page.</summary>
 public sealed record AccountInfo(string ServerName, string UserName, string ServerAddress);
@@ -57,7 +58,16 @@ public abstract class ServerPageViewModel : PageViewModel
         OnUserDataChanged(change);
     }
 
-    protected override void OnClosed() => Context.UserData.Changed -= HandleUserDataChanged;
+    /// <summary>Sealed so no page can skip unsubscribing (a page under another one would keep receiving changes, and
+    /// stay alive, forever). Pages put their own teardown in <see cref="OnPageClosed"/>.</summary>
+    protected sealed override void OnClosed()
+    {
+        Context.UserData.Changed -= HandleUserDataChanged;
+        OnPageClosed();
+    }
+
+    /// <summary>The page is leaving the stack, after it has stopped listening for changes.</summary>
+    protected virtual void OnPageClosed() { }
 
     protected IMediaServer Server => Context.Server;
 

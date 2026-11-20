@@ -18,6 +18,8 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- Already brought in by Avalonia 12.1.6; named here because preview thumbnails are JPEG-encoded with it. -->
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
   </ItemGroup>
 

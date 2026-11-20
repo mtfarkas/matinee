@@ -20,8 +20,23 @@
             </Border.Background>
           </Border>
           <StackPanel VerticalAlignment="Bottom" Margin="40,0,40,8" Spacing="6">
-            <TextBlock Classes="muted" Text="{Binding Subtitle}"
-                       IsVisible="{Binding Subtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <!-- Episodes: "Dragon Ball › Season 2 · S2 E5", the show and the season as links. -->
+            <StackPanel x:Name="EpisodeLinks" Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasSeriesLink}">
+              <!-- A long name ends in "…" (the full one is in the tooltip) instead of running out of the column. -->
+              <Button Classes="link" MaxWidth="360" Command="{Binding OpenSeriesCommand}" ToolTip.Tip="{Binding SeriesName}">
+                <TextBlock Text="{Binding SeriesName}" TextTrimming="CharacterEllipsis" />
+              </Button>
+              <TextBlock Classes="muted" Text="›" VerticalAlignment="Center" IsVisible="{Binding HasSeasonLink}" />
+              <Button Classes="link" MaxWidth="240" Command="{Binding OpenSeasonCommand}" ToolTip.Tip="{Binding SeasonLabel}"
+                      IsVisible="{Binding HasSeasonLink}">
+                <TextBlock Text="{Binding SeasonLabel}" TextTrimming="CharacterEllipsis" />
+              </Button>
+              <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding HasEpisodeCode}"
+                         Text="{Binding EpisodeCode, StringFormat='· {0}'}" />
+            </StackPanel>
+            <!-- An episode without a show ID: the plain line, as before. -->
+            <TextBlock Classes="muted" Text="{Binding PlainSubtitle}"
+                       IsVisible="{Binding PlainSubtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Classes="display" Text="{Binding Title}" TextWrapping="Wrap" />
             <!-- "2018 · 1 h 31 min · PG-13 · 12.4 Mbps" -->
             <TextBlock Classes="muted" Text="{Binding Meta}" />

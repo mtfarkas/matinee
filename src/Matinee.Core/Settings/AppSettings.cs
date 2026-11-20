@@ -27,6 +27,9 @@ public sealed record AppSettings
     /// <summary>mpv <c>demuxer-max-bytes</c>, in MiB: the forward network cache.</summary>
     public int CacheMiB { get; init; } = 300;
 
+    /// <summary>How much disk the seek-bar thumbnails Matinee makes may use, in MiB, all videos together.</summary>
+    public int PreviewStorageMiB { get; init; } = 200;
+
     /// <summary>The player's volume (0–100), kept from the last playback.</summary>
     public int Volume { get; init; } = 100;
 
@@ -48,12 +51,13 @@ public sealed record AppSettings
         && SeekBarPreviews == other.SeekBarPreviews
         && SubtitleScale.Equals(other.SubtitleScale)
         && CacheMiB == other.CacheMiB
+        && PreviewStorageMiB == other.PreviewStorageMiB
         && Volume == other.Volume
         && IntroKeywords.SequenceEqual(other.IntroKeywords)
         && OutroKeywords.SequenceEqual(other.OutroKeywords);
 
     public override int GetHashCode() =>
-        HashCode.Combine(DefaultTracks, SeekStepSeconds, AutoplayNext, HardwareDecoding, SeekBarPreviews, SubtitleScale, CacheMiB, Volume);
+        HashCode.Combine(HashCode.Combine(DefaultTracks, SeekStepSeconds, AutoplayNext, HardwareDecoding, SeekBarPreviews, SubtitleScale, CacheMiB, Volume), PreviewStorageMiB);
 }
 
 /// <summary>The range every setting is clamped to when loaded (a hand edit or an older version can hold anything).</summary>
@@ -61,5 +65,6 @@ public static class SettingsLimits
 {
     public const int MinSeekStep = 1, MaxSeekStep = 600;
     public const int MinCacheMiB = 32, MaxCacheMiB = 4096;
+    public const int MinPreviewStorageMiB = 50, MaxPreviewStorageMiB = 2000;
     public const double MinSubtitleScale = 0.5, MaxSubtitleScale = 2.0; // the Settings slider's range (50–200 %)
 }

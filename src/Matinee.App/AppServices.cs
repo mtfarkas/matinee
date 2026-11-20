@@ -13,6 +13,7 @@ using Matinee.App.Playback;
 using Matinee.Core;
 using Matinee.Core.Account;
 using Matinee.Core.Playback;
+using Matinee.Core.Trickplay;
 using Matinee.Core.Settings;
 using Matinee.Core.Tracks;
 using Matinee.Jellyfin;
@@ -59,6 +60,7 @@ public sealed class AppServices
         Log = new ErrorLog(Path.Combine(env.DataDirectory, "logs"), env.Time);
         Accounts = new AccountStore(env.DataDirectory);
         Settings = new SettingsStore(env.DataDirectory);
+        Previews = new Playback.PreviewDiskCache(Path.Combine(env.DataDirectory, "trickplay"));
         TrackMemory = new TrackMemoryStore(env.DataDirectory);
         UiState = new UiStateStore(env.DataDirectory);
         Secrets = env.Secrets;
@@ -195,12 +197,18 @@ public sealed class AppServices
         return player;
     }
 
-    /// <summary>Preview frames are 320 px wide: sharp enough for the 240 px thumbnail at 125 %, and 120 of them fit the
-    /// 40 MB frame budget.</summary>
+    /// <summary>Preview frames are 320 px wide: sharp enough for the 240 px thumbnail at 125 %.</summary>
     private const int PreviewWidth = 320;
 
-    /// <summary>The server's trickplay tiles when it has them (no hidden mpv then); otherwise a hidden mpv makes frames,
-    /// with a coarse background pass.</summary>
+    private static readonly TimeSpan PreviewInterval = TimeSpan.FromSeconds(10);
+
+    /// <summary>The preview slots for a video: the server tiles' own interval, or 10 s for frames Matinee makes.</summary>
+    internal static PreviewSlots SlotsFor(PlaybackSource source) =>
+        new(source.Duration, source.Trickplay?.Interval ?? PreviewInterval);
+
+    /// <summary>The server's trickplay tiles when it has them (no hidden mpv, no disk, no background fill: only the
+    /// hovered slot and its neighbours are fetched). Otherwise a hidden mpv makes the thumbnails, filled in from the
+    /// start of playback and kept on disk within the storage setting.</summary>
     private Playback.TrickplayService? CreatePreviews(IMediaServer server, PlayRequest request, IPlayer player)
     {
         var source = request.Source;
@@ -217,12 +225,15 @@ public sealed class AppServices
         }
         // How many seconds the player's cache holds at this file's bitrate: nearly that much ahead means it's full.
         double? cacheSeconds = source.Bitrate is > 0 and var bitrate ? Settings.Load().CacheMiB * 8.0 * 1024 * 1024 / bitrate : null;
-        return new Playback.TrickplayService(frames, source.Duration, player, Time, action => Dispatcher.UIThread.Post(action),
-            coarsePass: source.Trickplay is null,
+        var slots = SlotsFor(source);
+        var store = source.Trickplay is null
+            ? Previews.Open(new Playback.PreviewCacheKey(source.ItemId, source.MediaSourceId, source.Duration, source.Bitrate),
+                Settings.Load().PreviewStorageMiB * 1024L * 1024)
+            : null;
+        return new Playback.TrickplayService(frames, slots, player, action => Dispatcher.UIThread.Post(action), store,
             cacheFull: state => cacheSeconds is { } seconds && state.BufferedAhead?.TotalSeconds >= 0.9 * seconds,
             log: e => Log.Write("trickplay", e),
-            // mpv can't count what it reads: assume each keyframe seek reads about 2 s of the file.
-            estimatedFrameBytes: source.Bitrate is > 0 and var rate ? rate / 8 * 2 : null);
+            fill: source.Trickplay is null);
     }
 
     private IPlayer CreateMpvPlayer(nint videoWindow)
@@ -252,8 +263,12 @@ public sealed class AppServices
             new Core.Collections.CollectionIndex(server),
             UiState,
             new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()),
-            SignOutAsync));
+            SignOutAsync,
+            Previews));
     }
+
+    /// <summary>The seek-bar thumbnails Matinee makes, kept between plays (<c>trickplay\</c> in the data directory).</summary>
+    public Playback.PreviewDiskCache Previews { get; }
 
     /// <summary>Last-resort handler for anything a command didn't catch: tell the user instead of crashing.</summary>
     public void HandleUnhandled(Exception error)

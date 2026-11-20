@@ -7,6 +7,8 @@
   <UserControl.KeyBindings>
     <!-- Ctrl+F anywhere in the shell: Search (the view focuses its box). -->
     <KeyBinding Gesture="Ctrl+F" Command="{Binding SelectCommand}" CommandParameter="{Binding Search}" />
+    <!-- F5 anywhere in the shell: the same as the rail's refresh button. -->
+    <KeyBinding Gesture="F5" Command="{Binding ReloadAllCommand}" />
   </UserControl.KeyBindings>
 
   <UserControl.DataTemplates>
@@ -28,6 +30,13 @@
     <Border Grid.Column="0" Background="{DynamicResource RailBrush}">
       <DockPanel Margin="0,16">
         <ContentControl DockPanel.Dock="Bottom" Content="{Binding SettingsItem}" />
+        <!-- Refresh, just above Settings: not a page, so not a RailItem. -->
+        <Button x:Name="RefreshButton" DockPanel.Dock="Bottom" Classes="rail" ToolTip.Tip="Refresh (F5)"
+                Command="{Binding ReloadAllCommand}" Margin="0,0,0,4">
+          <Grid Width="72" Height="48">
+            <Path Classes="icon" HorizontalAlignment="Center" VerticalAlignment="Center" Data="{StaticResource IconRefresh}" />
+          </Grid>
+        </Button>
         <ItemsControl ItemsSource="{Binding Rail}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>

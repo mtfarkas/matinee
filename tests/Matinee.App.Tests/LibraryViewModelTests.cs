@@ -40,7 +40,7 @@ public sealed class LibraryViewModelTests : IDisposable
     public async Task RestoresSavedQuery()
     {
         var saved = new LibraryQuery(LibrarySort.DateAdded, true, true, false);
-        _f.Context.UiState.SaveQuery("lib-movies", saved);
+        await _f.Context.UiState.SaveQuery("lib-movies", saved);
 
         var vm = await Loaded(Create());
 
@@ -131,7 +131,7 @@ public sealed class LibraryViewModelTests : IDisposable
     [Fact]
     public async Task PlayedChangeDoesNotDropItemUnderUnwatchedFilter()
     {
-        _f.Context.UiState.SaveQuery("lib-movies", LibraryQuery.Default with { UnwatchedOnly = true });
+        await _f.Context.UiState.SaveQuery("lib-movies", LibraryQuery.Default with { UnwatchedOnly = true });
         var vm = await Loaded(Create());
         var card = vm.Rows[0].Slots[0].Card!;
 
@@ -139,5 +139,99 @@ public sealed class LibraryViewModelTests : IDisposable
 
         Assert.Same(card, vm.Rows[0].Slots[0].Card);
         Assert.True(card.Played);
+    }
+
+    [Fact]
+    public async Task SpinnerStaysWhileANewerSortLoads()
+    {
+        var vm = await Loaded(Create());
+        var holds = new Queue<TaskCompletionSource>([new(), new()]);
+        var held = new List<TaskCompletionSource>();
+        _f.Server.BeforeCall = (name, _) =>
+        {
+            if (name != nameof(IMediaServer.GetLibraryItemsAsync) || holds.Count == 0) return Task.CompletedTask;
+            var hold = holds.Dequeue();
+            held.Add(hold);
+            return hold.Task;
+        };
+
+        vm.Sort = LibrarySort.Rating; // held
+        var first = vm.CurrentLoad!;
+        vm.Sort = LibrarySort.Runtime; // held, and supersedes the first
+        held[0].SetResult();
+        await first;
+
+        Assert.True(vm.IsLoading);
+        held[1].SetResult();
+        await vm.CurrentLoad!;
+        Assert.False(vm.IsLoading);
+    }
+
+    [Fact]
+    public async Task CardMadeAfterAChangeShowsIt()
+    {
+        var vm = await Loaded(Create()); // no slot has been asked for yet, so no card exists
+        var item = vm.Items.Get(25)!;
+
+        await _f.Context.UserData.SetFavoriteAsync(item, true);
+        await _f.Context.UserData.SetPlayedAsync(item, true);
+
+        var card = vm.SlotFor(25).Card!;
+        Assert.True(card.IsFavorite);
+        Assert.True(card.Played);
+    }
+
+    [Fact]
+    public async Task NewQueryForgetsOlderChanges()
+    {
+        var vm = await Loaded(Create());
+        await _f.Context.UserData.SetFavoriteAsync(vm.Items.Get(25)!, true);
+
+        vm.Sort = LibrarySort.Rating; // the server's answer is fresh again (the fake still says not favorite)
+        await vm.CurrentLoad!;
+
+        Assert.False(vm.SlotFor(25).Card!.IsFavorite);
+    }
+
+    [Fact]
+    public async Task SelectedSortOptionFollowsSort()
+    {
+        var vm = await Loaded(Create());
+
+        vm.SelectedSortOption = LibraryViewModel.SortOptions.Single(o => o.Sort == LibrarySort.Runtime);
+        Assert.Equal(LibrarySort.Runtime, vm.Sort);
+
+        var raised = new List<string?>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        vm.Sort = LibrarySort.Name;
+        Assert.Equal("Name", vm.SelectedSortOption.Label);
+        Assert.Contains(nameof(LibraryViewModel.SelectedSortOption), raised);
+    }
+
+    [Fact]
+    public async Task RetryRestoresTheScrollPosition()
+    {
+        var vm = await Loaded(Create());
+        var restored = new List<double>();
+        vm.RestoreScroll += restored.Add;
+
+        vm.ScrollOffset = 1234;
+        await vm.RetryCommand.ExecuteAsync(null);
+
+        Assert.Equal([1234], restored);
+    }
+
+    [Fact]
+    public async Task NewQueryStartsAtTheTop()
+    {
+        var vm = await Loaded(Create());
+        var restored = new List<double>();
+        vm.RestoreScroll += restored.Add;
+
+        vm.ScrollOffset = 1234;
+        vm.Sort = LibrarySort.Rating;
+        await vm.CurrentLoad!;
+
+        Assert.Empty(restored);
     }
 }

@@ -19,6 +19,8 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
 {
     private static readonly int[] SeekSteps = [5, 10, 15, 30, 60];
     private static readonly int[] CacheSizes = [150, 300, 500, 1000];
+    private static readonly int[] PreviewStorageSizes = [50, 100, 200, 500, 1000, 2000];
+    private const int PreviewStorageAdvised = 100;
     private static readonly LanguageOption FileDefault = new(null, "File default");
     private static readonly LanguageOption NoLanguage = new(null, "None");
 
@@ -39,6 +41,16 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     [ObservableProperty] public partial int SubtitleSizePercent { get; set; } = 100;
     [ObservableProperty] public partial IReadOnlyList<int> CacheChoices { get; private set; } = CacheSizes;
     [ObservableProperty] public partial int CacheMiB { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<int> PreviewStorageChoices { get; private set; } = PreviewStorageSizes;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewStorageAdvisory))]
+    public partial int PreviewStorageMiB { get; set; }
+
+    /// <summary>Shown under the storage choice when it's small.</summary>
+    public string? PreviewStorageAdvisory => PreviewStorageMiB < PreviewStorageAdvised
+        ? "Few videos fit: older ones' previews are made again (reading the file again) when you replay them."
+        : null;
     [ObservableProperty] public partial string IntroKeywordsText { get; set; } = "";
     [ObservableProperty] public partial string OutroKeywordsText { get; set; } = "";
 
@@ -54,9 +66,14 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     /// <summary>The last save started by a change (tests await it).</summary>
     internal Task? PendingSave { get; private set; }
 
+    private bool _shown; // loaded at least once
+
     public override async Task OnNavigatedToAsync(CancellationToken ct)
     {
-        // The Settings page just closed may still be saving (its keywords): show what it saved.
+        // A reload of this page (Refresh, F5 while typing in a keyword box): keep what was typed, as leaving does.
+        if (_shown) CommitKeywords();
+        _shown = true;
+        // The Settings page just closed (or this one, just above) may still be saving its keywords: show what it saved.
         await context.Settings.FlushAsync(ct);
         var s = context.Settings.Load();
         _loading = true;
@@ -75,6 +92,8 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
             SubtitleSizePercent = (int)Math.Round(s.SubtitleScale * 100);
             CacheChoices = WithValue(CacheSizes, s.CacheMiB);
             CacheMiB = s.CacheMiB;
+            PreviewStorageChoices = WithValue(PreviewStorageSizes, s.PreviewStorageMiB);
+            PreviewStorageMiB = s.PreviewStorageMiB;
             ShowKeywords(s.IntroKeywords, s.OutroKeywords);
         }
         finally
@@ -104,6 +123,14 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     partial void OnHardwareDecodingChanged(bool value) => Save(s => s with { HardwareDecoding = value });
     partial void OnSeekBarPreviewsChanged(bool value) => Save(s => s with { SeekBarPreviews = value });
     partial void OnCacheMiBChanged(int value) => Save(s => s with { CacheMiB = value });
+
+    /// <summary>Saves, and trims the stored thumbnails to the new size at once.</summary>
+    partial void OnPreviewStorageMiBChanged(int value)
+    {
+        if (_loading) return;
+        Save(s => s with { PreviewStorageMiB = value });
+        context.Previews?.TrimAsync(value * 1024L * 1024); // in the background: it can delete thousands of files
+    }
     partial void OnSubtitleSizePercentChanged(int value) => Save(s => s with { SubtitleScale = value / 100.0 });
 
     partial void OnAudioLanguageChanged(LanguageOption? value)

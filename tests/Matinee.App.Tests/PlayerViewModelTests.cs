@@ -650,7 +650,7 @@ public sealed class PlayerViewModelTests : IDisposable
 
     private sealed class NoFrames : Matinee.App.Playback.IFrameSource
     {
-        public long LastReadBytes => -1;
+        public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
         public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
             Task.Delay(Timeout.Infinite, ct).ContinueWith<Core.Trickplay.VideoFrame>(_ => throw new OperationCanceledException(ct), ct);
         public bool Disposed { get; private set; }
@@ -675,7 +675,7 @@ public sealed class PlayerViewModelTests : IDisposable
             {
                 var source = new NoFrames();
                 made.Add((r, source));
-                return new Matinee.App.Playback.TrickplayService(source, r.Source.Duration, player, _time, a => a(), coarsePass: false);
+                return new Matinee.App.Playback.TrickplayService(source, Slots(r), player, a => a(), fill: false);
             },
         };
         return (vm, made);
@@ -770,7 +770,7 @@ public sealed class PlayerViewModelTests : IDisposable
 
     private sealed class StuckSource : Matinee.App.Playback.IFrameSource
     {
-        public long LastReadBytes => -1;
+        public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
         public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
             new TaskCompletionSource<Core.Trickplay.VideoFrame>().Task; // a download that never ends, ignoring ct
         public ValueTask DisposeAsync() => new(new TaskCompletionSource().Task); // never finishes either
@@ -787,7 +787,7 @@ public sealed class PlayerViewModelTests : IDisposable
             _settings, _time, a => a())
         {
             TrickplayFactory = (r, player) =>
-                new Matinee.App.Playback.TrickplayService(new StuckSource(), r.Source.Duration, player, _time, a => a(), coarsePass: true),
+                new Matinee.App.Playback.TrickplayService(new StuckSource(), Slots(r), player, a => a()),
         };
         await vm.StartAsync(_player);
         Emit(s => s with { IsPaused = false, BufferedAhead = TimeSpan.FromMinutes(1) });
@@ -797,62 +797,166 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Equal(1, _player.DisposeCount);
     }
 
-    private sealed class InstantFrames : Matinee.App.Playback.IFrameSource
+    private sealed class FakeImage(byte slot = 0) : Avalonia.Media.IImage, IDisposable
     {
-        public long LastReadBytes => 1000;
-        public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
-            Task.FromResult(new Core.Trickplay.VideoFrame(position, 4, 2, 16, new byte[32]));
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
-
-    private sealed class FakeImage : Avalonia.Media.IImage, IDisposable
-    {
+        public byte Slot { get; } = slot;
         public bool Disposed { get; private set; }
         public Avalonia.Size Size => new(4, 2);
         public void Draw(Avalonia.Media.DrawingContext context, Avalonia.Rect sourceRect, Avalonia.Rect destRect) { }
         public void Dispose() => Disposed = true;
     }
 
-    [Fact]
-    public async Task HoverReusesTheShownImageAndFreesReplacedOnes()
+    private static Core.Trickplay.PreviewSlots Slots(PlayRequest request) => new(request.Source.Duration, TimeSpan.FromSeconds(10));
+
+    // ---- Fixed-slot previews: what the hover shows ----
+
+    private static readonly Core.Trickplay.PreviewSlots Episode = new(TimeSpan.FromMinutes(24), TimeSpan.FromSeconds(10));
+
+    /// <summary>Grabs that wait until the test completes them.</summary>
+    private sealed class HeldFrames : Matinee.App.Playback.IFrameSource
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<TimeSpan, TaskCompletionSource<Core.Trickplay.VideoFrame>> _pending = new();
+        public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
+
+        public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct)
+        {
+            var tcs = _pending.GetOrAdd(position, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
+            ct.Register(() => tcs.TrySetCanceled(ct));
+            return tcs.Task;
+        }
+
+        public bool Requested(int slot) => _pending.ContainsKey(Episode.Middle(slot));
+
+        public void Complete(int slot) =>
+            _pending[Episode.Middle(slot)].TrySetResult(new Core.Trickplay.VideoFrame(Episode.Middle(slot), 4, 2, 16, new byte[32]));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class SavedSlots(Dictionary<int, byte[]> saved) : Matinee.App.Playback.IPreviewStore
+    {
+        public IReadOnlyDictionary<int, byte[]> Load() => saved;
+        public void Save(int slot, byte[] jpeg) { }
+    }
+
+    private sealed record SlotPreviews(PlayerViewModel Vm, HeldFrames Source, List<FakeImage> Images)
+    {
+        public Matinee.App.Playback.TrickplayService? Service { get; set; }
+    }
+
+    /// <summary>A player whose previews use <see cref="Episode"/> slots, no background fill, the given saved slots,
+    /// and images tagged with their slot.</summary>
+    private async Task<SlotPreviews> WithSlots(params int[] saved)
     {
         var images = new List<FakeImage>();
+        var source = new HeldFrames();
         var request = new PlayRequest(E1, Source(E1.Id), new TrackSelection(1, 3), TimeSpan.Zero);
+        SlotPreviews? made = null;
         var vm = new PlayerViewModel(
             request,
             p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
                 _memory, _settings.Load, _time, a => a()),
             _settings, _time, a => a())
         {
-            TrickplayFactory = (r, player) =>
-                new Matinee.App.Playback.TrickplayService(new InstantFrames(), r.Source.Duration, player, _time, a => a(), coarsePass: false),
-            FrameToImage = _ =>
+            TrickplayFactory = (r, player) => made!.Service = new Matinee.App.Playback.TrickplayService(source, Episode, player, a => a(),
+                new SavedSlots(saved.ToDictionary(i => i, i => new[] { (byte)i })),
+                encode: f => [(byte)Episode.IndexOf(f.Position)], fill: false),
+            JpegToImage = bytes =>
             {
-                var image = new FakeImage();
+                var image = new FakeImage(bytes[0]);
                 lock (images) images.Add(image);
                 return image;
             },
         };
+        made = new SlotPreviews(vm, source, images);
         await vm.StartAsync(_player);
         Emit(s => s with { IsPaused = false });
+        if (saved.Length > 0) await Until(() => made.Service?.ImageFor(saved[0]) is not null, "the saved slots");
+        return made;
+    }
 
-        vm.OnSeekHover(0.5);
-        _time.Advance(TimeSpan.FromMilliseconds(100));
+    private static async Task Until(Func<bool> condition, string what)
+    {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (vm.Preview is null && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
-        Assert.Single(images);
+        while (!condition())
+        {
+            if (sw.Elapsed > TimeSpan.FromSeconds(10)) Assert.Fail($"Timed out waiting for {what}");
+            await Task.Delay(10);
+        }
+    }
 
-        vm.OnSeekHover(0.5001); // the same nearest frame: no new image
-        vm.OnSeekHover(0.5002);
-        Assert.Single(images);
-        Assert.Same(images[0], vm.Preview);
+    private static double FractionOf(int slot, double within = 0.5) => (slot + within) / Episode.Count;
 
-        vm.OnSeekHover(0.9); // the nearest is still that frame
-        _time.Advance(TimeSpan.FromMilliseconds(100));
-        sw.Restart();
-        while (images.Count < 2 && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
-        Assert.Equal(2, images.Count);
-        Assert.True(images[0].Disposed); // the replaced image is freed
-        Assert.False(images[1].Disposed);
+    [Fact]
+    public async Task HoverShowsTheSlotsSavedImageAtOnce()
+    {
+        var p = await WithSlots(72);
+
+        p.Vm.OnSeekHover(FractionOf(72));
+
+        Assert.Equal(72, Assert.IsType<FakeImage>(p.Vm.Preview).Slot);
+    }
+
+    [Fact]
+    public async Task HoverOnAMissingSlotShowsTimeThenTheImage()
+    {
+        var p = await WithSlots();
+
+        p.Vm.OnSeekHover(0.5);
+        Assert.Null(p.Vm.Preview);
+        Assert.Equal("12:00", p.Vm.PreviewTime);
+
+        await Until(() => p.Source.Requested(72), "the hover grab");
+        p.Source.Complete(72);
+        await Until(() => p.Vm.Preview is not null, "the thumbnail");
+        Assert.Equal(72, Assert.IsType<FakeImage>(p.Vm.Preview).Slot);
+    }
+
+    [Fact]
+    public async Task ImageNeverChangesWithinASlot()
+    {
+        var p = await WithSlots();
+        p.Vm.OnSeekHover(FractionOf(72, 0.1));
+        await Until(() => p.Source.Requested(72), "the hover grab");
+        p.Source.Complete(72);
+        await Until(() => p.Vm.Preview is not null, "the thumbnail");
+        var shown = p.Vm.Preview;
+
+        p.Vm.OnSeekHover(FractionOf(72, 0.9)); // still slot 72
+        await Until(() => p.Source.Requested(71), "a neighbour grab");
+        p.Source.Complete(71);
+        await Until(() => p.Source.Requested(73), "the other neighbour");
+        p.Source.Complete(73);
+        await Until(() => p.Service!.ImageFor(73) is not null, "the neighbours made");
+
+        Assert.Same(shown, p.Vm.Preview);
+        Assert.Single(p.Images, i => i.Slot == 72);
+    }
+
+    [Fact]
+    public async Task MovingToAnotherSlotSwapsAndFreesTheOldImage()
+    {
+        var p = await WithSlots(72, 80);
+
+        p.Vm.OnSeekHover(FractionOf(72));
+        var first = Assert.IsType<FakeImage>(p.Vm.Preview);
+        p.Vm.OnSeekHover(FractionOf(80));
+
+        Assert.Equal(80, Assert.IsType<FakeImage>(p.Vm.Preview).Slot);
+        Assert.True(first.Disposed);
+    }
+
+    [Fact]
+    public async Task ReadyEventForAnotherSlotChangesNothing()
+    {
+        var p = await WithSlots();
+        p.Vm.OnSeekHover(FractionOf(73));
+        await Until(() => p.Source.Requested(73), "the first hover's grab");
+
+        p.Vm.OnSeekHover(FractionOf(72)); // the pointer moves on while 73 is being made
+        p.Source.Complete(73);
+        await Until(() => p.Service!.ImageFor(73) is not null, "slot 73 made");
+
+        Assert.Null(p.Vm.Preview);
     }
 }

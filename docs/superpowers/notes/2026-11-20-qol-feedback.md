@@ -1,5 +1,9 @@
 # QoL pass: owner feedback from the first real use (2026-11-20)
 
+**Status 2026-11-20:** all done in plan 10 (`docs/superpowers/plans/2026-11-20-qol-followups.md`, branch
+`fix/qol-followups`). Pending the owner's checks on the real server: the badges' look, the episode/season links,
+and a new collection appearing after F5.
+
 To fix in the next release. Each item has the owner's report and a first guess at the cause from the code (not yet
 verified).
 

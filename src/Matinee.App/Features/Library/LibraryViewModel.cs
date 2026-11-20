@@ -91,7 +91,17 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     /// <summary>A collection's heart (it has no watched button); null for a library.</summary>
     public ItemUserState? UserState { get; private init; }
 
-    protected override void OnUserDataChanged(Core.UserData.UserDataChange change) => UserState?.Apply(change);
+    /// <summary>Changes since the current query's pages were fetched, by item: a card made later (a slot realized while
+    /// scrolling) is built from the page cache, which still has the old state.</summary>
+    private readonly Dictionary<string, Core.UserData.UserDataChange> _changes = [];
+
+    protected override void OnUserDataChanged(Core.UserData.UserDataChange change)
+    {
+        UserState?.Apply(change);
+        _changes[change.ItemId] = _changes.TryGetValue(change.ItemId, out var earlier)
+            ? new Core.UserData.UserDataChange(change.ItemId, change.Played ?? earlier.Played, change.IsFavorite ?? earlier.IsFavorite)
+            : change;
+    }
 
     public static IReadOnlyList<SortOption> SortOptions { get; } =
     [
@@ -103,7 +113,19 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     ];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedSortOption))]
     public partial LibrarySort Sort { get; set; }
+
+    /// <summary>The dropdown's entry for <see cref="Sort"/> (bound as the selected item, so no reflection binding is
+    /// needed to pick a value out of it).</summary>
+    public SortOption SelectedSortOption
+    {
+        get => SortOptions.First(o => o.Sort == Sort);
+        set
+        {
+            if (value is not null) Sort = value.Sort;
+        }
+    }
 
     [ObservableProperty]
     public partial bool Descending { get; set; }
@@ -134,6 +156,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         if (_restoring) return;
         Context.UiState.SaveQuery(_stateKey, Query);
         OnPropertyChanged(nameof(EmptyMessage));
+        _fromTop = true; // a different list: its old scroll position means nothing
         ReloadAsync().Forget();
     }
 
@@ -181,11 +204,27 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     [ObservableProperty]
     public partial bool IsEmpty { get; private set; }
 
+    /// <summary>The grid's vertical scroll position, as the view last reported it.</summary>
+    public double ScrollOffset { get; set; }
+
+    /// <summary>Raised after a reload of the same list (Retry, Refresh, the reload after playback) with the position to
+    /// scroll back to, so a refresh doesn't send the user back to the top.</summary>
+    public event Action<double>? RestoreScroll;
+
+    private bool _fromTop;
+
     protected override async Task LoadAsync(CancellationToken ct)
     {
-        _queryLifetime?.Cancel();
+        var restoreTo = _fromTop ? 0 : ScrollOffset;
+        _fromTop = false;
+        if (_queryLifetime is { } previous)
+        {
+            previous.Cancel();
+            previous.Dispose(); // drops its registration on the page token
+        }
         _queryLifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var source = Items = NewSource();
+        _changes.Clear(); // the new source fetches fresh state
         _slots.Clear();
         Rows.Clear();
         _columns = 0;
@@ -201,6 +240,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         if (source != Items) return; // a newer query took over while this one loaded
         IsEmpty = source.Count == 0;
         Reflow();
+        if (restoreTo > 0 && !IsEmpty) RestoreScroll?.Invoke(restoreTo);
     }
 
     private PagedItemSource NewSource()
@@ -251,7 +291,18 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
                 slot.Card = Card(item);
     }
 
-    private MediaCardViewModel Card(MediaItem item) => new(item, CardShape.Poster, _shell);
+    private MediaCardViewModel Card(MediaItem item)
+    {
+        var card = new MediaCardViewModel(item, CardShape.Poster, _shell);
+        if (_changes.TryGetValue(item.Id, out var change)) card.Apply(change);
+        return card;
+    }
 
     private void OnUi(Action action) => _ui.Run(action);
+
+    protected override void OnPageClosed()
+    {
+        _queryLifetime?.Dispose();
+        _queryLifetime = null;
+    }
 }

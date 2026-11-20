@@ -1,6 +1,22 @@
 # QoL pass (plan 9): deferred minors
 
-From the final whole-branch review of `feature/qol-pass` (2026-11-20). None breaks normal use; all are open.
+**Status 2026-11-20:** all done in plan 10 (`docs/superpowers/plans/2026-11-20-qol-followups.md`, branch
+`fix/qol-followups`). Notes:
+- Minor 7 is closed by the refresh button (and F5), not by an item page's Retry: Retry also runs after every video, so
+  tying the index to it would rebuild every collection's member list after each episode.
+- Minor 8: the maximized-when-minimized fix is tested, and the owner has checked the relaunch and the mixed-DPI
+  restore on real monitors: no drift.
+- Minor 5 has no dedicated test (no seam for counting events per wake-up); the drain is capped at 100 events per idle
+  wake-up so a log flood can't starve grabs.
+
+- Plan 10's own final review (Opus) found one Important (F5 on Settings lost typed keywords) and eight minors; all are
+  fixed on the same branch: a failed grid save stays in memory, a fast filter toggle never shows the middle choice,
+  refresh keeps a library grid's scroll position and a renamed library's new name, the season link opens nothing once
+  the user has moved on (and says when the season is gone), an episode poster without a show name shows its name
+  once, and long names in the episode links end in "…".
+
+From the final whole-branch review of `feature/qol-pass` (2026-11-20). None broke normal use. All eleven are fixed in
+code, and minor 8's manual check on real monitors is done (see the status above). Nothing is open.
 
 1. **Spinner vanishes during a quick second sort change.** `LibraryViewModel.LoadAsync` with
    `PageViewModel.RunLoadAsync`: a superseded load that finishes sets `IsLoading = false` while the newer load still runs,
@@ -32,4 +48,4 @@ From the final whole-branch review of `feature/qol-pass` (2026-11-20). None brea
 11. **README layout section doesn't list `spikes/TrickplaySpike`.**
 
 Also untested live (not code defects): the server-trickplay path (the owner's server has trickplay off), real HDR look,
-4K HEVC numbers, and window placement on real monitors.
+and 4K HEVC numbers. Window placement on real monitors has since been checked by the owner, mixed DPI included.

@@ -1,4 +1,6 @@
 using Matinee.App.Features.Details;
+using Matinee.App.Features.Series;
+using Matinee.App.Features.Shell;
 using Matinee.Core;
 using Matinee.Core.Settings;
 
@@ -248,5 +250,102 @@ public sealed class DetailsViewModelTests : IDisposable
         gate.SetResult();
         await vm.PendingPartOf!;
         Assert.Single(vm.PartOf);
+    }
+
+    private static readonly MediaItem DbSeason =
+        new("season-2", "Season 2", MediaItemKind.Season, "s1", "Dragon Ball", 2, null, null, null, false);
+
+    private static MediaItem DbEpisode(string? seasonId = "season-2") =>
+        new("e1", "The Return", MediaItemKind.Episode, "s1", "Dragon Ball", 2, 5, null, null, false,
+            SeasonId: seasonId, SeasonName: seasonId is null ? null : "Season 2");
+
+    private async Task<(ShellViewModel shell, DetailsViewModel details)> OpenedFromShell(MediaItem item)
+    {
+        _f.Server.Details = id => id == item.Id
+            ? new MediaItemDetails(item, null, null, [], null, Source(item.Id))
+            : new MediaItemDetails(new MediaItem(id, "Dragon Ball", MediaItemKind.Series, null, null, null, null, null, null, false),
+                null, null, [], null, null);
+        _f.Server.Seasons = _ => [DbSeason];
+        var shell = new ShellViewModel(_f.Context);
+        shell.Open(item);
+        var details = Assert.IsType<DetailsViewModel>(shell.Pages.Current);
+        await details.CurrentLoad!;
+        return (shell, details);
+    }
+
+    [Fact]
+    public async Task EpisodeLinksOpenItsShowAndSeason()
+    {
+        var (shell, details) = await OpenedFromShell(DbEpisode());
+
+        Assert.Equal(("Dragon Ball", "Season 2", "S2 E5"), (details.SeriesName, details.SeasonLabel, details.EpisodeCode));
+        Assert.True(details.HasSeriesLink);
+        Assert.True(details.HasSeasonLink);
+
+        await details.OpenSeasonCommand.ExecuteAsync(null);
+        Assert.Equal("season-2", Assert.IsType<SeasonViewModel>(shell.Pages.Current).Season.Id);
+
+        shell.Pages.GoBack();
+        details.OpenSeriesCommand.Execute(null);
+        Assert.Equal("s1", Assert.IsType<SeriesViewModel>(shell.Pages.Current).Series.Id);
+    }
+
+    [Fact]
+    public async Task EpisodeWithoutSeasonIdHidesOnlyTheSeasonLink()
+    {
+        var (_, details) = await OpenedFromShell(DbEpisode(seasonId: null));
+
+        Assert.True(details.HasSeriesLink);
+        Assert.False(details.HasSeasonLink);
+    }
+
+    [Fact]
+    public async Task MovieHasNoEpisodeLinks()
+    {
+        var (_, details) = await OpenedFromShell(Movie());
+
+        Assert.False(details.HasSeriesLink);
+        Assert.False(details.HasSeasonLink);
+        Assert.Null(details.SeriesName);
+    }
+
+    [Fact]
+    public async Task OpenSeasonWhileOfflineNotifies()
+    {
+        var (shell, details) = await OpenedFromShell(DbEpisode());
+        _f.Server.Throws["GetSeasonsAsync"] = new HttpRequestException("down");
+
+        await details.OpenSeasonCommand.ExecuteAsync(null);
+
+        Assert.Same(details, shell.Pages.Current);
+        Assert.Contains("Can't reach Pi.", _f.Notices);
+    }
+
+    [Fact]
+    public async Task SeasonLookupFinishingAfterLeavingOpensNothing()
+    {
+        var (shell, details) = await OpenedFromShell(DbEpisode());
+        var hold = new TaskCompletionSource();
+        _f.Server.BeforeCall = (name, _) => name == "GetSeasonsAsync" ? hold.Task : Task.CompletedTask;
+
+        var opening = details.OpenSeasonCommand.ExecuteAsync(null);
+        shell.Open(Movie()); // the user moves on before the server answers
+        var now = shell.Pages.Current;
+        hold.SetResult();
+        await opening;
+
+        Assert.Same(now, shell.Pages.Current);
+    }
+
+    [Fact]
+    public async Task SeasonNoLongerOnTheServerNotifies()
+    {
+        var (shell, details) = await OpenedFromShell(DbEpisode());
+        _f.Server.Seasons = _ => [];
+
+        await details.OpenSeasonCommand.ExecuteAsync(null);
+
+        Assert.Same(details, shell.Pages.Current);
+        Assert.Contains("This season is no longer on the server.", _f.Notices);
     }
 }

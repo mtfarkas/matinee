@@ -21,7 +21,10 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
 - **Sort and filter** each library and collection (name, date added, release date, rating, runtime; unwatched,
   favorites). Each grid remembers its choice.
 - **Watched and favorites:** right-click any poster, or use the check and heart on an item's page. A change shows on
-  every page at once.
+  every page at once, and cards show a heart and a check in the corner.
+- An episode's page links to its season and its show, and a season's page links back to its show.
+- **Refresh** (the rail button above Settings, or F5) reloads the page you're on, your libraries and your
+  collections, so a collection made in Jellyfin's web app shows without restarting.
 - Details pages with audio and subtitle pickers, Resume / Start over, and the file's bitrate.
 - **Per-show track memory.** Your audio and subtitle choice is remembered for each series and picked again on the
   next episode. It matches by language and by the track's title, ignoring the release-group credits that change
@@ -39,14 +42,19 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
   - Playback start, progress, pause and stop are reported to the server, so resume points and watched marks match
     the web app.
   - While stalled, a buffering line shows how much is buffered and the download speed.
-  - **Seek-bar previews:** hovering the bar shows a thumbnail. Matinee uses the server's trickplay images when it
-    has them; otherwise a second, hidden mpv reads keyframes from the file (no work for the server beyond serving
-    it). That reads about 1 MB per preview on a typical 1080p file and a few hundred MB at most per film, only while
-    playback has buffer to spare. Turn it off in Settings on a metered or remote connection.
+  - **Seek-bar previews:** hovering the bar shows the thumbnail for that 10-second stretch at once, and it never
+    changes while the pointer stays in the stretch. Matinee uses the server's trickplay images when it has them;
+    otherwise a second, hidden mpv makes them from the file's keyframes (no work for the server beyond serving it):
+    - from the start of playback, coarse first and then finer, pausing whenever the video has under 10 s buffered;
+    - the stretch under the pointer and its neighbours first;
+    - about 100 MB of extra reading for a new 1080p episode, once: the thumbnails (about 2 MB an episode) are kept
+      on disk, so a rewatch or resume has them all at once.
+
+    Turn it off in Settings on a metered or remote connection.
   - Subtitle and audio delay keys for an out-of-sync file (they reset with each video).
   - Windows doesn't sleep or start the screensaver while a video plays.
 - **Settings:**
-  - seek step, autoplay, hardware decoding, seek-bar previews;
+  - seek step, autoplay, hardware decoding, seek-bar previews and their disk space (200 MB by default);
   - default audio and subtitle languages (used for movies, and for a show until you pick its tracks);
   - subtitle size, network cache size;
   - the chapter names that count as intros and credits;
@@ -183,6 +191,7 @@ requests"*. (Branch protection isn't available on a free private repository; if 
 | `src/Matinee.App` | The Avalonia app. |
 | `tests/` | xUnit tests for each project. |
 | `spikes/VideoOverlaySpike` | A throwaway proof of the mpv video and overlay window approach. |
+| `spikes/TrickplaySpike` | A throwaway measurement of the mpv options for making seek-bar previews. |
 | `docs/superpowers/` | The design, implementation plans, the spike verdict, and notes. |
 
 The design is in [docs/superpowers/specs/2026-11-17-matinee-design.md](docs/superpowers/specs/2026-11-17-matinee-design.md).

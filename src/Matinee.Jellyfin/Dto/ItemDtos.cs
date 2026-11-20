@@ -10,6 +10,8 @@ internal sealed class ItemDto
     public string? CollectionType { get; init; }
     public string? SeriesId { get; init; }
     public string? SeriesName { get; init; }
+    public string? SeasonId { get; init; }
+    public string? SeasonName { get; init; }
     public int? ParentIndexNumber { get; init; }
     public int? IndexNumber { get; init; }
     public long? RunTimeTicks { get; init; }

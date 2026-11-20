@@ -54,8 +54,9 @@ public class JellyfinServerBrowsingTests
             new MediaItem("ep-205", "The Trial", MediaItemKind.Episode, "series-1", "Northern Lights", 2, 5,
                 TimeSpan.FromMinutes(22), TimeSpan.FromMinutes(10), false,
                 new ImageRef("series-1", ImageKind.Primary, "sp1"), new ImageRef("ep-205", ImageKind.Primary, "t1"),
-                new ImageRef("series-1", ImageKind.Backdrop, "sb1")),
+                new ImageRef("series-1", ImageKind.Backdrop, "sb1"), SeasonId: "season-2", SeasonName: "Season 2"),
             items[0]);
+        Assert.Equal(("season-h1", null), (items[1].SeasonId, items[1].SeasonName));
         Assert.Equal("/jellyfin/Shows/NextUp", stub.Requests[0].Path);
         Assert.Equal("?userId=user-1&limit=12&fields=UserData&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1", stub.Requests[0].Query);
     }
@@ -96,6 +97,7 @@ public class JellyfinServerBrowsingTests
         Assert.Equal([MediaItemKind.Movie, MediaItemKind.Series, MediaItemKind.Collection, MediaItemKind.Movie],
             page.Items.Select(i => i.Kind));
         Assert.True(page.Items[0].Played);
+        Assert.All(page.Items, i => Assert.Equal((null, null), (i.SeasonId, i.SeasonName)));
         Assert.Equal("/jellyfin/Items", stub.Requests[0].Path);
         Assert.Equal(
             "?userId=user-1&parentId=lib-movies&recursive=true&includeItemTypes=Movie,Series,Video&sortBy=SortName&sortOrder=Ascending&fields=UserData&startIndex=40&limit=20&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1",

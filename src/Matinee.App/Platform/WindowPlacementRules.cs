@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Matinee.Core.Settings;
 
 namespace Matinee.App.Platform;
@@ -53,4 +54,14 @@ public static class WindowPlacementRules
 
     private static int Overlap(int start, int length, int areaStart, int areaLength) =>
         Math.Max(0, Math.Min(start + length, areaStart + areaLength) - Math.Max(start, areaStart));
+
+    /// <summary>Whether to save the window as maximized: it is now; or it's fullscreen and was maximized before; or it's
+    /// minimized (closed from the taskbar) and was maximized when last shown.</summary>
+    public static bool SavedAsMaximized(WindowState current, WindowState beforeFullscreen, WindowState lastShown) => current switch
+    {
+        WindowState.Maximized => true,
+        WindowState.FullScreen => beforeFullscreen == WindowState.Maximized,
+        WindowState.Minimized => lastShown == WindowState.Maximized,
+        _ => false,
+    };
 }

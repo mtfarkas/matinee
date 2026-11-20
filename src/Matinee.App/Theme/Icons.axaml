@@ -7,6 +7,7 @@
   <StreamGeometry x:Key="IconCollections">M8,8 H20 V20 H8 Z M4,16 V4 H16</StreamGeometry>
   <StreamGeometry x:Key="IconFolder">M3,6 H10 L12,8.5 H21 V19 H3 Z</StreamGeometry>
   <StreamGeometry x:Key="IconSearch">M16,10 A6,6 0 1 1 4,10 A6,6 0 1 1 16,10 Z M14.5,14.5 L20.5,20.5</StreamGeometry>
+  <StreamGeometry x:Key="IconRefresh">M4.5,12 A7.5,7.5 0 0 1 17.3,6.7 M19.5,12 A7.5,7.5 0 0 1 6.7,17.3 M17.5,3 V7 H13.5 M6.5,21 V17 H10.5</StreamGeometry>
   <StreamGeometry x:Key="IconSettings">M4,7 H20 M4,17 H20 M9,4 V10 M15,14 V20</StreamGeometry>
   <StreamGeometry x:Key="IconPlay">M8,5 L19,12 L8,19 Z</StreamGeometry>
   <StreamGeometry x:Key="IconBack">M15,5 L8,12 L15,19</StreamGeometry>

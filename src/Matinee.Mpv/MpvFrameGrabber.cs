@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -19,6 +20,7 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
 {
     private static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(30), FrameTimeout = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan JoinTimeout = TimeSpan.FromSeconds(5);
+    private const int MaxEventsPerIdle = 100;
 
     /// <summary>Scale first, so the tone mapping works on a small picture.</summary>
     internal const string ToneMapFilter =
@@ -55,9 +57,6 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
 
     /// <summary>For tests: the underlying handle.</summary>
     internal MpvHandle Handle => _mpv;
-
-    /// <summary>mpv doesn't count the bytes its demuxer reads, so this is unknown (-1).</summary>
-    public long BytesRead => -1;
 
     public static MpvFrameGrabber Create(Action<string>? log = null)
     {
@@ -235,12 +234,14 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
         while (!_stopping)
         {
             if (_jobs.TryTake(out var job, 10)) job.Run();
-            else Pump(0);
+            else
+                // Drain what queued up (a log burst) before the next wait, capped so a flood can't starve the grabs.
+                for (var i = 0; i < MaxEventsPerIdle && Pump(0); i++) { }
         }
     }
 
-    /// <summary>Handles the next mpv event, if any, within <paramref name="timeoutSeconds"/>.</summary>
-    private void Pump(double timeoutSeconds)
+    /// <summary>Handles the next mpv event, if any, within <paramref name="timeoutSeconds"/>; false when there was none.</summary>
+    private bool Pump(double timeoutSeconds)
     {
         var e = _mpv.WaitEvent(timeoutSeconds);
         switch (e.Id)
@@ -258,6 +259,7 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
                 _log?.Invoke(MpvLog.Redact(e.LogText));
                 break;
         }
+        return e.Id != MpvEventId.None;
     }
 
     private void WaitUntil(Func<bool> done, TimeSpan timeout, CancellationToken ct, string what)
@@ -288,29 +290,41 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
     }
 
     /// <summary>Stops the worker (pending grabs fail with <see cref="ObjectDisposedException"/>), then frees the render
-    /// context and destroys mpv. If the worker doesn't stop within 5 s, that happens in the background. Idempotent.</summary>
+    /// context and destroys mpv, all within 5 s; whatever is still running then finishes in the background.
+    /// Idempotent.</summary>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _stopping = true;
         _jobs.CompleteAdding();
         _mpv.Wakeup();
+        var watch = Stopwatch.StartNew();
         var joined = await Task.Run(() => _thread.Join(JoinTimeout)).ConfigureAwait(false);
         while (_jobs.TryTake(out var job)) job.Abandon();
-        if (joined)
+        // Freeing mpv (mpv_terminate_destroy) can be slow too, so it shares the same bound: whatever is left of it
+        // after the join, or none when the worker is still running. Past the bound it finishes in the background.
+        var destroy = Task.Run(() =>
         {
-            Destroy();
-            return;
-        }
-        _ = Task.Run(() =>
-        {
-            _thread.Join();
+            if (!joined) _thread.Join();
             Destroy();
         });
+        var left = joined ? JoinTimeout - watch.Elapsed : TimeSpan.Zero;
+        if (left <= TimeSpan.Zero) return;
+        try
+        {
+            await destroy.WaitAsync(left).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+        }
     }
+
+    /// <summary>Test hook: runs at the start of the teardown that frees mpv (a test makes it hang).</summary>
+    internal Action? BeforeDestroy { get; set; }
 
     private void Destroy()
     {
+        BeforeDestroy?.Invoke();
         MpvRender.mpv_render_context_free(_render); // before the core goes
         _render = 0;
         _mpv.Dispose();

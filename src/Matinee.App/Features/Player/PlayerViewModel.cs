@@ -473,14 +473,13 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     private Playback.TrickplayService? _previews;
     private TimeSpan? _hoverPosition;
-    private bool _exactShown;
 
     /// <summary>Makes the previews for one video (the app wires the server's tiles or the hidden mpv). Not called when
     /// the "Seek bar previews" setting is off.</summary>
     public Func<PlayRequest, IPlayer, Playback.TrickplayService?>? TrickplayFactory { get; init; }
 
-    /// <summary>Turns a preview frame into an image; the default makes a bitmap (tests swap it).</summary>
-    public Func<Core.Trickplay.VideoFrame, Avalonia.Media.IImage?> FrameToImage { get; init; } = Playback.FrameImages.ToBitmap;
+    /// <summary>Turns a slot's thumbnail (JPEG bytes) into an image; tests swap it.</summary>
+    public Func<byte[], Avalonia.Media.IImage?> JpegToImage { get; init; } = Playback.PreviewJpeg.ToImage;
 
     [ObservableProperty] public partial bool PreviewVisible { get; private set; }
     [ObservableProperty] public partial string? PreviewTime { get; private set; }
@@ -512,7 +511,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         var previews = TrickplayFactory(current, _player);
         if (previews is null) return;
         _previews = previews;
-        previews.FrameReady += (frame, exact) => OnPreviewFrame(previews, frame, exact);
+        previews.SlotReady += slot => OnSlotReady(previews, slot);
         previews.Failed += () =>
         {
             if (_previews != previews) return;
@@ -527,8 +526,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         var old = _previews;
         _previews = null;
-        ShowFrame(null);
-        _exactShown = false;
+        ShowSlot(null);
         return old?.DisposeAsync().AsTask() ?? Task.CompletedTask;
     }
 
@@ -544,44 +542,39 @@ public sealed partial class PlayerViewModel : ObservableObject
         {
             PreviewVisible = false;
             _hoverPosition = null;
+            _hoverSlot = null;
             _previews?.Hover(null);
             return;
         }
         var position = TimeSpan.FromSeconds(DurationSeconds * Math.Clamp(f, 0, 1));
         _hoverPosition = position;
-        _exactShown = false;
         PreviewFraction = f;
         PreviewTime = Labels.Position(position);
         PreviewVisible = true;
         if (_previews is null) return;
-        ShowFrame(_previews.Nearest(position));
+        _hoverSlot = _previews.Slots.Count > 0 ? _previews.Slots.IndexOf(position) : null;
+        if (_hoverSlot != _shownSlot) ShowSlot(_hoverSlot);
         _previews.Hover(position);
     }
 
-    private void OnPreviewFrame(Playback.TrickplayService source, Core.Trickplay.VideoFrame frame, bool exact)
+    private void OnSlotReady(Playback.TrickplayService source, int slot)
     {
-        if (source != _previews || _hoverPosition is not { } at) return;
-        if (exact)
-        {
-            _exactShown = true;
-            ShowFrame(frame);
-        }
-        else if (!_exactShown)
-        {
-            ShowFrame(source.Nearest(at)); // a coarse frame arrived: maybe a closer one now
-        }
+        if (source != _previews || _hoverPosition is null || slot != _hoverSlot || _shownSlot == slot) return;
+        ShowSlot(slot); // the slot under the pointer was just made
     }
 
-    private Core.Trickplay.VideoFrame? _shownFrame;
+    private int? _hoverSlot, _shownSlot;
 
-    /// <summary>Converts only when the frame changes (hovering mostly lands on the frame already shown), and frees the
-    /// image it replaces.</summary>
-    private void ShowFrame(Core.Trickplay.VideoFrame? frame)
+    /// <summary>Shows the slot's thumbnail, or nothing while it isn't made. Converts only when the slot changes, so a
+    /// pointer moving within a slot never changes the picture, and frees the image it replaces.</summary>
+    private void ShowSlot(int? slot)
     {
-        if (ReferenceEquals(frame, _shownFrame) && (frame is null || Preview is not null)) return;
+        var bytes = slot is { } s && _previews is { } previews ? previews.ImageFor(s) : null;
+        var showing = bytes is null ? null : slot;
+        if (showing == _shownSlot && (showing is null || Preview is not null)) return;
         var old = Preview;
-        _shownFrame = frame;
-        Preview = frame is null ? null : FrameToImage(frame);
+        _shownSlot = showing;
+        Preview = bytes is null ? null : JpegToImage(bytes);
         (old as IDisposable)?.Dispose();
     }
 
