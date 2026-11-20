@@ -1,6 +1,6 @@
 # Self-updater — deferred items
 
-**Status:** open: 1, 3, 4, 6–9, 11, 13–22, 24–54, 56–58, 60 and 69–71 (55, 72 and 73 done in `b37d381`; the owner's
+**Status:** open: 1, 4, 6–9, 11, 13–22, 24–54, 56–58, 60 and 69–71 (3 and 59's CI first runs done on PR #15's CI) (55, 72 and 73 done in `b37d381`; the owner's
 manual run, item 59, passed in full on 2026-11-20, and item 15 has two small checks left; build prerequisites
 are 60). Done: 2, 5, 10, 12, 23 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
 Task 12 checked every `file:line` against the code at `156d098`, added the minors from the review ledger, and the
@@ -34,6 +34,9 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
    `.github/workflows/ci.yml:50`. What the user would notice: nothing. A Linux-only compile error (CA1416) or a path
    difference would turn the CI `portable` job red. Fix: the first CI run is the check. If it fails, guard the
    offending code with `[SupportedOSPlatform("windows")]`.
+   **Done:** PR #15's CI (run 44823402520, at `cdd641b`) builds and runs them on Linux: Updater 110 passed; Update 119
+   passed with 0 skipped, so the Unix-only `ReadOnlyFolderIsNotWritable` and `UnreadableSubfolderIsNotMatinee` and
+   the named-mutex `UpdateLock` tests ran and passed there.
 4. **`rollback` mode requires `--result` but never writes it.** `src/Matinee.Update/UpdaterArgs.cs:26` (the required options) and
    `src/Matinee.Updater/UpdateFlow.cs:291`–`:293` (`RollBack` passes the temp path; `RunRollback` at `:149` never uses it). The outer updater's temp path stays unused; the exit code is
    the result. What the user would notice: nothing. Fix: drop `--result` from rollback's required options, or have
