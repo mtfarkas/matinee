@@ -1,7 +1,7 @@
 # Self-updater — deferred items
 
-**Status:** open: 1–4, 6–9, 11, 13–22, 24–60, 69 and 70 (the owner's manual checks are 15 and 59; build prerequisites
-are 60). Done: 5, 10, 12, 23 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
+**Status:** open: 1, 3, 4, 6–9, 11, 13–22, 24–60 and 69–71 (the owner's manual checks are 15 and 59; build prerequisites
+are 60). Done: 2, 5, 10, 12, 23 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
 Task 12 checked every `file:line` against the code at `156d098`, added the minors from the review ledger, and the
 manual checks. The Task 6 review's complaint that this note lacked line numbers and "what the user would notice" is
 done in the same pass. Items 61–70 come from the final whole-branch review (at `008c644`); their fixes moved lines in
@@ -24,6 +24,11 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
    Task 8 (the Windows host) re-checked how far it gets: with `-p:IlcUseEnvironmentalTools=true` the AOT compiler
    runs to the end with no AOT or trim warnings and writes a 13.4 MB `Matinee.Updater.obj`; only the link step fails.
    The brief's "`Matinee.Updater.exe` is under 10 MB" is therefore unverified too.
+   **Done (verified by the owner, 2026-11-20, at `008c644`'s code):** after installing VS 2022 Build Tools with the C++
+   workload, `dotnet publish src/Matinee.Updater/Matinee.Updater.csproj -c Release -r win-x64` links a 3.1 MB
+   `Matinee.Updater.exe`, and `build/Matinee.Build -- publish --platform win-x64` makes a zip whose
+   `Matinee/matinee-files.txt` (`version=0.6.0`) lists exactly its 243 other files, with `Matinee/Matinee.exe` and
+   `Matinee/Matinee.Updater.exe`. The CI package job is still the first run on a runner (item 59).
 3. **The updater tests have not been built on Linux locally** (no WSL or Docker on the dev machine).
    `.github/workflows/ci.yml:50`. What the user would notice: nothing. A Linux-only compile error (CA1416) or a path
    difference would turn the CI `portable` job red. Fix: the first CI run is the check. If it fails, guard the
@@ -383,10 +388,20 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     and size from the optional header and look just before it), or move the payload into a resource that is signed
     with the exe.
 70. **Setup doesn't take the update lock.** `src/Matinee.Updater/SetupFlow.cs:124` (`PutInPlace`) swaps the folder
-    without `UpdateLock`. What the user would notice: only if setup is run on an install while the banner's updater
-    is swapping the same folder; both would swap, and one fails with "couldn't be installed" (or leaves an extra
-    `.old-*`). Fix: `UpdateLock.TryTake(target)` before `PutInPlace`, held to the end of `Run`, refusing with "An
-    update of Matinee is already running." when it is taken.
+    without `UpdateLock`. What the user would notice: only if the downloaded setup is run on an install during the
+    seconds the banner's updater is updating the same folder to the same version. Rare, but the worst case is a broken
+    install: both stage into `<install>.new-<v>`, setup's `Staging.TryDeleteStale` deletes the updater's staging folder
+    (it holds `matinee-files.txt`), the updater can swap in an incomplete folder, and if `Matinee.exe` survives the
+    5 s start watch, `DeleteLeftovers` then removes `.old-<v>` (final fix-wave re-review). Fix: `UpdateLock.TryTake(target)`
+    in `SetupFlow.Run` before `WaitForMatinee`/`PutInPlace`, held on the main thread to the end of `Run`, refusing with
+    "An update of Matinee is already running." when it is taken; plus a test.
+71. **Two lock tests are weaker than they look.** `src/Matinee.Update/UpdateLock.cs:44`–`:48`: the abandoned-mutex path
+    of `TryTake` (a holder that ended without releasing counts as taken) has no test, including on Linux where CI is the
+    first run. And `UpdateFlowTests.TheLockIsHeldForTheWholeRunAndReleasedAfter` runs `RunSwap` on the outer updater's
+    thread, where a mutex is recursive, so it wouldn't notice if the elevated helper ever started taking the lock. What
+    the user would notice: nothing today; a later regression could go unseen. Fix: a test where a thread takes the lock
+    and ends without disposing, then `TryTake` on another thread is non-null; run the helper on a separate thread in the
+    second test.
 
 ## Manual checks, waiting on the owner
 
