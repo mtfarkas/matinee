@@ -1,6 +1,7 @@
 # Self-updater — deferred items
 
-**Status:** open: 1, 3, 4, 6–9, 11, 13–22, 24–60 and 69–73 (the owner's manual checks are 15 and 59, mostly passed on
+**Status:** open: 1, 3, 4, 6–9, 11, 13–22, 24–54, 56–60 and 69–71 (55, 72 and 73 done in `b37d381`; the owner's
+manual checks are 15 and 59, mostly passed on
 2026-11-20 — see the end of 59; build prerequisites
 are 60). Done: 2, 5, 10, 12, 23 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
 Task 12 checked every `file:line` against the code at `156d098`, added the minors from the review ledger, and the
@@ -308,6 +309,8 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     ("Couldn't download the update." when `HandOff` returns false: another update running, or the updater not
     starting). Needs copy from the owner, e.g. "Couldn't start the update." Fix: a distinct `Fail` text. Since item 61,
     a download refused because an updater already holds the lock (`UpdateCheckException("busy")`) shows the same text.
+    **Done in `b37d381`** (with item 73): a launcher that can't start says "Couldn't start the update."; the busy case
+    has its own text.
 56. **A throwing `Settings.FlushAsync` skips the exit.** `src/Matinee.App/AppServices.cs:101`. The updater is already waiting
     for Matinee to exit (30 s); Matinee stays open and the user sees nothing, then the updater shows "Close the other
     Matinee windows". Triage in the final review. Fix: `try { await FlushAsync } finally { post Exit }`.
@@ -413,11 +416,18 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     only for the launching pid; if other Matinee processes are still running then, ask at once; on Retry, wait a few
     seconds for them before asking again. Possibly also show the progress window ("Waiting for Matinee to close…")
     while waiting.
+    **Done in `b37d381`:** `WaitForMatinee` waits up to 30 s only for the window that handed over, asks at once about
+    any other, and gives them `RetryWait` (5 s) after Retry; setup's wait benefits too. Test
+    `UpdateFlowTests.AsksAboutOtherWindowsAtOnceAndWaitsBrieflyAfterRetry`. Not done: no "waiting" window during the
+    first 30 s (only reached if the handing-over Matinee is slow to close). Owner re-check: checks 9 and 12.
 73. **A second window's Update now says "Couldn't download the update." while an update is already running.**
     `src/Matinee.App/Updates/UpdateBannerViewModel.cs` (the Failed text) for `UpdateCheckException("busy")` from
     `UpdateService.StageAsync` and a `HandOff` refusal (item 55 notes they share the download-failure text). What the
     user noticed (check 9): a misleading error in the other window; closing it let the running update finish, which is
     correct. Fix idea: own copy for the busy case, e.g. "Matinee is already being updated." with Later only.
+    **Done in `b37d381`:** "Matinee is already being updated." in the Blocked state (Later only), for both the
+    refused download and a refused hand-off while the lock is held (`UpdateService.IsUpdating`). Test
+    `UpdateBannerViewModelTests.AnUpdateAlreadyRunningSaysSoWithOnlyLater`.
 
 ## Manual checks, waiting on the owner
 
