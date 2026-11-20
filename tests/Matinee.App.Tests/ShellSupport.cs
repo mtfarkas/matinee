@@ -64,5 +64,9 @@ public sealed class ShellFixture : IDisposable
         new Dictionary<string, string>(), 10_000_000, TimeSpan.FromMinutes(44),
         [new AudioTrack(1, "eng", "English", true)], [], []);
 
-    public void Dispose() => _dir.Dispose();
+    public void Dispose()
+    {
+        Context.UiState.Flush(TimeSpan.FromSeconds(5)); // a queued grid write must not hold a file in the folder
+        _dir.Dispose();
+    }
 }

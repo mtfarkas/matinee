@@ -49,10 +49,16 @@ public sealed class UiStateStore(string dataDirectory)
     /// <summary>Runs while the window closes, so it first gives queued grid writes a moment to land.</summary>
     public void SaveWindow(WindowPlacement placement)
     {
+        Flush(FlushTimeout);
+        Update(file => file with { Window = placement });
+    }
+
+    /// <summary>Waits up to <paramref name="timeout"/> for the queued grid writes; false if they're still running.</summary>
+    public bool Flush(TimeSpan timeout)
+    {
         Task tail;
         lock (_gate) tail = _tail;
-        tail.Wait(FlushTimeout);
-        Update(file => file with { Window = placement });
+        return tail.Wait(timeout);
     }
 
     /// <summary>Remembers a grid's choice at once (<see cref="QueryFor"/> returns it) and writes it in the background,
