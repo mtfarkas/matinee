@@ -34,7 +34,6 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         public Func<TimeSpan, bool> Fails { get; set; } = _ => false;
         public bool Auto { get; set; }
         public bool Disposed { get; private set; }
-        public long LastReadBytes => -1;
 
         public Task OpenAsync(CancellationToken ct)
         {

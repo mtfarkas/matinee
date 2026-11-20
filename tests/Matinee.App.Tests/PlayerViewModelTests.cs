@@ -651,7 +651,6 @@ public sealed class PlayerViewModelTests : IDisposable
     private sealed class NoFrames : Matinee.App.Playback.IFrameSource
     {
         public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
-        public long LastReadBytes => -1;
         public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
             Task.Delay(Timeout.Infinite, ct).ContinueWith<Core.Trickplay.VideoFrame>(_ => throw new OperationCanceledException(ct), ct);
         public bool Disposed { get; private set; }
@@ -772,7 +771,6 @@ public sealed class PlayerViewModelTests : IDisposable
     private sealed class StuckSource : Matinee.App.Playback.IFrameSource
     {
         public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
-        public long LastReadBytes => -1;
         public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
             new TaskCompletionSource<Core.Trickplay.VideoFrame>().Task; // a download that never ends, ignoring ct
         public ValueTask DisposeAsync() => new(new TaskCompletionSource().Task); // never finishes either
@@ -818,7 +816,6 @@ public sealed class PlayerViewModelTests : IDisposable
     private sealed class HeldFrames : Matinee.App.Playback.IFrameSource
     {
         private readonly System.Collections.Concurrent.ConcurrentDictionary<TimeSpan, TaskCompletionSource<Core.Trickplay.VideoFrame>> _pending = new();
-        public long LastReadBytes => -1;
         public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
 
         public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct)

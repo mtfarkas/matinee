@@ -12,9 +12,6 @@ public interface IFrameSource : IAsyncDisposable
     Task OpenAsync(CancellationToken ct);
 
     Task<VideoFrame> GetAsync(TimeSpan position, CancellationToken ct);
-
-    /// <summary>What the last frame cost to read, in bytes; -1 when unknown.</summary>
-    long LastReadBytes { get; }
 }
 
 /// <summary>

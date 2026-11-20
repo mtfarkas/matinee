@@ -18,8 +18,6 @@ public sealed class GrabberFrameSource(Func<MpvFrameGrabber> create, Uri stream,
     private Task? _open;
     private bool _disposed;
 
-    public long LastReadBytes => _grabber?.BytesRead ?? -1;
-
     public Task OpenAsync(CancellationToken ct) => Opened(out _).WaitAsync(ct);
 
     public async Task<VideoFrame> GetAsync(TimeSpan position, CancellationToken ct)
@@ -107,10 +105,7 @@ public sealed class ServerTileFrameSource(
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Lock _gate = new();
     private (int Index, ITileSheet Sheet)? _decoded;
-    private long _lastRead;
     private bool _disposed;
-
-    public long LastReadBytes => Interlocked.Read(ref _lastRead);
 
     /// <summary>Nothing to open: sheets are fetched when a thumbnail needs one.</summary>
     public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
@@ -126,7 +121,6 @@ public sealed class ServerTileFrameSource(
                 _jpegs[tileIndex] = fetch = server.GetTrickplayTileAsync(itemId, mediaSourceId, manifest.Width, tileIndex, _lifetime.Token);
         }
         var jpeg = await fetch.WaitAsync(ct).ConfigureAwait(false);
-        Interlocked.Exchange(ref _lastRead, jpeg.Length);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);

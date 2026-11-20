@@ -58,9 +58,6 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
     /// <summary>For tests: the underlying handle.</summary>
     internal MpvHandle Handle => _mpv;
 
-    /// <summary>mpv doesn't count the bytes its demuxer reads, so this is unknown (-1).</summary>
-    public long BytesRead => -1;
-
     public static MpvFrameGrabber Create(Action<string>? log = null)
     {
         var mpv = MpvHandle.Create();
