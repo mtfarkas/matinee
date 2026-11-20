@@ -70,4 +70,40 @@ public class UpdateCheckerTests
         var failed = Assert.IsType<CheckResult.Failed>(result);
         Assert.Equal("signature", failed.Reason);
     }
+
+    [Fact]
+    public async Task ATimeoutIsAFailureNotACancel()
+    {
+        var source = new TimeoutSource();
+
+        var result = await new UpdateChecker(source, "pem").CheckAsync(new AppVersion(0, 6, 0), "win-x64", CancellationToken.None);
+
+        Assert.IsType<CheckResult.Failed>(result);
+    }
+
+    [Fact]
+    public async Task ACallerCancelStillPropagates()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new UpdateChecker(new CancelSource(), "pem").CheckAsync(new AppVersion(0, 6, 0), "win-x64", cts.Token));
+    }
+
+    private sealed class TimeoutSource : IUpdateSource
+    {
+        public Task<byte[]> ReadAsync(string name, long maxBytes, CancellationToken ct) => throw new TaskCanceledException("timeout");
+
+        public Task DownloadAsync(string name, string destination, long expectedSize, IProgress<double>? progress, CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class CancelSource : IUpdateSource
+    {
+        public Task<byte[]> ReadAsync(string name, long maxBytes, CancellationToken ct) => throw new OperationCanceledException(ct);
+
+        public Task DownloadAsync(string name, string destination, long expectedSize, IProgress<double>? progress, CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
 }

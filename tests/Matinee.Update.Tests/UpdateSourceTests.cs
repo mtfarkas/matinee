@@ -176,4 +176,80 @@ public sealed class UpdateSourceTests : IDisposable
         Assert.IsType<HttpUpdateSource>(UpdateSources.Resolve(null, http));
         Assert.IsType<HttpUpdateSource>(UpdateSources.Resolve("", http));
     }
+
+    private sealed class UnknownLengthContent(byte[] body) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            stream.WriteAsync(body).AsTask();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = -1;
+            return false;
+        }
+    }
+
+    private static HttpUpdateSource Chunked(byte[] body)
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new UnknownLengthContent(body) });
+        return new HttpUpdateSource(new HttpClient(handler), new Uri("https://example.test/dl/"));
+    }
+
+    [Theory]
+    [InlineData(150_000, 100_000)]
+    [InlineData(50_000, 100_000)]
+    public async Task StreamedDownloadOfTheWrongSizeThrowsSizeAndLeavesNoFile(int actual, int expected)
+    {
+        var destination = Destination();
+
+        var e = await Assert.ThrowsAsync<UpdateCheckException>(() =>
+            Chunked(new byte[actual]).DownloadAsync("pkg.zip", destination, expected, null, CancellationToken.None));
+
+        Assert.Equal("size", e.Message);
+        Assert.False(File.Exists(destination));
+        Assert.False(File.Exists(destination + ".part"));
+    }
+
+    [Fact]
+    public async Task StreamedReadOverTheLimitThrowsSize()
+    {
+        var e = await Assert.ThrowsAsync<UpdateCheckException>(() =>
+            Chunked(new byte[5000]).ReadAsync("release.json", 1000, CancellationToken.None));
+
+        Assert.Equal("size", e.Message);
+    }
+
+    [Fact]
+    public async Task CancelMidStreamLeavesNoPart()
+    {
+        var body = new byte[500_000];
+        foreach (var source in Sources(body))
+        {
+            using var cts = new CancellationTokenSource();
+            var destination = Destination();
+            var progress = new SyncProgress(_ =>
+            {
+                Assert.True(File.Exists(destination + ".part"));
+                cts.Cancel();
+            });
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                source.DownloadAsync("pkg.zip", destination, body.Length, progress, cts.Token));
+
+            Assert.False(File.Exists(destination));
+            Assert.False(File.Exists(destination + ".part"));
+        }
+    }
+
+    [Fact]
+    public async Task HttpSourceRejectsAnEmptyOrDotName()
+    {
+        var source = new HttpUpdateSource(new HttpClient(new StubHandler(_ => Bytes([1]))), new Uri("https://example.test/dl/"));
+
+        foreach (var name in new[] { "", ".", ".." })
+        {
+            var e = await Assert.ThrowsAsync<UpdateCheckException>(() => source.ReadAsync(name, 100, CancellationToken.None));
+            Assert.Equal("name", e.Message);
+        }
+    }
 }

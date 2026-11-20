@@ -34,7 +34,7 @@ public sealed class UpdateChecker(IUpdateSource source, string publicKeyPem)
                 return new CheckResult.UpToDate(current);
             return new CheckResult.Available(manifest, package, json, signature);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
@@ -42,7 +42,7 @@ public sealed class UpdateChecker(IUpdateSource source, string publicKeyPem)
         {
             return new CheckResult.Failed(e.Message);
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException)
         {
             return new CheckResult.Failed(e.Message);
         }
