@@ -172,7 +172,7 @@ public sealed class UpdateFlowTests : IDisposable
     }
 
     [Fact]
-    public void AsksAboutOtherWindowsAtOnceAndWaitsBrieflyAfterRetry()
+    public void AsksAboutOtherWindowsWithinSecondsAndWaitsBrieflyAfterRetry()
     {
         var args = Release("0.7.0");
         _fake.Running.Add(77);
@@ -191,11 +191,13 @@ public sealed class UpdateFlowTests : IDisposable
         var code = UpdateFlow.RunUpdate(args, Host);
 
         Assert.Equal(0, code);
-        // Only the app that handed over is waited for (up to 30 s) before the first question; the other window isn't.
-        Assert.Equal(1, waitsBeforeFirstAsk);
+        // The app that handed over gets up to 30 s; the other window only a few seconds before the first question.
         Assert.Equal((4242, UpdateFlow.ExitWait), _fake.Waits[0]);
-        // After Retry, the other window gets at most a few seconds before the question comes back.
-        var afterRetry = _fake.Waits.Skip(1).ToList();
+        Assert.Equal(2, waitsBeforeFirstAsk);
+        Assert.Equal(77, _fake.Waits[1].Pid);
+        Assert.True(_fake.Waits[1].Timeout <= UpdateFlow.RetryWait);
+        // After Retry, the same few seconds before the question comes back.
+        var afterRetry = _fake.Waits.Skip(2).ToList();
         Assert.Contains(afterRetry, w => w.Pid == 77);
         Assert.All(afterRetry, w => Assert.True(w.Timeout <= UpdateFlow.RetryWait));
         Assert.Equal(2, _fake.Retries.Count);
@@ -422,6 +424,8 @@ public sealed class UpdateFlowTests : IDisposable
         AssertOldVersionInPlace();
         Assert.Equal([Exe, Exe], _fake.Started);
         Assert.Single(_fake.Errors);
+        // The new version's start, then the message, then the previous version: the user knows why before it appears.
+        Assert.Equal(["start", "error", "start"], _fake.Order);
         Assert.True(Directory.Exists(Path.Combine(Data, "updates")));
         Assert.Empty(_fake.VersionUpdates);
     }

@@ -44,7 +44,14 @@ internal sealed class FakeHost : IUpdaterUi, IProcesses, IElevation, IShellInteg
         };
 
     public IProgressWindow Progress(string title, string text) => ProgressThrows is { } e ? throw e : new FakeProgress();
-    public void Error(string title, string text) => Errors.Add((title, text));
+    /// <summary>Error dialogs and starts, in the order they happened.</summary>
+    public List<string> Order { get; } = [];
+
+    public void Error(string title, string text)
+    {
+        Errors.Add((title, text));
+        Order.Add("error");
+    }
 
     public bool AskRetry(string title, string text)
     {
@@ -86,6 +93,7 @@ internal sealed class FakeHost : IUpdaterUi, IProcesses, IElevation, IShellInteg
     public LaunchOutcome StartAndWatch(string exe, TimeSpan watch)
     {
         Started.Add(exe);
+        Order.Add("start");
         return Launches.Count > 0 ? Launches.Dequeue() : LaunchOutcome.Started;
     }
 

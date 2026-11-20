@@ -187,28 +187,23 @@ public static class UpdateFlow
 
     /// <summary>
     /// Waits for the app that handed over (<paramref name="pid"/>), up to <see cref="ExitWait"/>. Any other Matinee
-    /// still running from the folder is asked about at once (Retry / Cancel) rather than waited for, since nothing else
-    /// is on screen meanwhile; after Retry they get <see cref="RetryWait"/> to close before it asks again. False when
-    /// cancelled. Never kills anything.
+    /// still running from the folder gets at most <see cref="RetryWait"/> to close (it may just be finishing its exit)
+    /// before it's asked about (Retry / Cancel), and the same again after each Retry; nothing else is on screen while
+    /// it waits, so it never waits the full 30 s for them. False when cancelled. Never kills anything.
     /// </summary>
     internal static bool WaitForMatinee(int? pid, string install, UpdaterHost h)
     {
         if (pid is int own) h.Processes.WaitForExit(own, ExitWait);
-        var retried = false;
         while (true)
         {
-            if (retried)
+            var clock = Stopwatch.StartNew();
+            foreach (var other in h.Processes.RunningFrom(install, ExeName))
             {
-                var clock = Stopwatch.StartNew();
-                foreach (var other in h.Processes.RunningFrom(install, ExeName))
-                {
-                    var left = RetryWait - clock.Elapsed;
-                    h.Processes.WaitForExit(other, left > TimeSpan.Zero ? left : TimeSpan.Zero);
-                }
+                var left = RetryWait - clock.Elapsed;
+                h.Processes.WaitForExit(other, left > TimeSpan.Zero ? left : TimeSpan.Zero);
             }
             if (h.Processes.RunningFrom(install, ExeName).Count == 0) return true;
             if (!h.Ui.AskRetry(Title, "Close the other Matinee windows to finish updating.")) return false;
-            retried = true;
         }
     }
 
@@ -316,8 +311,10 @@ public static class UpdateFlow
         }
         else if (restored)
         {
-            h.Processes.StartAndWatch(Path.Combine(install, ExeName), StartWatch);
+            // The message first: starting the previous version takes the start watch's few seconds, and the user
+            // should know why it's the old version before it appears.
             h.Ui.Error(Title, $"Matinee {version} didn't start, so the previous version was put back.");
+            h.Processes.StartAndWatch(Path.Combine(install, ExeName), StartWatch);
         }
         else
         {

@@ -42,6 +42,8 @@ internal sealed class WindowsProcesses : IProcesses
         {
             using (process)
             {
+                // A process that has exited can still be listed while something holds a handle to it: not running.
+                if (HasExited(process)) continue;
                 if (ImagePath(process.Id) is { } path && string.Equals(FullPathOrSelf(path), exe, StringComparison.OrdinalIgnoreCase))
                     found.Add(process.Id);
             }
