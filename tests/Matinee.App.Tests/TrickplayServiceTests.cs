@@ -156,7 +156,8 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _source.Complete(a);
         await Eventually(() => _source.Requests.Contains(b), "grab B");
         Assert.DoesNotContain(_ready, r => r.Exact && r.Frame.Position == a);
-        Assert.Equal(a, _service!.Nearest(b)!.Position); // A is kept, as a nearby frame
+        Assert.Null(_service!.Nearest(b)); // A is kept, but 45 minutes away is not "nearby"
+        Assert.Equal(a, _service.Nearest(a + TimeSpan.FromSeconds(30))!.Position);
 
         _source.Complete(b);
         await Eventually(() => _ready.Any(r => r.Exact && r.Frame.Position == b), "B shown as exact");
@@ -282,5 +283,21 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         await Eventually(() => _source.Requests.Count >= 30, "30 coarse grabs");
         await Settle();
         Assert.Equal(30, _source.Requests.Count);
+    }
+
+    [Fact]
+    public async Task OnlyAFrameCloseToTheHoverIsOfferedAsNearby()
+    {
+        Start(coarse: false);
+        var intro = TimeSpan.FromSeconds(40);
+        Hover(intro);
+        await Eventually(() => _source.Requests.Contains(intro), "the intro grab");
+        _source.Complete(intro);
+        await Eventually(() => _ready.Any(r => r.Frame.Position == intro), "the intro frame");
+
+        // A two-hour film: background frames are a minute apart, so a minute away still counts as close.
+        Assert.Equal(intro, _service!.Nearest(intro + TimeSpan.FromSeconds(60))!.Position);
+        Assert.Null(_service.Nearest(intro + TimeSpan.FromSeconds(61)));
+        Assert.Null(_service.Nearest(TimeSpan.FromMinutes(60))); // the middle of the film never shows the intro
     }
 }

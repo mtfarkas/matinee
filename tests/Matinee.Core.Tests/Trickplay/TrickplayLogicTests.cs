@@ -86,6 +86,16 @@ public class FrameStoreTests
     }
 
     [Fact]
+    public void NearestIgnoresFramesBeyondTheLimit()
+    {
+        var store = new FrameStore(10_000);
+        store.Add(Frame(10), coarse: true);
+
+        Assert.Equal(TimeSpan.FromSeconds(10), store.Nearest(TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(30))!.Position);
+        Assert.Null(store.Nearest(TimeSpan.FromSeconds(41), TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
     public void NearestOnEmptyIsNull() => Assert.Null(new FrameStore(1000).Nearest(TimeSpan.FromSeconds(5)));
 
     [Fact]

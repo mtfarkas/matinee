@@ -21,7 +21,9 @@ public interface IFrameSource : IAsyncDisposable
 public sealed class TrickplayService : IAsyncDisposable
 {
     private const long FrameBudgetBytes = 40L * 1024 * 1024, ReadBudgetBytes = 300L * 1024 * 1024, UnknownReadBytes = 1024 * 1024;
-    private const int MinCoarseFrames = 30;
+    private const int MinCoarseFrames = 30, CoarseFrames = 120;
+    private static readonly TimeSpan MinNearby = TimeSpan.FromSeconds(30);
+    private readonly TimeSpan _nearby;
     private static readonly TimeSpan BufferThreshold = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan SlowFrame = TimeSpan.FromSeconds(1.5);
     private static readonly TimeSpan HoverDebounce = TimeSpan.FromMilliseconds(100);
@@ -61,6 +63,7 @@ public sealed class TrickplayService : IAsyncDisposable
         _cacheFull = cacheFull;
         _log = log;
         _estimatedFrameBytes = estimatedFrameBytes ?? UnknownReadBytes;
+        _nearby = duration / CoarseFrames > MinNearby ? duration / CoarseFrames : MinNearby;
         player.StateChanged += OnPlayerState;
     }
 
@@ -95,8 +98,10 @@ public sealed class TrickplayService : IAsyncDisposable
         }
     }
 
-    /// <summary>The closest frame made so far, or null.</summary>
-    public VideoFrame? Nearest(TimeSpan position) => _store.Nearest(position);
+    /// <summary>The closest frame made so far, or null when none is close: a frame from another part of the video
+    /// (the intro, while hovering the middle) would be shown as if it were this spot. Close means within one gap of
+    /// the background pass (the duration / 120), and never less than 30 s.</summary>
+    public VideoFrame? Nearest(TimeSpan position) => _store.Nearest(position, _nearby);
 
     private bool IsNewestHover(long id)
     {

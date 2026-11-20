@@ -80,10 +80,15 @@ public sealed class FrameStore(long budgetBytes)
         }
     }
 
-    public VideoFrame? Nearest(TimeSpan position)
+    /// <summary>The closest frame, or null; with <paramref name="within"/>, only a frame at most that far away.</summary>
+    public VideoFrame? Nearest(TimeSpan position, TimeSpan? within = null)
     {
         lock (_gate)
-            return _frames.Count == 0 ? null : _frames.MinBy(f => (f.Frame.Position - position).Duration()).Frame;
+        {
+            if (_frames.Count == 0) return null;
+            var nearest = _frames.MinBy(f => (f.Frame.Position - position).Duration()).Frame;
+            return within is { } limit && (nearest.Position - position).Duration() > limit ? null : nearest;
+        }
     }
 
     /// <summary>A frame for (about) this position is already here.</summary>
