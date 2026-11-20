@@ -59,6 +59,9 @@ public sealed class FakeMediaServer : IMediaServer
     public Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct) =>
         Run(nameof(GetSegmentsAsync), itemId, () => Segments(itemId), ct);
 
+    public Task SetPlayedAsync(string itemId, bool played, CancellationToken ct) => Run(nameof(SetPlayedAsync), $"{itemId}, {played}", () => 0, ct);
+    public Task SetFavoriteAsync(string itemId, bool favorite, CancellationToken ct) => Run(nameof(SetFavoriteAsync), $"{itemId}, {favorite}", () => 0, ct);
+
     public Task ReportPlaybackStartAsync(PlaybackReport report, CancellationToken ct) => Report(nameof(ReportPlaybackStartAsync), report, ct);
     public Task ReportPlaybackProgressAsync(PlaybackReport report, CancellationToken ct) => Report(nameof(ReportPlaybackProgressAsync), report, ct);
     public Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken ct) => Report(nameof(ReportPlaybackStoppedAsync), report, ct);

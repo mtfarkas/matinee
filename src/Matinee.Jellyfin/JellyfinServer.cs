@@ -115,6 +115,21 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
 
     public Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken ct) => ReportAsync("Sessions/Playing/Stopped", report, ct);
 
+    /// <summary>For a series or season Jellyfin marks every episode in it.</summary>
+    public Task SetPlayedAsync(string itemId, bool played, CancellationToken ct) =>
+        SendUserDataAsync(played, $"UserPlayedItems/{Esc(itemId)}?userId={UserId}", ct);
+
+    public Task SetFavoriteAsync(string itemId, bool favorite, CancellationToken ct) =>
+        SendUserDataAsync(favorite, $"UserFavoriteItems/{Esc(itemId)}?userId={UserId}", ct);
+
+    /// <summary>POST sets the flag, DELETE clears it.</summary>
+    private async Task SendUserDataAsync(bool on, string relative, CancellationToken ct)
+    {
+        using var request = JellyfinHttp.Request(on ? HttpMethod.Post : HttpMethod.Delete, session.ServerUri, relative, client,
+            session.AccessToken);
+        await JellyfinHttp.SendAsync(http, request, ct).ConfigureAwait(false);
+    }
+
     private async Task ReportAsync(string relative, PlaybackReport report, CancellationToken ct)
     {
         var body = JellyfinHttp.Json(ItemMapper.ToReportDto(report), JellyfinJsonContext.Default.PlaybackReportDto);
