@@ -54,6 +54,8 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
 | M | Mute |
 | F, F11, double-click | Fullscreen |
 | Esc | Close a menu, then leave fullscreen, then stop playback |
+| Z / X | Subtitles 100 ms earlier / later (for this video) |
+| Ctrl+Z / Ctrl+X | Audio 100 ms earlier / later (for this video) |
 
 A single click on the video never pauses.
 

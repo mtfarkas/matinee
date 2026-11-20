@@ -491,4 +491,69 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Equal(1, closed);
         Assert.Equal(1, _player.DisposeCount);
     }
+
+    [Fact]
+    public async Task SubtitleDelayStepsAndShowsNotice()
+    {
+        var vm = await Started();
+
+        vm.HandleKey(Key.X, KeyModifiers.None);
+        vm.HandleKey(Key.X, KeyModifiers.None);
+        Assert.Equal(TimeSpan.FromMilliseconds(200), _player.SubtitleDelay);
+        Assert.Equal("Subtitle delay +200 ms", vm.Notice);
+
+        vm.HandleKey(Key.Z, KeyModifiers.None);
+        vm.HandleKey(Key.Z, KeyModifiers.None);
+        Assert.Equal("Subtitle delay 0 ms", vm.Notice);
+        vm.HandleKey(Key.Z, KeyModifiers.None);
+        Assert.Equal(TimeSpan.FromMilliseconds(-100), _player.SubtitleDelay);
+        Assert.Equal("Subtitle delay −100 ms", vm.Notice);
+    }
+
+    [Fact]
+    public async Task AudioDelayUsesControl()
+    {
+        var vm = await Started();
+
+        vm.HandleKey(Key.Z, KeyModifiers.Control);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(-100), _player.AudioDelay);
+        Assert.Equal(TimeSpan.Zero, _player.SubtitleDelay);
+        Assert.Equal("Audio delay −100 ms", vm.Notice);
+    }
+
+    [Fact]
+    public async Task NoticeFadesAfterAboutOneAndAHalfSeconds()
+    {
+        var vm = await Started();
+        vm.HandleKey(Key.X, KeyModifiers.None);
+
+        _time.Advance(TimeSpan.FromMilliseconds(1400));
+        Assert.NotNull(vm.Notice);
+        vm.HandleKey(Key.X, KeyModifiers.None); // a repeat press restarts the fade
+        _time.Advance(TimeSpan.FromMilliseconds(1400));
+        Assert.Equal("Subtitle delay +200 ms", vm.Notice);
+        _time.Advance(TimeSpan.FromMilliseconds(200));
+        Assert.Null(vm.Notice);
+    }
+
+    [Fact]
+    public async Task DelaysResetOnNextEpisode()
+    {
+        var vm = await Started();
+        vm.HandleKey(Key.X, KeyModifiers.None);
+        vm.HandleKey(Key.X, KeyModifiers.Control);
+        Emit(s => s with { Position = TimeSpan.FromMinutes(24), Duration = TimeSpan.FromMinutes(24) });
+        _player.RaiseEnded();
+        await Task.Yield();
+        _time.Advance(TimeSpan.FromSeconds(10)); // autoplay countdown
+        await Task.Yield();
+        Assert.Equal(2, _player.Loads.Count);
+
+        vm.HandleKey(Key.X, KeyModifiers.None);
+        vm.HandleKey(Key.X, KeyModifiers.Control);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(100), _player.SubtitleDelay);
+        Assert.Equal(TimeSpan.FromMilliseconds(100), _player.AudioDelay);
+    }
 }

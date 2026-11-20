@@ -29,4 +29,21 @@ public class PlayerKeysTests
         Assert.Null(PlayerKeys.Map(Key.F, KeyModifiers.Control));
         Assert.Null(PlayerKeys.Map(Key.Right, KeyModifiers.Alt));
     }
+
+    [Theory]
+    [InlineData(Key.Z, KeyModifiers.None, PlayerCommand.SubtitleDelayDown)]
+    [InlineData(Key.X, KeyModifiers.None, PlayerCommand.SubtitleDelayUp)]
+    [InlineData(Key.Z, KeyModifiers.Control, PlayerCommand.AudioDelayDown)]
+    [InlineData(Key.X, KeyModifiers.Control, PlayerCommand.AudioDelayUp)]
+    public void DelayKeysMap(Key key, KeyModifiers modifiers, PlayerCommand expected) =>
+        Assert.Equal(expected, PlayerKeys.Map(key, modifiers));
+
+    [Fact]
+    public void OtherModifiersOnDelayKeysAreUnmapped()
+    {
+        Assert.Null(PlayerKeys.Map(Key.Z, KeyModifiers.Shift));
+        Assert.Null(PlayerKeys.Map(Key.X, KeyModifiers.Alt));
+        Assert.Null(PlayerKeys.Map(Key.X, KeyModifiers.Control | KeyModifiers.Shift));
+        Assert.Null(PlayerKeys.Map(Key.M, KeyModifiers.Control));
+    }
 }

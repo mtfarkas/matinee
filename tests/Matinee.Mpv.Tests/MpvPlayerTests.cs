@@ -289,4 +289,20 @@ public sealed class MpvPlayerTests : IDisposable
         Assert.True(shortened.Destroyed);
         Assert.True(regular.Destroyed);
     }
+
+    [Fact]
+    public async Task LoadResetsDelays()
+    {
+        await using var player = CreatePlayer();
+        await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
+        player.SetSubtitleDelay(TimeSpan.FromMilliseconds(500));
+        player.SetAudioDelay(TimeSpan.FromMilliseconds(-300));
+        await Eventually(() => player.Handle.GetDouble("sub-delay") is 0.5, "sub-delay set");
+        Assert.Equal(-0.3, player.Handle.GetDouble("audio-delay")!.Value, 3);
+
+        await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
+
+        Assert.Equal(0, player.Handle.GetDouble("sub-delay"));
+        Assert.Equal(0, player.Handle.GetDouble("audio-delay"));
+    }
 }

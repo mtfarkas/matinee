@@ -148,6 +148,13 @@
       </Border>
     </StackPanel>
 
+    <!-- "Subtitle delay +200 ms": near the top, even with the controls hidden; fades on its own. -->
+    <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,88,0,0" IsHitTestVisible="False"
+            Background="#99000000" CornerRadius="{DynamicResource ControlRadius}" Padding="14,7"
+            IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <TextBlock Classes="onVideo" Text="{Binding Notice}" />
+    </Border>
+
     <!-- Skip intro / credits: shown for the whole segment, even with the controls hidden. -->
     <Button Classes="accent" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,32,128"
             IsVisible="{Binding SkipLabel, Converter={x:Static ObjectConverters.IsNotNull}}" Command="{Binding SkipCommand}">

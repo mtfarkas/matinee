@@ -170,6 +170,10 @@ public sealed partial class PlayerViewModel : ObservableObject
             case PlayerCommand.ToggleFullscreen: ToggleFullscreen(); break;
             case PlayerCommand.Escape: Escape(); break;
             case PlayerCommand.Back: PendingClose = CloseAsync(); break;
+            case PlayerCommand.SubtitleDelayDown: ShiftSubtitleDelay(-1); break;
+            case PlayerCommand.SubtitleDelayUp: ShiftSubtitleDelay(1); break;
+            case PlayerCommand.AudioDelayDown: ShiftAudioDelay(-1); break;
+            case PlayerCommand.AudioDelayUp: ShiftAudioDelay(1); break;
             default: return false;
         }
         return true;
@@ -258,6 +262,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     private async Task CloseOnceAsync(string? failure)
     {
         _hideTimer?.Dispose();
+        _noticeTimer?.Dispose();
         if (_session is not null) await _session.StopAsync();
         if (_player is not null)
         {
@@ -393,11 +398,65 @@ public sealed partial class PlayerViewModel : ObservableObject
         if (!KeepControls) ControlsVisible = false;
     }
 
+    // ---- Subtitle and audio delay ----
+
+    private static readonly TimeSpan DelayStep = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan NoticeFor = TimeSpan.FromMilliseconds(1500);
+    private TimeSpan _subtitleDelay, _audioDelay;
+    private string? _delayItemId;
+    private ITimer? _noticeTimer;
+
+    /// <summary>A short line over the video ("Subtitle delay +200 ms"), shown even while the controls are hidden.</summary>
+    [ObservableProperty]
+    public partial string? Notice { get; private set; }
+
+    private void ShiftSubtitleDelay(int steps)
+    {
+        _subtitleDelay += DelayStep * steps;
+        _player?.SetSubtitleDelay(_subtitleDelay);
+        ShowNotice($"Subtitle delay {DelayLabel(_subtitleDelay)}");
+    }
+
+    private void ShiftAudioDelay(int steps)
+    {
+        _audioDelay += DelayStep * steps;
+        _player?.SetAudioDelay(_audioDelay);
+        ShowNotice($"Audio delay {DelayLabel(_audioDelay)}");
+    }
+
+    /// <summary>"+200 ms", "0 ms", "−100 ms" (a real minus sign).</summary>
+    private static string DelayLabel(TimeSpan delay)
+    {
+        var ms = (int)Math.Round(delay.TotalMilliseconds);
+        return ms switch
+        {
+            > 0 => $"+{ms} ms",
+            < 0 => $"−{-ms} ms",
+            _ => "0 ms",
+        };
+    }
+
+    private void ShowNotice(string text)
+    {
+        Notice = text;
+        _noticeTimer?.Dispose();
+        _noticeTimer = _time.CreateTimer(_ => _post(() => Notice = null), null, NoticeFor, Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>A new file starts with no delay (the player resets mpv's on every load).</summary>
+    private void ResetDelaysFor(string itemId)
+    {
+        if (itemId == _delayItemId) return;
+        _delayItemId = itemId;
+        _subtitleDelay = _audioDelay = TimeSpan.Zero;
+    }
+
     // ---- From the session ----
 
     private void OnSessionChanged()
     {
         if (_session is null) return;
+        ResetDelaysFor(_session.Current.Item.Id);
         ShowItem(_session.Current);
         Tracks.Show(_session.Tracks);
         SkipLabel = _session.ActiveSegment?.Kind switch
