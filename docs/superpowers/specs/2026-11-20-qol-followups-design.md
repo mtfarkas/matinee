@@ -43,7 +43,7 @@ both notes end with nothing open.
    4. saving a grid's sort/filter no longer writes synchronously on the UI thread;
    5. the hidden mpv drains all pending events per idle wake-up;
    6. `MpvFrameGrabber.Destroy()` is covered by the 5 s bound;
-   7. the collection index is invalidated (by goal 2's refresh, and by an item page's Retry);
+   7. the collection index is invalidated by goal 2's refresh (not by Retry, which also runs after every video);
    8. closing while minimized keeps "maximized" if the window was maximized before; the mixed-DPI drift is checked;
    9. the sort `ComboBox` stops using `ReflectionBinding`;
    10. hub unsubscription no longer depends on a page calling `base.OnClosed()` (sealed, with a separate hook);
