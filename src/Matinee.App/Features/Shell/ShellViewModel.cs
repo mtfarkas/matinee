@@ -18,12 +18,24 @@ namespace Matinee.App.Features.Shell;
 public sealed partial class RailItem(string label, string iconKey, Func<PageViewModel> create, MediaLibrary? library = null)
     : ObservableObject
 {
-    public string Label { get; } = label;
-    public string IconKey { get; } = iconKey;
+    [ObservableProperty]
+    public partial string Label { get; private set; } = label;
+
+    [ObservableProperty]
+    public partial string IconKey { get; private set; } = iconKey;
+
     public Func<PageViewModel> Create { get; } = create;
 
     /// <summary>The library a library entry opens; null for Home, Search and Settings.</summary>
-    public MediaLibrary? Library { get; } = library;
+    public MediaLibrary? Library { get; private set; } = library;
+
+    /// <summary>The server renamed the library (or changed its type): same entry, so it stays selected.</summary>
+    internal void Update(MediaLibrary library, string iconKey)
+    {
+        Library = library;
+        Label = library.Name;
+        IconKey = iconKey;
+    }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -134,7 +146,11 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
             if (item.Library is { } library) existing.TryAdd(library.Id, item);
         var wanted = new List<RailItem>();
         foreach (var library in libraries.DistinctBy(l => l.Id))
-            wanted.Add(existing.GetValueOrDefault(library.Id) ?? LibraryItem(library));
+        {
+            if (existing.GetValueOrDefault(library.Id) is not { } item) item = LibraryItem(library);
+            else if (item.Library != library) item.Update(library, IconFor(library));
+            wanted.Add(item);
+        }
 
         foreach (var stale in existing.Values.Except(wanted)) Rail.Remove(stale);
         for (var i = 0; i < wanted.Count; i++)
@@ -238,15 +254,19 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         }
     });
 
-    private RailItem LibraryItem(MediaLibrary library) => new(
-        library.Name,
-        library.Kind switch
-        {
-            LibraryKind.Movies => "IconMovies",
-            LibraryKind.Shows => "IconShows",
-            LibraryKind.Collections => "IconCollections",
-            _ => "IconFolder",
-        },
-        () => new LibraryViewModel(library, _context, this),
-        library);
+    private RailItem LibraryItem(MediaLibrary library)
+    {
+        RailItem? item = null;
+        // Reads the entry's library when the page opens, so a rename (Refresh) reaches pages opened after it.
+        item = new RailItem(library.Name, IconFor(library), () => new LibraryViewModel(item!.Library!, _context, this), library);
+        return item;
+    }
+
+    private static string IconFor(MediaLibrary library) => library.Kind switch
+    {
+        LibraryKind.Movies => "IconMovies",
+        LibraryKind.Shows => "IconShows",
+        LibraryKind.Collections => "IconCollections",
+        _ => "IconFolder",
+    };
 }

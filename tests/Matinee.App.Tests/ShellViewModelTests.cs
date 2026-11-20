@@ -296,4 +296,25 @@ public sealed class ShellViewModelTests : IDisposable
 
         Assert.Equal(["Anime"], (await _f.Context.Collections.ContainingAsync("m1", CancellationToken.None)).Select(c => c.Name));
     }
+
+    [Fact]
+    public async Task ReloadAllRenamesALibraryAndKeepsItSelected()
+    {
+        _f.Server.Libraries = [MoviesLib];
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+        var entry = shell.Rail.Single(r => r.Label == "Movies");
+        shell.Selected = entry;
+        var page = shell.Pages.Current;
+
+        _f.Server.Libraries = [MoviesLib with { Name = "Films" }];
+        await shell.ReloadAllCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Home", "Films", "Search"], shell.Rail.Select(r => r.Label));
+        Assert.Same(entry, shell.Selected);
+        Assert.Same(page, shell.Pages.Current);
+        Assert.Equal("Films", entry.Library!.Name);
+        shell.Pages.Reset(entry.Create()); // a page opened from the entry from now on uses the new name
+        Assert.Equal("Films", Assert.IsType<Features.Library.LibraryViewModel>(shell.Pages.Current).Title);
+    }
 }
