@@ -7,8 +7,7 @@ internal static class ItemMapper
 {
     // Library types the v1 player doesn't support are hidden from the rail.
     private static readonly HashSet<string> UnsupportedCollections =
-        // boxsets: v1 has no collection screen, and its BoxSet items would open as an empty grid.
-        new(["music", "photos", "musicvideos", "books", "livetv", "playlists", "boxsets"], StringComparer.OrdinalIgnoreCase);
+        new(["music", "photos", "musicvideos", "books", "livetv", "playlists"], StringComparer.OrdinalIgnoreCase);
 
     public static MediaLibrary? ToLibrary(ItemDto dto)
     {
@@ -18,6 +17,7 @@ internal static class ItemMapper
         {
             "movies" => LibraryKind.Movies,
             "tvshows" => LibraryKind.Shows,
+            "boxsets" => LibraryKind.Collections,
             _ => LibraryKind.Other,
         };
         return new MediaLibrary(dto.Id, dto.Name ?? "", kind);
@@ -43,7 +43,8 @@ internal static class ItemMapper
             dto.UserData?.Played ?? false,
             Poster(dto, kind),
             Landscape(dto, kind),
-            Backdrop(dto));
+            Backdrop(dto),
+            dto.UserData?.IsFavorite ?? false);
     }
 
     public static IReadOnlyList<MediaItem> ToItems(IEnumerable<ItemDto>? dtos) => dtos?.Select(ToItem).ToList() ?? [];
@@ -122,8 +123,20 @@ internal static class ItemMapper
             TimeSpan.FromTicks(dto.RunTimeTicks ?? source.RunTimeTicks ?? 0),
             audio,
             subtitles,
-            chapters);
+            chapters,
+            Trickplay(dto, source.Id));
     }
+
+    /// <summary>The playing source's trickplay entry with the width closest to the 320 px previews.</summary>
+    private static Core.Trickplay.TrickplayManifest? Trickplay(ItemDto dto, string sourceId)
+    {
+        if (dto.Trickplay?.GetValueOrDefault(sourceId) is not { Count: > 0 } widths) return null;
+        var info = widths.Values.MinBy(i => Math.Abs(i.Width - PreviewWidth))!;
+        return new Core.Trickplay.TrickplayManifest(info.Width, info.Height, info.TileWidth, info.TileHeight, info.ThumbnailCount,
+            TimeSpan.FromMilliseconds(info.Interval));
+    }
+
+    private const int PreviewWidth = 320;
 
     public static SkipSegment? ToSegment(MediaSegmentDto dto)
     {
@@ -181,6 +194,7 @@ internal static class ItemMapper
         "Series" => MediaItemKind.Series,
         "Season" => MediaItemKind.Season,
         "Episode" => MediaItemKind.Episode,
+        "BoxSet" => MediaItemKind.Collection,
         _ => MediaItemKind.Other,
     };
 }

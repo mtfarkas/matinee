@@ -1,3 +1,4 @@
+using Matinee.App.Platform;
 using Avalonia.Input;
 using Matinee.App.Features.Player;
 using Matinee.Core;
@@ -490,5 +491,368 @@ public sealed class PlayerViewModelTests : IDisposable
 
         Assert.Equal(1, closed);
         Assert.Equal(1, _player.DisposeCount);
+    }
+
+    [Fact]
+    public async Task SubtitleDelayStepsAndShowsNotice()
+    {
+        var vm = await Started();
+
+        vm.HandleKey(Key.X, KeyModifiers.None);
+        vm.HandleKey(Key.X, KeyModifiers.None);
+        Assert.Equal(TimeSpan.FromMilliseconds(200), _player.SubtitleDelay);
+        Assert.Equal("Subtitle delay +200 ms", vm.Notice);
+
+        vm.HandleKey(Key.Z, KeyModifiers.None);
+        vm.HandleKey(Key.Z, KeyModifiers.None);
+        Assert.Equal("Subtitle delay 0 ms", vm.Notice);
+        vm.HandleKey(Key.Z, KeyModifiers.None);
+        Assert.Equal(TimeSpan.FromMilliseconds(-100), _player.SubtitleDelay);
+        Assert.Equal("Subtitle delay −100 ms", vm.Notice);
+    }
+
+    [Fact]
+    public async Task AudioDelayUsesControl()
+    {
+        var vm = await Started();
+
+        vm.HandleKey(Key.Z, KeyModifiers.Control);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(-100), _player.AudioDelay);
+        Assert.Equal(TimeSpan.Zero, _player.SubtitleDelay);
+        Assert.Equal("Audio delay −100 ms", vm.Notice);
+    }
+
+    [Fact]
+    public async Task NoticeFadesAfterAboutOneAndAHalfSeconds()
+    {
+        var vm = await Started();
+        vm.HandleKey(Key.X, KeyModifiers.None);
+
+        _time.Advance(TimeSpan.FromMilliseconds(1400));
+        Assert.NotNull(vm.Notice);
+        vm.HandleKey(Key.X, KeyModifiers.None); // a repeat press restarts the fade
+        _time.Advance(TimeSpan.FromMilliseconds(1400));
+        Assert.Equal("Subtitle delay +200 ms", vm.Notice);
+        _time.Advance(TimeSpan.FromMilliseconds(200));
+        Assert.Null(vm.Notice);
+    }
+
+    [Fact]
+    public async Task DelaysResetOnNextEpisode()
+    {
+        var vm = await Started();
+        vm.HandleKey(Key.X, KeyModifiers.None);
+        vm.HandleKey(Key.X, KeyModifiers.Control);
+        Emit(s => s with { Position = TimeSpan.FromMinutes(24), Duration = TimeSpan.FromMinutes(24) });
+        _player.RaiseEnded();
+        await Task.Yield();
+        _time.Advance(TimeSpan.FromSeconds(10)); // autoplay countdown
+        await Task.Yield();
+        Assert.Equal(2, _player.Loads.Count);
+
+        vm.HandleKey(Key.X, KeyModifiers.None);
+        vm.HandleKey(Key.X, KeyModifiers.Control);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(100), _player.SubtitleDelay);
+        Assert.Equal(TimeSpan.FromMilliseconds(100), _player.AudioDelay);
+    }
+
+    private sealed class RecordingKeepAwake : IKeepAwake
+    {
+        public List<bool> Calls { get; } = [];
+        public bool? Last => Calls.Count == 0 ? null : Calls[^1];
+        public void Set(bool awake) => Calls.Add(awake);
+    }
+
+    private PlayerViewModel Vm(RecordingKeepAwake keepAwake, MediaItem? item = null)
+    {
+        item ??= E1;
+        var request = new PlayRequest(item, Source(item.Id), new TrackSelection(1, 3), TimeSpan.Zero);
+        return new PlayerViewModel(
+            request,
+            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
+                _memory, _settings.Load, _time, a => a()),
+            _settings, _time, a => a())
+        {
+            KeepAwake = keepAwake,
+        };
+    }
+
+    [Fact]
+    public async Task AwakeWhilePlaying()
+    {
+        var awake = new RecordingKeepAwake();
+        var vm = Vm(awake);
+
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        Assert.True(awake.Last);
+    }
+
+    [Fact]
+    public async Task ReleasedOnPause()
+    {
+        var awake = new RecordingKeepAwake();
+        var vm = Vm(awake);
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        Emit(s => s with { IsPaused = true });
+
+        Assert.False(awake.Last);
+    }
+
+    [Fact]
+    public async Task ReleasedOnClose()
+    {
+        var awake = new RecordingKeepAwake();
+        var vm = Vm(awake);
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        await vm.CloseAsync();
+
+        Assert.False(awake.Last);
+    }
+
+    [Fact]
+    public async Task ReleasedWhenTheFileFails()
+    {
+        var awake = new RecordingKeepAwake();
+        var vm = Vm(awake);
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        _player.RaiseFailed("The stream stopped.");
+        await vm.PendingClose!;
+
+        Assert.False(awake.Last);
+    }
+
+    [Fact]
+    public async Task NotRequestedWhileLoading()
+    {
+        var awake = new RecordingKeepAwake();
+        var load = new TaskCompletionSource();
+        _player.LoadBehaviour = _ => load.Task;
+        var vm = Vm(awake);
+
+        var start = vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        Assert.DoesNotContain(true, awake.Calls);
+        load.SetResult();
+        await start;
+        Assert.True(awake.Last);
+    }
+
+    private sealed class NoFrames : Matinee.App.Playback.IFrameSource
+    {
+        public long LastReadBytes => -1;
+        public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
+            Task.Delay(Timeout.Infinite, ct).ContinueWith<Core.Trickplay.VideoFrame>(_ => throw new OperationCanceledException(ct), ct);
+        public bool Disposed { get; private set; }
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private (PlayerViewModel Vm, List<(PlayRequest Request, NoFrames Source)> Made) WithPreviews()
+    {
+        var made = new List<(PlayRequest, NoFrames)>();
+        var request = new PlayRequest(E1, Source(E1.Id), new TrackSelection(1, 3), TimeSpan.Zero);
+        var vm = new PlayerViewModel(
+            request,
+            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
+                _memory, _settings.Load, _time, a => a()),
+            _settings, _time, a => a())
+        {
+            TrickplayFactory = (r, player) =>
+            {
+                var source = new NoFrames();
+                made.Add((r, source));
+                return new Matinee.App.Playback.TrickplayService(source, r.Source.Duration, player, _time, a => a(), coarsePass: false);
+            },
+        };
+        return (vm, made);
+    }
+
+    [Fact]
+    public async Task PreviewsStartWithPlaybackAndStopOnClose()
+    {
+        var (vm, made) = WithPreviews();
+
+        await vm.StartAsync(_player);
+        Assert.Single(made);
+
+        await vm.CloseAsync();
+        Assert.True(made[0].Source.Disposed);
+    }
+
+    [Fact]
+    public async Task SettingOffMeansNoService()
+    {
+        await _settings.SaveAsync(AppSettings.Default with { SeekBarPreviews = false }, CancellationToken.None);
+        var (vm, made) = WithPreviews();
+
+        await vm.StartAsync(_player);
+
+        Assert.Empty(made);
+    }
+
+    [Fact]
+    public async Task NextEpisodeGetsItsOwnPreviews()
+    {
+        var (vm, made) = WithPreviews();
+        await vm.StartAsync(_player);
+        Emit(s => s with { Position = TimeSpan.FromMinutes(24), Duration = TimeSpan.FromMinutes(24) });
+        _player.RaiseEnded();
+        await Task.Yield();
+        _time.Advance(TimeSpan.FromSeconds(10));
+        await Task.Yield();
+
+        Assert.Equal(["ep1", "ep2"], made.Select(m => m.Request.Item.Id));
+        Assert.True(made[0].Source.Disposed);
+    }
+
+    [Fact]
+    public async Task PreviewTimeFollowsHover()
+    {
+        var (vm, _) = WithPreviews();
+        await vm.StartAsync(_player);
+
+        vm.OnSeekHover(0.5);
+        Assert.True(vm.PreviewVisible);
+        Assert.Equal("12:00", vm.PreviewTime); // half of 24 minutes
+        Assert.Equal(0.5, vm.PreviewFraction);
+        Assert.Null(vm.Preview); // nothing made yet: only the time shows
+
+        vm.OnSeekHover(null);
+        Assert.False(vm.PreviewVisible);
+    }
+
+    [Fact]
+    public async Task HoverShowsTimeEvenWithPreviewsOff()
+    {
+        await _settings.SaveAsync(AppSettings.Default with { SeekBarPreviews = false }, CancellationToken.None);
+        var vm = await Started();
+
+        vm.OnSeekHover(0.25);
+
+        Assert.True(vm.PreviewVisible);
+        Assert.Equal("6:00", vm.PreviewTime);
+    }
+
+    [Fact]
+    public async Task PreviewsWaitUntilTheVideoPlays()
+    {
+        var load = new TaskCompletionSource();
+        _player.LoadBehaviour = _ => load.Task;
+        var (vm, made) = WithPreviews();
+
+        var start = vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false, IsBuffering = true });
+        Assert.Empty(made); // still loading: the video's own startup comes first
+
+        load.SetResult();
+        await start;
+        Assert.Empty(made); // loaded and unpaused, but stalled
+
+        Emit(s => s with { IsBuffering = false });
+        Assert.Single(made);
+        Emit(s => s with { Position = TimeSpan.FromSeconds(5) });
+        Assert.Single(made);
+    }
+
+    private sealed class StuckSource : Matinee.App.Playback.IFrameSource
+    {
+        public long LastReadBytes => -1;
+        public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
+            new TaskCompletionSource<Core.Trickplay.VideoFrame>().Task; // a download that never ends, ignoring ct
+        public ValueTask DisposeAsync() => new(new TaskCompletionSource().Task); // never finishes either
+    }
+
+    [Fact]
+    public async Task ClosingDoesNotWaitForPreviews()
+    {
+        var request = new PlayRequest(E1, Source(E1.Id), new TrackSelection(1, 3), TimeSpan.Zero);
+        var vm = new PlayerViewModel(
+            request,
+            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
+                _memory, _settings.Load, _time, a => a()),
+            _settings, _time, a => a())
+        {
+            TrickplayFactory = (r, player) =>
+                new Matinee.App.Playback.TrickplayService(new StuckSource(), r.Source.Duration, player, _time, a => a(), coarsePass: true),
+        };
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false, BufferedAhead = TimeSpan.FromMinutes(1) });
+
+        await vm.CloseAsync().WaitAsync(TimeSpan.FromSeconds(3));
+
+        Assert.Equal(1, _player.DisposeCount);
+    }
+
+    private sealed class InstantFrames : Matinee.App.Playback.IFrameSource
+    {
+        public long LastReadBytes => 1000;
+        public Task<Core.Trickplay.VideoFrame> GetAsync(TimeSpan position, CancellationToken ct) =>
+            Task.FromResult(new Core.Trickplay.VideoFrame(position, 4, 2, 16, new byte[32]));
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeImage : Avalonia.Media.IImage, IDisposable
+    {
+        public bool Disposed { get; private set; }
+        public Avalonia.Size Size => new(4, 2);
+        public void Draw(Avalonia.Media.DrawingContext context, Avalonia.Rect sourceRect, Avalonia.Rect destRect) { }
+        public void Dispose() => Disposed = true;
+    }
+
+    [Fact]
+    public async Task HoverReusesTheShownImageAndFreesReplacedOnes()
+    {
+        var images = new List<FakeImage>();
+        var request = new PlayRequest(E1, Source(E1.Id), new TrackSelection(1, 3), TimeSpan.Zero);
+        var vm = new PlayerViewModel(
+            request,
+            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
+                _memory, _settings.Load, _time, a => a()),
+            _settings, _time, a => a())
+        {
+            TrickplayFactory = (r, player) =>
+                new Matinee.App.Playback.TrickplayService(new InstantFrames(), r.Source.Duration, player, _time, a => a(), coarsePass: false),
+            FrameToImage = _ =>
+            {
+                var image = new FakeImage();
+                lock (images) images.Add(image);
+                return image;
+            },
+        };
+        await vm.StartAsync(_player);
+        Emit(s => s with { IsPaused = false });
+
+        vm.OnSeekHover(0.5);
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (vm.Preview is null && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
+        Assert.Single(images);
+
+        vm.OnSeekHover(0.5001); // the same nearest frame: no new image
+        vm.OnSeekHover(0.5002);
+        Assert.Single(images);
+        Assert.Same(images[0], vm.Preview);
+
+        vm.OnSeekHover(0.9); // the nearest is still that frame
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        sw.Restart();
+        while (images.Count < 2 && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
+        Assert.Equal(2, images.Count);
+        Assert.True(images[0].Disposed); // the replaced image is freed
+        Assert.False(images[1].Disposed);
     }
 }

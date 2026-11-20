@@ -40,7 +40,7 @@ public class JellyfinServerDetailsTests
 
         var (server, stub) = Create();
         stub.EnqueueOk(Fixture("items-page.json"));
-        var series = (await server.GetLibraryItemsAsync("lib", 0, 20, CancellationToken.None)).Items[1];
+        var series = (await server.GetLibraryItemsAsync(JellyfinServerBrowsingTests.Movies, LibraryQuery.Default, 0, 20, CancellationToken.None)).Items[1];
         Assert.Equal((null, null, null), (series.Poster, series.Landscape, series.Backdrop));
     }
 
@@ -50,7 +50,7 @@ public class JellyfinServerDetailsTests
         var (server, stub) = Create();
         stub.EnqueueOk(Fixture("items-page.json"));
 
-        var movie = (await server.GetLibraryItemsAsync("lib", 0, 20, CancellationToken.None)).Items[0];
+        var movie = (await server.GetLibraryItemsAsync(JellyfinServerBrowsingTests.Movies, LibraryQuery.Default, 0, 20, CancellationToken.None)).Items[0];
 
         Assert.Equal(new ImageRef("movie-1", ImageKind.Primary, "mp1"), movie.Poster);
         Assert.Equal(new ImageRef("movie-1", ImageKind.Thumb, "mt1"), movie.Landscape);
@@ -100,7 +100,7 @@ public class JellyfinServerDetailsTests
         Assert.NotNull(details.Source);
         Assert.Equal(("ms-movie-1", 12_400_000L), (details.Source.MediaSourceId, details.Source.Bitrate));
         Assert.Equal("/jellyfin/Items/movie-1", stub.Requests[0].Path);
-        Assert.Equal("?userId=user-1&fields=MediaSources,MediaStreams,Chapters,Overview,Genres", stub.Requests[0].Query);
+        Assert.Equal("?userId=user-1&fields=MediaSources,MediaStreams,Chapters,Overview,Genres,Trickplay", stub.Requests[0].Query);
     }
 
     [Fact]
@@ -138,10 +138,10 @@ public class JellyfinServerDetailsTests
 
         var results = await server.SearchAsync("blade runner & co", 40, CancellationToken.None);
 
-        Assert.Equal(2, results.Count);
+        Assert.Equal(4, results.Count);
         Assert.Equal("/jellyfin/Items", stub.Requests[0].Path);
         Assert.Equal(
-            "?userId=user-1&searchTerm=blade%20runner%20%26%20co&includeItemTypes=Movie,Series,Episode&recursive=true&limit=40" + ImageParams,
+            "?userId=user-1&searchTerm=blade%20runner%20%26%20co&includeItemTypes=Movie,Series,Episode,BoxSet&recursive=true&limit=40" + ImageParams,
             stub.Requests[0].Query);
     }
 }

@@ -22,7 +22,7 @@ public class JellyfinServerPlaybackTests
         var (source, stub) = await LoadSource();
 
         Assert.Equal("/jellyfin/Items/ep-205", stub.Requests[0].Path);
-        Assert.Equal("?userId=user-1&fields=MediaSources,MediaStreams,Chapters,Overview,Genres", stub.Requests[0].Query);
+        Assert.Equal("?userId=user-1&fields=MediaSources,MediaStreams,Chapters,Overview,Genres,Trickplay", stub.Requests[0].Query);
         Assert.Equal("https://x/jellyfin/Videos/ep-205/stream?static=true&mediaSourceId=ms-205", source.StreamUri.ToString());
         Assert.DoesNotContain("tok-abc", source.StreamUri.ToString());
         Assert.DoesNotContain("api_key", source.StreamUri.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -165,5 +165,50 @@ public class JellyfinServerPlaybackTests
         stub.Enqueue(HttpStatusCode.Unauthorized);
 
         await Assert.ThrowsAsync<AuthExpiredException>(() => server.ReportPlaybackProgressAsync(Report, CancellationToken.None));
+    }
+
+    private const string TrickplayJson =
+        """
+        "Trickplay": {
+          "other-source": { "320": { "Width": 320, "Height": 180, "TileWidth": 5, "TileHeight": 5, "ThumbnailCount": 9, "Interval": 1000 } },
+          "ms-205": {
+            "160": { "Width": 160, "Height": 90, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 132, "Interval": 10000, "Bandwidth": 1 },
+            "320": { "Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 132, "Interval": 10000, "Bandwidth": 1 }
+          }
+        },
+        """;
+
+    [Fact]
+    public async Task ManifestMapsClosestWidth()
+    {
+        var (server, stub) = Create();
+        var json = Fixture("item-full.json");
+        stub.EnqueueOk("{" + TrickplayJson + json[(json.IndexOf('{') + 1)..]);
+
+        var source = await server.GetPlaybackSourceAsync("ep-205", CancellationToken.None);
+
+        Assert.Equal(new Core.Trickplay.TrickplayManifest(320, 180, 10, 10, 132, TimeSpan.FromSeconds(10)), source.Trickplay);
+    }
+
+    [Fact]
+    public async Task NoTrickplayMapsNull()
+    {
+        var (source, _) = await LoadSource();
+
+        Assert.Null(source.Trickplay);
+    }
+
+    [Fact]
+    public async Task TileRequestCarriesTokenAndSource()
+    {
+        var (server, stub) = Create();
+        stub.EnqueueOk("JPEGDATA");
+
+        var bytes = await server.GetTrickplayTileAsync("ep 205", "ms-205", 320, 3, CancellationToken.None);
+
+        Assert.Equal("JPEGDATA"u8.ToArray(), bytes);
+        Assert.Equal("/jellyfin/Videos/ep%20205/Trickplay/320/3.jpg", stub.Requests[0].Path);
+        Assert.Equal("?mediaSourceId=ms-205", stub.Requests[0].Query);
+        Assert.Equal(TokenHeader, stub.Requests[0].Authorization);
     }
 }

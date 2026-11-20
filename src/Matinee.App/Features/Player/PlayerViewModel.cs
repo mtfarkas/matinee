@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Avalonia.Input;
 using Matinee.App.Features.Details;
 using Matinee.App.Formatting;
+using Matinee.App.Diagnostics;
 using Matinee.Core;
 using Matinee.Core.Playback;
 using Matinee.Core.Settings;
@@ -97,6 +98,18 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Creates the player for a video window (mpv in the app).</summary>
     public Func<nint, IPlayer>? PlayerFactory { get; init; }
 
+    /// <summary>Keeps the PC awake while a video plays (not while loading, paused or closed).</summary>
+    public Platform.IKeepAwake? KeepAwake { get; init; }
+
+    partial void OnIsLoadingChanged(bool value)
+    {
+        UpdateKeepAwake();
+        TryStartPreviews();
+    }
+
+    private void UpdateKeepAwake() =>
+        KeepAwake?.Set(_player is not null && !IsLoading && _close is null && !_player.State.IsPaused);
+
     public const string MissingPlayerMessage = "Can't play: libmpv-2.dll is missing or broken.";
 
     /// <summary>The view calls this once the video window exists: creates the player through
@@ -170,6 +183,10 @@ public sealed partial class PlayerViewModel : ObservableObject
             case PlayerCommand.ToggleFullscreen: ToggleFullscreen(); break;
             case PlayerCommand.Escape: Escape(); break;
             case PlayerCommand.Back: PendingClose = CloseAsync(); break;
+            case PlayerCommand.SubtitleDelayDown: ShiftSubtitleDelay(-1); break;
+            case PlayerCommand.SubtitleDelayUp: ShiftSubtitleDelay(1); break;
+            case PlayerCommand.AudioDelayDown: ShiftAudioDelay(-1); break;
+            case PlayerCommand.AudioDelayUp: ShiftAudioDelay(1); break;
             default: return false;
         }
         return true;
@@ -258,6 +275,9 @@ public sealed partial class PlayerViewModel : ObservableObject
     private async Task CloseOnceAsync(string? failure)
     {
         _hideTimer?.Dispose();
+        _noticeTimer?.Dispose();
+        KeepAwake?.Set(false);
+        StopPreviews(); // not awaited: nothing they make reaches this view model any more, and closing must not wait on them
         if (_session is not null) await _session.StopAsync();
         if (_player is not null)
         {
@@ -293,6 +313,8 @@ public sealed partial class PlayerViewModel : ObservableObject
             IsPaused = state.IsPaused;
             Volume = state.Volume;
             IsMuted = state.IsMuted;
+            UpdateKeepAwake();
+            TryStartPreviews();
         }
         finally
         {
@@ -393,11 +415,182 @@ public sealed partial class PlayerViewModel : ObservableObject
         if (!KeepControls) ControlsVisible = false;
     }
 
+    // ---- Subtitle and audio delay ----
+
+    private static readonly TimeSpan DelayStep = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan NoticeFor = TimeSpan.FromMilliseconds(1500);
+    private TimeSpan _subtitleDelay, _audioDelay;
+    private string? _delayItemId;
+    private ITimer? _noticeTimer;
+
+    /// <summary>A short line over the video ("Subtitle delay +200 ms"), shown even while the controls are hidden.</summary>
+    [ObservableProperty]
+    public partial string? Notice { get; private set; }
+
+    private void ShiftSubtitleDelay(int steps)
+    {
+        _subtitleDelay += DelayStep * steps;
+        _player?.SetSubtitleDelay(_subtitleDelay);
+        ShowNotice($"Subtitle delay {DelayLabel(_subtitleDelay)}");
+    }
+
+    private void ShiftAudioDelay(int steps)
+    {
+        _audioDelay += DelayStep * steps;
+        _player?.SetAudioDelay(_audioDelay);
+        ShowNotice($"Audio delay {DelayLabel(_audioDelay)}");
+    }
+
+    /// <summary>"+200 ms", "0 ms", "−100 ms" (a real minus sign).</summary>
+    private static string DelayLabel(TimeSpan delay)
+    {
+        var ms = (int)Math.Round(delay.TotalMilliseconds);
+        return ms switch
+        {
+            > 0 => $"+{ms} ms",
+            < 0 => $"−{-ms} ms",
+            _ => "0 ms",
+        };
+    }
+
+    private void ShowNotice(string text)
+    {
+        Notice = text;
+        _noticeTimer?.Dispose();
+        _noticeTimer = _time.CreateTimer(_ => _post(() => Notice = null), null, NoticeFor, Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>A new file starts with no delay (the player resets mpv's on every load) and its own previews.</summary>
+    private void OnItemChanged(PlayRequest current)
+    {
+        if (current.Item.Id == _delayItemId) return;
+        _delayItemId = current.Item.Id;
+        _subtitleDelay = _audioDelay = TimeSpan.Zero;
+        RestartPreviews(current);
+    }
+
+    // ---- Seek-bar previews ----
+
+    private Playback.TrickplayService? _previews;
+    private TimeSpan? _hoverPosition;
+    private bool _exactShown;
+
+    /// <summary>Makes the previews for one video (the app wires the server's tiles or the hidden mpv). Not called when
+    /// the "Seek bar previews" setting is off.</summary>
+    public Func<PlayRequest, IPlayer, Playback.TrickplayService?>? TrickplayFactory { get; init; }
+
+    /// <summary>Turns a preview frame into an image; the default makes a bitmap (tests swap it).</summary>
+    public Func<Core.Trickplay.VideoFrame, Avalonia.Media.IImage?> FrameToImage { get; init; } = Playback.FrameImages.ToBitmap;
+
+    [ObservableProperty] public partial bool PreviewVisible { get; private set; }
+    [ObservableProperty] public partial string? PreviewTime { get; private set; }
+
+    /// <summary>Where along the bar (0–1) the preview sits.</summary>
+    [ObservableProperty] public partial double PreviewFraction { get; private set; }
+
+    /// <summary>The thumbnail, or null while none is near (only the time shows).</summary>
+    [ObservableProperty] public partial Avalonia.Media.IImage? Preview { get; private set; }
+
+    private PlayRequest? _previewsWaitingFor;
+
+    /// <summary>The old video's previews stop now; the new video's start once it actually plays, so the hidden reader
+    /// never competes with the video's own startup.</summary>
+    private void RestartPreviews(PlayRequest current)
+    {
+        StopPreviews();
+        _previewsWaitingFor = current;
+        TryStartPreviews();
+    }
+
+    private void TryStartPreviews()
+    {
+        if (_previewsWaitingFor is not { } current || _player is null || IsLoading || _close is not null) return;
+        var state = _player.State;
+        if (state.IsPaused || state.IsBuffering) return;
+        _previewsWaitingFor = null;
+        if (TrickplayFactory is null || !_settings.Load().SeekBarPreviews) return;
+        var previews = TrickplayFactory(current, _player);
+        if (previews is null) return;
+        _previews = previews;
+        previews.FrameReady += (frame, exact) => OnPreviewFrame(previews, frame, exact);
+        previews.Failed += () =>
+        {
+            if (_previews != previews) return;
+            StopPreviews(); // previews are off for this video; the time label stays
+        };
+        previews.Start();
+    }
+
+    private void StopPreviews() => StopPreviewsAsync().Forget();
+
+    private Task StopPreviewsAsync()
+    {
+        var old = _previews;
+        _previews = null;
+        ShowFrame(null);
+        _exactShown = false;
+        return old?.DisposeAsync().AsTask() ?? Task.CompletedTask;
+    }
+
+    /// <summary>The pointer is over the seek bar at <paramref name="fraction"/> (null: it left). The time always
+    /// shows; the image is the nearest frame made so far, then the exact one when it arrives.</summary>
+    [RelayCommand]
+    private void SeekHover(double? fraction) => OnSeekHover(fraction);
+
+    /// <summary>What the seek bar's hover command does (callable directly).</summary>
+    public void OnSeekHover(double? fraction)
+    {
+        if (fraction is not { } f || DurationSeconds <= 0)
+        {
+            PreviewVisible = false;
+            _hoverPosition = null;
+            _previews?.Hover(null);
+            return;
+        }
+        var position = TimeSpan.FromSeconds(DurationSeconds * Math.Clamp(f, 0, 1));
+        _hoverPosition = position;
+        _exactShown = false;
+        PreviewFraction = f;
+        PreviewTime = Labels.Position(position);
+        PreviewVisible = true;
+        if (_previews is null) return;
+        ShowFrame(_previews.Nearest(position));
+        _previews.Hover(position);
+    }
+
+    private void OnPreviewFrame(Playback.TrickplayService source, Core.Trickplay.VideoFrame frame, bool exact)
+    {
+        if (source != _previews || _hoverPosition is not { } at) return;
+        if (exact)
+        {
+            _exactShown = true;
+            ShowFrame(frame);
+        }
+        else if (!_exactShown)
+        {
+            ShowFrame(source.Nearest(at)); // a coarse frame arrived: maybe a closer one now
+        }
+    }
+
+    private Core.Trickplay.VideoFrame? _shownFrame;
+
+    /// <summary>Converts only when the frame changes (hovering mostly lands on the frame already shown), and frees the
+    /// image it replaces.</summary>
+    private void ShowFrame(Core.Trickplay.VideoFrame? frame)
+    {
+        if (ReferenceEquals(frame, _shownFrame) && (frame is null || Preview is not null)) return;
+        var old = Preview;
+        _shownFrame = frame;
+        Preview = frame is null ? null : FrameToImage(frame);
+        (old as IDisposable)?.Dispose();
+    }
+
     // ---- From the session ----
 
     private void OnSessionChanged()
     {
         if (_session is null) return;
+        OnItemChanged(_session.Current);
         ShowItem(_session.Current);
         Tracks.Show(_session.Tracks);
         SkipLabel = _session.ActiveSegment?.Kind switch

@@ -71,6 +71,7 @@ internal sealed class SettingsFile
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SeekStepSeconds { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AutoplayNext { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? HardwareDecoding { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? SeekBarPreviews { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? SubtitleScale { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? CacheMiB { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Volume { get; set; }
@@ -88,6 +89,7 @@ internal sealed class SettingsFile
             SeekStepSeconds = s.SeekStepSeconds == d.SeekStepSeconds ? null : s.SeekStepSeconds,
             AutoplayNext = s.AutoplayNext == d.AutoplayNext ? null : s.AutoplayNext,
             HardwareDecoding = s.HardwareDecoding == d.HardwareDecoding ? null : s.HardwareDecoding,
+            SeekBarPreviews = s.SeekBarPreviews == d.SeekBarPreviews ? null : s.SeekBarPreviews,
             SubtitleScale = s.SubtitleScale.Equals(d.SubtitleScale) ? null : s.SubtitleScale,
             CacheMiB = s.CacheMiB == d.CacheMiB ? null : s.CacheMiB,
             Volume = s.Volume == d.Volume ? null : s.Volume,
@@ -107,6 +109,7 @@ internal sealed class SettingsFile
             SeekStepSeconds = Math.Clamp(SeekStepSeconds ?? d.SeekStepSeconds, SettingsLimits.MinSeekStep, SettingsLimits.MaxSeekStep),
             AutoplayNext = AutoplayNext ?? d.AutoplayNext,
             HardwareDecoding = HardwareDecoding ?? d.HardwareDecoding,
+            SeekBarPreviews = SeekBarPreviews ?? d.SeekBarPreviews,
             SubtitleScale = Math.Clamp(SubtitleScale is { } scale && double.IsFinite(scale) ? scale : d.SubtitleScale,
                 SettingsLimits.MinSubtitleScale, SettingsLimits.MaxSubtitleScale),
             CacheMiB = Math.Clamp(CacheMiB ?? d.CacheMiB, SettingsLimits.MinCacheMiB, SettingsLimits.MaxCacheMiB),

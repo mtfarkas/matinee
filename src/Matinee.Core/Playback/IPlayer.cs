@@ -82,6 +82,12 @@ public interface IPlayer : IAsyncDisposable
 
     void SelectAudio(int? serverIndex);
 
+    /// <summary>mpv <c>sub-delay</c>: positive shows subtitles later. Reset to 0 for every new file.</summary>
+    void SetSubtitleDelay(TimeSpan delay);
+
+    /// <summary>mpv <c>audio-delay</c>: positive plays audio later. Reset to 0 for every new file.</summary>
+    void SetAudioDelay(TimeSpan delay);
+
     /// <summary>Null turns subtitles off.</summary>
     void SelectSubtitle(int? serverIndex);
 }

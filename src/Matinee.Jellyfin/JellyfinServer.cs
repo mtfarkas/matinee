@@ -30,11 +30,24 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
         return ItemMapper.ToItems(items);
     }
 
-    public async Task<PagedResult<MediaItem>> GetLibraryItemsAsync(string libraryId, int startIndex, int limit, CancellationToken ct)
+    public Task<PagedResult<MediaItem>> GetLibraryItemsAsync(MediaLibrary library, LibraryQuery query, int startIndex, int limit,
+        CancellationToken ct)
     {
-        var result = await GetAsync(
-            $"Items?userId={UserId}&parentId={Esc(libraryId)}&recursive=true&includeItemTypes=Movie,Series,Video" + // Video: home-video ("Other") libraries
-            $"&sortBy=SortName&startIndex={startIndex}&limit={limit}{ImageParams}",
+        // Video: home-video ("Other") libraries. A collections library lists the collections themselves.
+        var types = library.Kind == LibraryKind.Collections ? "BoxSet" : "Movie,Series,Video";
+        return GetPageAsync(
+            $"Items?userId={UserId}&parentId={Esc(library.Id)}&recursive=true&includeItemTypes={types}" +
+            LibraryQueryParams.Build(library.Kind, query), startIndex, limit, ct);
+    }
+
+    /// <summary>A collection's direct members, whatever their type (movies and shows mixed).</summary>
+    public Task<PagedResult<MediaItem>> GetCollectionItemsAsync(string collectionId, LibraryQuery query, int startIndex, int limit,
+        CancellationToken ct) =>
+        GetPageAsync($"Items?userId={UserId}&parentId={Esc(collectionId)}" + LibraryQueryParams.Build(null, query), startIndex, limit, ct);
+
+    private async Task<PagedResult<MediaItem>> GetPageAsync(string relative, int startIndex, int limit, CancellationToken ct)
+    {
+        var result = await GetAsync($"{relative}&fields=UserData&startIndex={startIndex}&limit={limit}{ImageParams}",
             JellyfinJsonContext.Default.ItemsResultDto, ct).ConfigureAwait(false);
         return new PagedResult<MediaItem>(ItemMapper.ToItems(result.Items), result.TotalRecordCount);
     }
@@ -47,7 +60,7 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
 
     public async Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct) =>
         await GetItemsAsync(
-            $"Items?userId={UserId}&searchTerm={Esc(query)}&includeItemTypes=Movie,Series,Episode&recursive=true&limit={limit}", ct)
+            $"Items?userId={UserId}&searchTerm={Esc(query)}&includeItemTypes=Movie,Series,Episode,BoxSet&recursive=true&limit={limit}", ct)
             .ConfigureAwait(false);
 
     public async Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct) =>
@@ -67,7 +80,7 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
         ItemMapper.ToPlaybackSource(await GetFullItemAsync(itemId, ct).ConfigureAwait(false), session.ServerUri, AuthorizationHeader);
 
     private Task<ItemDto> GetFullItemAsync(string itemId, CancellationToken ct) =>
-        GetAsync($"Items/{Esc(itemId)}?userId={UserId}&fields=MediaSources,MediaStreams,Chapters,Overview,Genres",
+        GetAsync($"Items/{Esc(itemId)}?userId={UserId}&fields=MediaSources,MediaStreams,Chapters,Overview,Genres,Trickplay",
             JellyfinJsonContext.Default.ItemDto, ct);
 
     private string AuthorizationHeader => JellyfinHttp.AuthorizationHeader(client, session.AccessToken);
@@ -101,6 +114,31 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
     public Task ReportPlaybackProgressAsync(PlaybackReport report, CancellationToken ct) => ReportAsync("Sessions/Playing/Progress", report, ct);
 
     public Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken ct) => ReportAsync("Sessions/Playing/Stopped", report, ct);
+
+    /// <summary>One of the server's trickplay tile sheets (a JPEG). Unlike other images it needs the token.</summary>
+    public async Task<byte[]> GetTrickplayTileAsync(string itemId, string mediaSourceId, int width, int tileIndex, CancellationToken ct)
+    {
+        using var request = JellyfinHttp.Request(HttpMethod.Get, session.ServerUri,
+            $"Videos/{Esc(itemId)}/Trickplay/{width}/{tileIndex}.jpg?mediaSourceId={Esc(mediaSourceId)}", client, session.AccessToken);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        JellyfinHttp.EnsureSuccess(response, request);
+        return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>For a series or season Jellyfin marks every episode in it.</summary>
+    public Task SetPlayedAsync(string itemId, bool played, CancellationToken ct) =>
+        SendUserDataAsync(played, $"UserPlayedItems/{Esc(itemId)}?userId={UserId}", ct);
+
+    public Task SetFavoriteAsync(string itemId, bool favorite, CancellationToken ct) =>
+        SendUserDataAsync(favorite, $"UserFavoriteItems/{Esc(itemId)}?userId={UserId}", ct);
+
+    /// <summary>POST sets the flag, DELETE clears it.</summary>
+    private async Task SendUserDataAsync(bool on, string relative, CancellationToken ct)
+    {
+        using var request = JellyfinHttp.Request(on ? HttpMethod.Post : HttpMethod.Delete, session.ServerUri, relative, client,
+            session.AccessToken);
+        await JellyfinHttp.SendAsync(http, request, ct).ConfigureAwait(false);
+    }
 
     private async Task ReportAsync(string relative, PlaybackReport report, CancellationToken ct)
     {

@@ -10,7 +10,7 @@ namespace Matinee.App.Features.Player;
 /// <summary>
 /// The progress bar: track, buffered range, played range, chapter ticks and intro/outro ranges, drawn flat. Dragging
 /// previews the position; the seek happens on release (<see cref="SeekCommand"/> with the fraction 0–1). Hovering shows
-/// the time under the pointer.
+/// a preview of the spot under the pointer (through <see cref="HoverCommand"/>).
 /// </summary>
 public sealed class SeekBar : Control
 {
@@ -20,6 +20,9 @@ public sealed class SeekBar : Control
     public static readonly StyledProperty<IReadOnlyList<SeekMark>?> MarksProperty =
         AvaloniaProperty.Register<SeekBar, IReadOnlyList<SeekMark>?>(nameof(Marks));
     public static readonly StyledProperty<ICommand?> SeekCommandProperty = AvaloniaProperty.Register<SeekBar, ICommand?>(nameof(SeekCommand));
+
+    /// <summary>Executed with the fraction (0–1) under the pointer as it moves or drags, and with null when it leaves.</summary>
+    public static readonly StyledProperty<ICommand?> HoverCommandProperty = AvaloniaProperty.Register<SeekBar, ICommand?>(nameof(HoverCommand));
 
     private const double TrackHeight = 4, HoverTrackHeight = 6, ThumbRadius = 7;
     private double? _drag;
@@ -37,6 +40,12 @@ public sealed class SeekBar : Control
     public double DurationSeconds { get => GetValue(DurationSecondsProperty); set => SetValue(DurationSecondsProperty, value); }
     public IReadOnlyList<SeekMark>? Marks { get => GetValue(MarksProperty); set => SetValue(MarksProperty, value); }
     public ICommand? SeekCommand { get => GetValue(SeekCommandProperty); set => SetValue(SeekCommandProperty, value); }
+    public ICommand? HoverCommand { get => GetValue(HoverCommandProperty); set => SetValue(HoverCommandProperty, value); }
+
+    private void Hover(double? fraction)
+    {
+        if (HoverCommand?.CanExecute(fraction) == true) HoverCommand.Execute(fraction);
+    }
 
     protected override Size MeasureOverride(Size availableSize) =>
         new(double.IsInfinity(availableSize.Width) ? 200 : availableSize.Width, ThumbRadius * 2 + 4);
@@ -89,7 +98,7 @@ public sealed class SeekBar : Control
     {
         base.OnPointerExited(e);
         _hover = false;
-        ToolTip.SetIsOpen(this, false);
+        if (_drag is null) Hover(null);
         InvalidateVisual();
     }
 
@@ -112,11 +121,7 @@ public sealed class SeekBar : Control
             _drag = fraction;
             InvalidateVisual();
         }
-        if (DurationSeconds > 0)
-        {
-            ToolTip.SetTip(this, Labels.Position(TimeSpan.FromSeconds(DurationSeconds * fraction)));
-            ToolTip.SetIsOpen(this, true);
-        }
+        Hover(fraction);
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -126,6 +131,7 @@ public sealed class SeekBar : Control
         _drag = null;
         e.Pointer.Capture(null);
         if (SeekCommand?.CanExecute(fraction) == true) SeekCommand.Execute(fraction);
+        if (!IsPointerOver) Hover(null);
         e.Handled = true;
         InvalidateVisual();
     }

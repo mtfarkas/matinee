@@ -60,6 +60,7 @@ public sealed class AppServices
         Accounts = new AccountStore(env.DataDirectory);
         Settings = new SettingsStore(env.DataDirectory);
         TrackMemory = new TrackMemoryStore(env.DataDirectory);
+        UiState = new UiStateStore(env.DataDirectory);
         Secrets = env.Secrets;
         Api = new HttpClient(env.ApiHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
         Images = new HttpClient(env.ImageHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
@@ -82,6 +83,7 @@ public sealed class AppServices
     public AccountStore Accounts { get; }
     public SettingsStore Settings { get; }
     public TrackMemoryStore TrackMemory { get; }
+    public UiStateStore UiState { get; }
     public ISecretStore Secrets { get; }
     public HttpClient Api { get; }
     public HttpClient Images { get; }
@@ -173,6 +175,7 @@ public sealed class AppServices
 
     /// <summary>mpv target-colorspace-hint. auto passed the plan 3 HDR10 re-check (see the spike verdict).</summary>
     private const string ColorspaceHint = "auto";
+    private readonly Platform.IKeepAwake? _keepAwake = OperatingSystem.IsWindows() ? new Platform.Windows.WindowsKeepAwake() : null;
 
     /// <summary>A player for one request: the session runs over the signed-in server, the series' track memory and the
     /// settings; the view supplies the video window mpv draws into.</summary>
@@ -185,9 +188,41 @@ public sealed class AppServices
             Settings, Time)
         {
             PlayerFactory = CreateMpvPlayer,
+            KeepAwake = _keepAwake,
+            TrickplayFactory = (r, p) => CreatePreviews(server, r, p),
         };
         player.Failed += message => Log.Write("playback", message);
         return player;
+    }
+
+    /// <summary>Preview frames are 320 px wide: sharp enough for the 240 px thumbnail at 125 %, and 120 of them fit the
+    /// 40 MB frame budget.</summary>
+    private const int PreviewWidth = 320;
+
+    /// <summary>The server's trickplay tiles when it has them (no hidden mpv then); otherwise a hidden mpv makes frames,
+    /// with a coarse background pass.</summary>
+    private Playback.TrickplayService? CreatePreviews(IMediaServer server, PlayRequest request, IPlayer player)
+    {
+        var source = request.Source;
+        Playback.IFrameSource frames;
+        if (source.Trickplay is { } manifest)
+        {
+            frames = new Playback.ServerTileFrameSource(server, source.ItemId, source.MediaSourceId, manifest);
+        }
+        else
+        {
+            // Created on the previews' loop; if libmpv can't start, that video's previews just turn off (and it's logged).
+            frames = new Playback.GrabberFrameSource(() => MpvFrameGrabber.Create(line => Log.Write("mpv", line)),
+                source.StreamUri, source.RequestHeaders, PreviewWidth);
+        }
+        // How many seconds the player's cache holds at this file's bitrate: nearly that much ahead means it's full.
+        double? cacheSeconds = source.Bitrate is > 0 and var bitrate ? Settings.Load().CacheMiB * 8.0 * 1024 * 1024 / bitrate : null;
+        return new Playback.TrickplayService(frames, source.Duration, player, Time, action => Dispatcher.UIThread.Post(action),
+            coarsePass: source.Trickplay is null,
+            cacheFull: state => cacheSeconds is { } seconds && state.BufferedAhead?.TotalSeconds >= 0.9 * seconds,
+            log: e => Log.Write("trickplay", e),
+            // mpv can't count what it reads: assume each keyframe seek reads about 2 s of the file.
+            estimatedFrameBytes: source.Bitrate is > 0 and var rate ? rate / 8 * 2 : null);
     }
 
     private IPlayer CreateMpvPlayer(nint videoWindow)
@@ -213,6 +248,9 @@ public sealed class AppServices
             Settings,
             Time,
             Root.ShowNotice,
+            new Core.UserData.UserDataHub(server),
+            new Core.Collections.CollectionIndex(server),
+            UiState,
             new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()),
             SignOutAsync));
     }

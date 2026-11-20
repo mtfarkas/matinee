@@ -11,7 +11,8 @@ public sealed record PlaybackSource(
     TimeSpan Duration,
     IReadOnlyList<AudioTrack> AudioTracks,
     IReadOnlyList<SubtitleTrack> SubtitleTracks,
-    IReadOnlyList<Chapter> Chapters);
+    IReadOnlyList<Chapter> Chapters,
+    Matinee.Core.Trickplay.TrickplayManifest? Trickplay = null);
 
 public sealed record PlaybackReport(
     string ItemId,

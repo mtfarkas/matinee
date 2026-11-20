@@ -18,11 +18,26 @@ public sealed partial class SeasonViewModel(
 {
     public MediaItem Season { get; } = season;
 
+    /// <summary>The watched (every episode) and favorite buttons.</summary>
+    public ItemUserState UserState { get; } = new(context, season);
+
+    /// <summary>Marking the season watched marks every episode in it (the server does the same), so its cards and the
+    /// Continue button follow.</summary>
+    protected override void OnUserDataChanged(Core.UserData.UserDataChange change)
+    {
+        UserState.Apply(change);
+        if (change.ItemId != Season.Id || change.Played is not { } played) return;
+        foreach (var card in Episodes) card.Apply(new Core.UserData.UserDataChange(card.Item.Id, played, null));
+        NextToWatch = Episodes.FirstOrDefault(c => !c.Played)?.Item;
+    }
+
     public string SeriesName => series?.Name ?? Season.SeriesName ?? "";
 
     public ImageRef? Backdrop => series?.Backdrop ?? Season.Backdrop;
 
     public ObservableCollection<MediaCardViewModel> Episodes { get; } = [];
+
+    protected override IEnumerable<MediaCardViewModel> Cards => Episodes;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNextToWatch))]

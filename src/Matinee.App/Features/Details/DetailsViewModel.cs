@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Matinee.App.Features.Shell;
@@ -16,13 +17,22 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 {
     private PlaybackSource? _source;
 
-    public DetailsViewModel(MediaItem item, ShellContext context) : base(context)
+    private readonly Cards.ICardActions? _actions;
+
+    public DetailsViewModel(MediaItem item, ShellContext context, Cards.ICardActions? actions = null) : base(context)
     {
         Item = item;
+        _actions = actions;
         Tracks.Picked += _ => Remember();
+        UserState = new ItemUserState(context, item);
     }
 
     public MediaItem Item { get; private set; }
+
+    /// <summary>The watched and favorite buttons.</summary>
+    public ItemUserState UserState { get; }
+
+    protected override void OnUserDataChanged(Core.UserData.UserDataChange change) => UserState.Apply(change);
 
     /// <summary>The audio and subtitle pickers, preselected from the series' memory or the global defaults.</summary>
     public TrackPicker Tracks { get; } = new();
@@ -52,6 +62,17 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 
     public ImageRef? Backdrop => Details?.Item.Backdrop ?? Item.Backdrop;
 
+    /// <summary>The collections holding this movie ("Part of: …"), filled after the page loads.</summary>
+    public ObservableCollection<MediaItem> PartOf { get; } = [];
+
+    public bool HasPartOf => PartOf.Count > 0;
+
+    /// <summary>The fill of <see cref="PartOf"/> started by the last load, if any (tests await it).</summary>
+    internal Task? PendingPartOf { get; private set; }
+
+    [RelayCommand]
+    private void OpenCollection(MediaItem collection) => _actions?.Open(collection);
+
     /// <summary>The track-memory save started by the last picker change, if any (tests await it).</summary>
     internal Task? PendingSave { get; private set; }
 
@@ -60,6 +81,7 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         var details = await Server.GetItemDetailsAsync(Item.Id, ct);
         Details = details;
         Item = details.Item;
+        UserState.Reset(Item);
         _source = details.Source;
         OnPropertyChanged(nameof(Backdrop));
         Meta = string.Join(" · ", new[]
@@ -70,6 +92,9 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
             Labels.Bitrate(details.Source?.Bitrate),
         }.Where(p => !string.IsNullOrEmpty(p)));
         ResumeLabel = Item.ResumePosition is { } resume && resume > TimeSpan.Zero ? $"Resume from {Labels.Position(resume)}" : null;
+
+        if (Item.Kind == MediaItemKind.Movie)
+            PendingPartOf = CollectionLinks.FillAsync(Context, Item.Id, PartOf, () => OnPropertyChanged(nameof(HasPartOf)), ct);
 
         CanPlay = _source is not null;
         UnplayableMessage = CanPlay ? null : "This item has no playable file.";

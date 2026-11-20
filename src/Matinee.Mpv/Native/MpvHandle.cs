@@ -24,6 +24,9 @@ public sealed unsafe class MpvHandle : IDisposable
 
     private nint Ctx => _ctx != 0 ? _ctx : throw new ObjectDisposedException(nameof(MpvHandle));
 
+    /// <summary>The raw mpv_handle, for the render API.</summary>
+    internal nint Pointer => Ctx;
+
     public void SetOption(string name, string value)
     {
         fixed (byte* n = Utf8(name))

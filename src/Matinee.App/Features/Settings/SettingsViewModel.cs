@@ -30,6 +30,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     [ObservableProperty] public partial int SeekStepSeconds { get; set; }
     [ObservableProperty] public partial bool AutoplayNext { get; set; }
     [ObservableProperty] public partial bool HardwareDecoding { get; set; }
+    [ObservableProperty] public partial bool SeekBarPreviews { get; set; }
     [ObservableProperty] public partial IReadOnlyList<LanguageOption> AudioLanguages { get; private set; } = [];
     [ObservableProperty] public partial LanguageOption? AudioLanguage { get; set; }
     [ObservableProperty] public partial SubtitleMode SubtitleMode { get; set; }
@@ -65,6 +66,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
             SeekStepSeconds = s.SeekStepSeconds;
             AutoplayNext = s.AutoplayNext;
             HardwareDecoding = s.HardwareDecoding;
+            SeekBarPreviews = s.SeekBarPreviews;
             AudioLanguages = Languages(FileDefault, s.DefaultTracks.AudioLanguage);
             AudioLanguage = Pick(AudioLanguages, s.DefaultTracks.AudioLanguage);
             SubtitleMode = s.DefaultTracks.SubtitleMode;
@@ -100,6 +102,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     partial void OnSeekStepSecondsChanged(int value) => Save(s => s with { SeekStepSeconds = value });
     partial void OnAutoplayNextChanged(bool value) => Save(s => s with { AutoplayNext = value });
     partial void OnHardwareDecodingChanged(bool value) => Save(s => s with { HardwareDecoding = value });
+    partial void OnSeekBarPreviewsChanged(bool value) => Save(s => s with { SeekBarPreviews = value });
     partial void OnCacheMiBChanged(int value) => Save(s => s with { CacheMiB = value });
     partial void OnSubtitleSizePercentChanged(int value) => Save(s => s with { SubtitleScale = value / 100.0 });
 

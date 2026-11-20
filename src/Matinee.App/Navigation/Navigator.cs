@@ -24,6 +24,7 @@ public sealed class Navigator : ObservableObject
         if (!CanGoBack) return;
         _stack.Pop().Close();
         Changed();
+        Current?.OnRevealed();
     }
 
     /// <summary>Back to the bottom page, which keeps its state (re-clicking the current rail item).</summary>
@@ -32,6 +33,7 @@ public sealed class Navigator : ObservableObject
         if (!CanGoBack) return;
         while (_stack.Count > 1) _stack.Pop().Close();
         Changed();
+        Current?.OnRevealed();
     }
 
     /// <summary>Closes every page (the shell is going away).</summary>

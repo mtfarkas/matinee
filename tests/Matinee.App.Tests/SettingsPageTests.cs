@@ -229,4 +229,15 @@ public sealed class SettingsPageTests : IDisposable
         Assert.Equal("qaa", page.AudioLanguage?.Code);
         Assert.Equal("hun", page.SubtitleLanguage?.Code);
     }
+
+    [Fact]
+    public async Task SeekBarPreviewsToggleSaves()
+    {
+        var page = await Loaded();
+        Assert.True(page.SeekBarPreviews);
+
+        page.SeekBarPreviews = false;
+
+        Assert.False((await Saved(page)).SeekBarPreviews);
+    }
 }

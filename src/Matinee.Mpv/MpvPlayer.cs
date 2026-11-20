@@ -158,6 +158,9 @@ public sealed class MpvPlayer : IPlayer
             .Select(s => s.ExternalUri!.AbsoluteUri).ToList());
         _mpv.SetProperty("start", media.Start.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture));
         _mpv.SetProperty("pause", "yes");
+        // mpv keeps both delays across loadfile; a delay belongs to one file.
+        _mpv.SetProperty("sub-delay", "0");
+        _mpv.SetProperty("audio-delay", "0");
         // Escaped (AbsoluteUri, never ToString()): a space or a non-ASCII letter in a path must reach the server encoded.
         _mpv.Command("loadfile", media.StreamUri.AbsoluteUri, "replace");
 
@@ -181,6 +184,12 @@ public sealed class MpvPlayer : IPlayer
     public void SetVolume(int percent) => TrySetProperty("volume", Math.Clamp(percent, 0, 100).ToString(CultureInfo.InvariantCulture));
 
     public void SetMuted(bool muted) => TrySetProperty("mute", muted ? "yes" : "no");
+
+    public void SetSubtitleDelay(TimeSpan delay) => TrySetProperty("sub-delay", Seconds(delay));
+
+    public void SetAudioDelay(TimeSpan delay) => TrySetProperty("audio-delay", Seconds(delay));
+
+    private static string Seconds(TimeSpan value) => value.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
 
     public void SelectAudio(int? serverIndex)
     {

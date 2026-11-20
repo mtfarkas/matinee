@@ -16,6 +16,12 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
   default port is tried if you leave it out. The access token is stored with Windows DPAPI.
 - A sidebar rail built from your libraries, plus Home (Next Up, Continue Watching, Recently added), virtualized
   poster grids, series → season → episode pages, and search.
+- **Collections** in their own sidebar entry: a collection opens as a grid of its movies and shows, and a movie's or
+  show's page lists the collections it's part of. Collections are made in Jellyfin's web app.
+- **Sort and filter** each library and collection (name, date added, release date, rating, runtime; unwatched,
+  favorites). Each grid remembers its choice.
+- **Watched and favorites:** right-click any poster, or use the check and heart on an item's page. A change shows on
+  every page at once.
 - Details pages with audio and subtitle pickers, Resume / Start over, and the file's bitrate.
 - **Per-show track memory.** Your audio and subtitle choice is remembered for each series and picked again on the
   next episode. It matches by language and by the track's title, ignoring the release-group credits that change
@@ -33,14 +39,21 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
   - Playback start, progress, pause and stop are reported to the server, so resume points and watched marks match
     the web app.
   - While stalled, a buffering line shows how much is buffered and the download speed.
+  - **Seek-bar previews:** hovering the bar shows a thumbnail. Matinee uses the server's trickplay images when it
+    has them; otherwise a second, hidden mpv reads keyframes from the file (no work for the server beyond serving
+    it). That reads about 1 MB per preview on a typical 1080p file and a few hundred MB at most per film, only while
+    playback has buffer to spare. Turn it off in Settings on a metered or remote connection.
+  - Subtitle and audio delay keys for an out-of-sync file (they reset with each video).
+  - Windows doesn't sleep or start the screensaver while a video plays.
 - **Settings:**
-  - seek step, autoplay, hardware decoding;
+  - seek step, autoplay, hardware decoding, seek-bar previews;
   - default audio and subtitle languages (used for movies, and for a show until you pick its tracks);
   - subtitle size, network cache size;
   - the chapter names that count as intros and credits;
   - the account, and the version.
 
   Changes apply from the next video.
+- The window opens where you left it, at the same size (moved back onto the screen if that monitor is gone).
 - Fast to open: an interactive Home in about 0.8 s on a fast PC with a warm image cache, using about 70 MB of memory
   while browsing (see [the performance notes](docs/superpowers/notes/2026-11-18-perf-pass.md)).
 
@@ -54,6 +67,8 @@ Infuse-like experience: quick to open, light on resources, and out of the way wh
 | M | Mute |
 | F, F11, double-click | Fullscreen |
 | Esc | Close a menu, then leave fullscreen, then stop playback |
+| Z / X | Subtitles 100 ms earlier / later (for this video) |
+| Ctrl+Z / Ctrl+X | Audio 100 ms earlier / later (for this video) |
 
 A single click on the video never pauses.
 

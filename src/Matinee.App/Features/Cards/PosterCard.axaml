@@ -8,6 +8,12 @@
              Width="150">
   <!-- 2:3 poster and its title. -->
   <Button Classes="bare card" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch">
+    <Button.ContextMenu>
+      <ContextMenu>
+        <MenuItem Header="{Binding WatchedLabel}" Command="{Binding ToggleWatchedCommand}" IsVisible="{Binding CanMarkWatched}" />
+        <MenuItem Header="{Binding FavoriteLabel}" Command="{Binding ToggleFavoriteCommand}" />
+      </ContextMenu>
+    </Button.ContextMenu>
     <StackPanel Spacing="8">
       <Border Classes="card" Width="150" Height="225">
         <Grid>

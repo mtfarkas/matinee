@@ -54,7 +54,14 @@ public abstract partial class PageViewModel : ObservableObject
     /// stack (popped, a rail switch, or the window closing).</summary>
     protected virtual void OnClosed() { }
 
+    /// <summary>The page became current again because the one over it was popped.</summary>
+    protected internal virtual void OnRevealed() { }
+
     private Task LoadAsync() => CurrentLoad = RunLoadAsync();
+
+    /// <summary>Loads again now, even while an earlier load still runs (Retry would wait its turn). The page itself must
+    /// ignore what the older load brings back.</summary>
+    protected Task ReloadAsync() => LoadAsync();
 
     private async Task RunLoadAsync()
     {

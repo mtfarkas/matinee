@@ -245,4 +245,27 @@ public sealed class HomeViewModelTests : IDisposable
 
         Assert.False(home.HasContinueWatching);
     }
+
+    [Fact]
+    public async Task HomeReloadsOnReturnOnlyAfterAChange()
+    {
+        var shell = new ShellViewModel(_f.Context);
+        var home = new HomeViewModel(_f.Context, shell);
+        shell.Pages.Push(home);
+        await home.CurrentLoad!;
+        int NextUpLoads() => _f.Server.Calls.Count(c => c.StartsWith("GetNextUpAsync"));
+
+        shell.Pages.Push(new HomeViewModel(_f.Context, shell)); // any page over Home
+        await shell.Pages.Current!.CurrentLoad!;
+        shell.Pages.GoBack();
+        await home.CurrentLoad!;
+        Assert.Equal(2, NextUpLoads()); // Home once, the page over it once: no reload without a change
+
+        shell.Pages.Push(new HomeViewModel(_f.Context, shell));
+        await shell.Pages.Current!.CurrentLoad!;
+        await _f.Context.UserData.SetPlayedAsync(ShellFixture.Item("m1"), true);
+        shell.Pages.GoBack();
+        await home.CurrentLoad!;
+        Assert.Equal(4, NextUpLoads());
+    }
 }

@@ -150,4 +150,60 @@ public sealed class SeriesViewModelTests : IDisposable
         Assert.IsType<SeasonViewModel>(_shell.Pages.Current);
         await _shell.Pages.Current!.CurrentLoad!;
     }
+
+    [Fact]
+    public async Task SeriesToggleWatchedMarksTheSeries()
+    {
+        var vm = await Loaded();
+
+        await vm.UserState.ToggleWatchedCommand.ExecuteAsync(null);
+
+        Assert.True(vm.UserState.IsPlayed);
+        Assert.Contains("SetPlayedAsync(series-1, True)", _f.Server.Calls);
+    }
+
+    [Fact]
+    public async Task SeriesListsContainingCollections()
+    {
+        _f.Server.Libraries = [new MediaLibrary("lib-coll", "Collections", LibraryKind.Collections)];
+        _f.Server.LibraryPage = (_, _, _, _) => new PagedResult<MediaItem>(
+            [new MediaItem("bs-db", "All Dragon Ball", MediaItemKind.Collection, null, null, null, null, null, null, false)], 1);
+        _f.Server.CollectionPage = (_, _, _, _) => new PagedResult<MediaItem>([Series], 1);
+
+        var vm = await Loaded();
+        await vm.PendingPartOf!;
+
+        Assert.Equal(["All Dragon Ball"], vm.PartOf.Select(c => c.Name));
+        vm.OpenCollectionCommand.Execute(vm.PartOf[0]);
+        Assert.IsType<Matinee.App.Features.Library.LibraryViewModel>(_shell.Pages.Current);
+    }
+
+    [Fact]
+    public async Task SeasonWatchedMarksItsEpisodeCards()
+    {
+        var episodes = new[] { Ep("e1", 1, 1, played: true), Ep("e2", 1, 2), Ep("e3", 1, 3) };
+        var season = new SeasonViewModel(Season(1), _f.Context, _shell, _ => Task.FromResult<IReadOnlyList<MediaItem>>(episodes));
+        await season.OnNavigatedToAsync(CancellationToken.None);
+        Assert.Equal("e2", season.NextToWatch!.Id);
+
+        await season.UserState.ToggleWatchedCommand.ExecuteAsync(null);
+
+        Assert.All(season.Episodes, card => Assert.True(card.Played));
+        Assert.Null(season.NextToWatch);
+
+        await season.UserState.ToggleWatchedCommand.ExecuteAsync(null); // and back
+        Assert.All(season.Episodes, card => Assert.False(card.Played));
+        Assert.Equal("e1", season.NextToWatch!.Id);
+    }
+
+    [Fact]
+    public async Task SeriesWatchedMarksItsSeasonCards()
+    {
+        _f.Server.Seasons = _ => [Season(1), Season(2)];
+        var vm = await Loaded();
+
+        await vm.UserState.ToggleWatchedCommand.ExecuteAsync(null);
+
+        Assert.All(vm.Seasons, card => Assert.True(card.Played));
+    }
 }

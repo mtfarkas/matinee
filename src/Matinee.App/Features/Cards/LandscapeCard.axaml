@@ -8,6 +8,12 @@
              Width="320">
   <!-- 16:9 tile, thin progress bar, title and "S2 E5 · 22 min left". Hover shows a play button. -->
   <Button Classes="bare card" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch">
+    <Button.ContextMenu>
+      <ContextMenu>
+        <MenuItem Header="{Binding WatchedLabel}" Command="{Binding ToggleWatchedCommand}" IsVisible="{Binding CanMarkWatched}" />
+        <MenuItem Header="{Binding FavoriteLabel}" Command="{Binding ToggleFavoriteCommand}" />
+      </ContextMenu>
+    </Button.ContextMenu>
     <StackPanel Spacing="8">
       <Border Classes="card" Width="320" Height="180">
         <Grid>

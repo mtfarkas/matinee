@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Matinee.App.Features.Details"
              xmlns:img="using:Matinee.App.Images"
+             xmlns:shell="using:Matinee.App.Features.Shell"
+             xmlns:core="using:Matinee.Core"
              x:Class="Matinee.App.Features.Details.DetailsView"
              x:DataType="vm:DetailsViewModel">
   <Grid>
@@ -23,6 +25,21 @@
             <TextBlock Classes="display" Text="{Binding Title}" TextWrapping="Wrap" />
             <!-- "2018 · 1 h 31 min · PG-13 · 12.4 Mbps" -->
             <TextBlock Classes="muted" Text="{Binding Meta}" />
+            <!-- "Part of: Fast &amp; Furious, Action": each collection a link. -->
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasPartOf}">
+              <TextBlock Classes="muted" Text="Part of:" VerticalAlignment="Center" />
+              <ItemsControl ItemsSource="{Binding PartOf}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="core:MediaItem">
+                    <Button Classes="link" Content="{Binding Name}" CommandParameter="{Binding}"
+                            Command="{Binding $parent[ItemsControl].((vm:DetailsViewModel)DataContext).OpenCollectionCommand}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </StackPanel>
         </Grid>
 
@@ -42,6 +59,7 @@
                 <TextBlock Foreground="{DynamicResource OnAccentBrush}" Text="Play" />
               </StackPanel>
             </Button>
+            <shell:ItemToggles DataContext="{Binding UserState}" />
           </StackPanel>
           <TextBlock Classes="muted" Text="{Binding UnplayableMessage}"
                      IsVisible="{Binding UnplayableMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />

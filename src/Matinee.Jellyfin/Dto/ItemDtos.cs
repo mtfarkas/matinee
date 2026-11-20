@@ -31,8 +31,13 @@ internal sealed class ItemDto
     public string? OfficialRating { get; init; }
     public List<MediaSourceDto>? MediaSources { get; init; }
     public List<ChapterDto>? Chapters { get; init; }
+
+    /// <summary>Media source id → width (as text) → the trickplay info for that width.</summary>
+    public Dictionary<string, Dictionary<string, TrickplayInfoDto>>? Trickplay { get; init; }
 }
 
-internal sealed record UserItemDataDto(long PlaybackPositionTicks, bool Played);
+internal sealed record TrickplayInfoDto(int Width, int Height, int TileWidth, int TileHeight, int ThumbnailCount, int Interval);
+
+internal sealed record UserItemDataDto(long PlaybackPositionTicks, bool Played, bool IsFavorite = false);
 
 internal sealed record ItemsResultDto(IReadOnlyList<ItemDto>? Items, int TotalRecordCount);

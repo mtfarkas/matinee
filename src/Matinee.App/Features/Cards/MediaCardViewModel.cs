@@ -1,6 +1,8 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Matinee.App.Formatting;
 using Matinee.Core;
+using Matinee.Core.UserData;
 
 namespace Matinee.App.Features.Cards;
 
@@ -11,10 +13,17 @@ public interface ICardActions
 {
     void Open(MediaItem item);
     Task PlayAsync(MediaItem item);
+
+    /// <summary><paramref name="item"/> carries the state the card shows now, so a failed call can put it back.</summary>
+    Task SetPlayedAsync(MediaItem item, bool played);
+
+    /// <inheritdoc cref="SetPlayedAsync"/>
+    Task SetFavoriteAsync(MediaItem item, bool favorite);
 }
 
-/// <summary>One card: a 2:3 poster or a 16:9 landscape tile with an optional progress bar.</summary>
-public sealed partial class MediaCardViewModel
+/// <summary>One card: a 2:3 poster or a 16:9 landscape tile with an optional progress bar. Watched and favorite follow
+/// <see cref="Apply"/>, so a change made anywhere shows on every card for that item.</summary>
+public sealed partial class MediaCardViewModel : ObservableObject
 {
     private readonly ICardActions _actions;
 
@@ -27,6 +36,8 @@ public sealed partial class MediaCardViewModel
         Title = title ?? (item.Kind == MediaItemKind.Episode && shape == CardShape.Landscape ? item.SeriesName ?? item.Name : item.Name);
         Subtitle = subtitle ?? (shape == CardShape.Landscape ? Labels.NextUp(item) : null);
         Progress = Labels.Progress(item);
+        Played = item.Played;
+        IsFavorite = item.IsFavorite;
     }
 
     public MediaItem Item { get; }
@@ -36,7 +47,20 @@ public sealed partial class MediaCardViewModel
     public string? Subtitle { get; }
     public double? Progress { get; }
     public bool HasProgress => Progress is not null;
-    public bool Played => Item.Played;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WatchedLabel))]
+    public partial bool Played { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteLabel))]
+    public partial bool IsFavorite { get; private set; }
+
+    /// <summary>Marking a collection watched would mark every member, whole shows included: too much for one click.</summary>
+    public bool CanMarkWatched => Item.Kind != MediaItemKind.Collection;
+
+    public string WatchedLabel => Played ? "Mark as unwatched" : "Mark as watched";
+    public string FavoriteLabel => IsFavorite ? "Remove from favorites" : "Add to favorites";
 
     /// <summary>The kind icon shown while there's no image (or none exists).</summary>
     public string PlaceholderIcon => Item.Kind switch
@@ -46,9 +70,24 @@ public sealed partial class MediaCardViewModel
         _ => "IconFolder",
     };
 
+    public void Apply(UserDataChange change)
+    {
+        if (change.ItemId != Item.Id) return;
+        if (change.Played is { } played) Played = played;
+        if (change.IsFavorite is { } favorite) IsFavorite = favorite;
+    }
+
+    private MediaItem Shown => Item with { Played = Played, IsFavorite = IsFavorite };
+
     [RelayCommand]
     private void Open() => _actions.Open(Item);
 
     [RelayCommand]
     private Task PlayAsync() => _actions.PlayAsync(Item);
+
+    [RelayCommand]
+    private Task ToggleWatchedAsync() => _actions.SetPlayedAsync(Shown, !Played);
+
+    [RelayCommand]
+    private Task ToggleFavoriteAsync() => _actions.SetFavoriteAsync(Shown, !IsFavorite);
 }

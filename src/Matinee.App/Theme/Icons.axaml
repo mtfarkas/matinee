@@ -4,12 +4,16 @@
   <StreamGeometry x:Key="IconHome">M3.5,10.5 L12,3.5 L20.5,10.5 V20.5 H14.5 V14.5 H9.5 V20.5 H3.5 Z</StreamGeometry>
   <StreamGeometry x:Key="IconMovies">M4,4 H20 V20 H4 Z M8,4 V20 M16,4 V20 M4,8 H8 M4,12 H8 M4,16 H8 M16,8 H20 M16,12 H20 M16,16 H20</StreamGeometry>
   <StreamGeometry x:Key="IconShows">M3,6 H21 V17 H3 Z M8,21 H16 M12,17 V21</StreamGeometry>
+  <StreamGeometry x:Key="IconCollections">M8,8 H20 V20 H8 Z M4,16 V4 H16</StreamGeometry>
   <StreamGeometry x:Key="IconFolder">M3,6 H10 L12,8.5 H21 V19 H3 Z</StreamGeometry>
   <StreamGeometry x:Key="IconSearch">M16,10 A6,6 0 1 1 4,10 A6,6 0 1 1 16,10 Z M14.5,14.5 L20.5,20.5</StreamGeometry>
   <StreamGeometry x:Key="IconSettings">M4,7 H20 M4,17 H20 M9,4 V10 M15,14 V20</StreamGeometry>
   <StreamGeometry x:Key="IconPlay">M8,5 L19,12 L8,19 Z</StreamGeometry>
   <StreamGeometry x:Key="IconBack">M15,5 L8,12 L15,19</StreamGeometry>
   <StreamGeometry x:Key="IconCheck">M5,12.5 L10,17.5 L19,7</StreamGeometry>
+  <StreamGeometry x:Key="IconSortDown">M12,5 V19 M6.5,13.5 L12,19 L17.5,13.5</StreamGeometry>
+  <StreamGeometry x:Key="IconSortUp">M12,19 V5 M6.5,10.5 L12,5 L17.5,10.5</StreamGeometry>
+  <StreamGeometry x:Key="IconHeart">M12,19.5 C6,15.2 3.5,12 3.5,8.8 A4.3,4.3 0 0 1 12,7.2 A4.3,4.3 0 0 1 20.5,8.8 C20.5,12 18,15.2 12,19.5 Z</StreamGeometry>
   <!-- The watched badge's tick, drawn in the badge's own 20x20 box (centred, stroke inside the circle). -->
   <StreamGeometry x:Key="IconWatched">M5.5,10 L8.5,13 L14.5,7</StreamGeometry>
   <!-- Player -->
