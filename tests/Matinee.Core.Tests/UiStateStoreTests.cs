@@ -26,9 +26,9 @@ public sealed class UiStateStoreTests : IDisposable
     }
 
     [Fact]
-    public void QueryRoundTripsPerKey()
+    public async Task QueryRoundTripsPerKey()
     {
-        new UiStateStore(_dir).SaveQuery("lib-1", Query);
+        await new UiStateStore(_dir).SaveQuery("lib-1", Query);
 
         var store = new UiStateStore(_dir);
         Assert.Equal(Query, store.QueryFor("lib-1"));
@@ -48,11 +48,11 @@ public sealed class UiStateStoreTests : IDisposable
     }
 
     [Fact]
-    public void SavingQueryKeepsWindow()
+    public async Task SavingQueryKeepsWindow()
     {
         var store = new UiStateStore(_dir);
         store.SaveWindow(Placement);
-        store.SaveQuery("lib-1", Query);
+        await store.SaveQuery("lib-1", Query);
 
         Assert.Equal(Placement, new UiStateStore(_dir).Load().Window);
     }
@@ -82,5 +82,52 @@ public sealed class UiStateStoreTests : IDisposable
 
         Assert.Equal(LibraryQuery.Default with { Descending = true, UnwatchedOnly = true }, store.QueryFor("lib-1"));
         Assert.Equal(Placement, store.Load().Window);
+    }
+
+    [Fact]
+    public void NullQueryEntryIsSkipped()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(FilePath, """{"Window":null,"Queries":{"x":null,"y":{"Sort":"Rating","Descending":true,"UnwatchedOnly":false,"FavoritesOnly":false}}}""");
+        var store = new UiStateStore(_dir);
+
+        Assert.Equal(LibraryQuery.Default, store.QueryFor("x"));
+        Assert.Equal(LibrarySort.Rating, store.QueryFor("y").Sort);
+        Assert.Single(store.Load().Queries);
+    }
+
+    [Fact]
+    public async Task QueuedSaveIsVisibleAtOnceAndOnDisk()
+    {
+        var store = new UiStateStore(_dir);
+        var saved = store.SaveQuery("lib-1", Query);
+
+        Assert.Equal(Query, store.QueryFor("lib-1"));
+        await saved;
+        Assert.Equal(Query, new UiStateStore(_dir).QueryFor("lib-1"));
+    }
+
+    [Fact]
+    public async Task LastOfManyQueuedSavesWins()
+    {
+        var store = new UiStateStore(_dir);
+        Task last = Task.CompletedTask;
+        foreach (var sort in Enum.GetValues<LibrarySort>()) last = store.SaveQuery("lib-1", Query with { Sort = sort });
+        await last;
+
+        Assert.Equal(Enum.GetValues<LibrarySort>()[^1], new UiStateStore(_dir).QueryFor("lib-1").Sort);
+        Assert.Equal(Enum.GetValues<LibrarySort>()[^1], store.QueryFor("lib-1").Sort);
+    }
+
+    [Fact]
+    public void SaveWindowRightAfterAQueuedSaveKeepsBoth()
+    {
+        var store = new UiStateStore(_dir);
+        _ = store.SaveQuery("lib-1", Query);
+        store.SaveWindow(Placement);
+
+        var reread = new UiStateStore(_dir).Load();
+        Assert.Equal(Placement, reread.Window);
+        Assert.Equal(Query, reread.Queries["lib-1"]);
     }
 }
