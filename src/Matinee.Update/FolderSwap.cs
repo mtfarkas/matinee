@@ -78,7 +78,11 @@ public static class FolderSwap
             MoveWithRetry(swap.OldFolder, install, sleep, move);
     }
 
-    /// <summary>Deletes the <c>.old-*</c>, <c>.new-*</c> and <c>.failed*</c> folders beside the install folder. Best effort.</summary>
+    /// <summary>
+    /// Deletes the leftovers of earlier swaps beside the install folder: <c>.old-*</c> folders that are clean Matinee
+    /// installs, and <c>.new-*</c> and <c>.failed*</c> folders that hold a Matinee file list. A folder that only shares
+    /// the name (<c>Backup.old-laptop</c> beside <c>Backup</c>) is never touched. Best effort.
+    /// </summary>
     public static void DeleteLeftovers(string installFolder)
     {
         try
@@ -87,12 +91,10 @@ public static class FolderSwap
             var parent = Path.GetDirectoryName(install);
             if (parent is null) return;
             var name = Path.GetFileName(install);
-            string[] prefixes = [name + ".old-", name + ".new-", name + ".failed"];
 
             foreach (var dir in Directory.EnumerateDirectories(parent))
             {
-                var sibling = Path.GetFileName(dir);
-                if (!prefixes.Any(p => sibling.StartsWith(p, PathComparison))) continue;
+                if (!IsLeftover(dir, name)) continue;
                 try
                 {
                     Directory.Delete(dir, true);
@@ -105,6 +107,16 @@ public static class FolderSwap
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
         }
+    }
+
+    private static bool IsLeftover(string dir, string name)
+    {
+        var sibling = Path.GetFileName(dir);
+        if (new DirectoryInfo(dir).Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+        if (sibling.StartsWith(name + ".old-", PathComparison)) return InstallFolder.Inspect(dir) == FolderKind.Matinee;
+        if (sibling.StartsWith(name + ".new-", PathComparison) || sibling.StartsWith(name + ".failed", PathComparison))
+            return File.Exists(Path.Combine(dir, FileList.Name));
+        return false;
     }
 
     private static string Normalize(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));

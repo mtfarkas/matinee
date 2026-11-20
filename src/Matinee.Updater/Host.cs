@@ -28,7 +28,11 @@ public interface IProgressWindow : IDisposable
     void Report(double fraction);
 }
 
-/// <summary>What setup's first page asks about, and how it checks a chosen folder.</summary>
+/// <summary>
+/// What setup's first page asks about, and how it checks a chosen folder. With <see cref="ExistingVersion"/> set it is
+/// the update page ("Update Matinee {ExistingVersion} to {Version} in {DefaultFolder}"): the folder is the registered
+/// install and is fixed, so the page offers no Change folder…; setup refuses any other folder.
+/// </summary>
 public sealed record InstallPrompt(AppVersion Version, string DefaultFolder, AppVersion? ExistingVersion,
     Func<string, bool> NeedsAdmin, Func<string, string?> ValidateFolder);
 

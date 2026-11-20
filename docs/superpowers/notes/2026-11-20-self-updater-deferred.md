@@ -1,6 +1,6 @@
 # Self-updater — deferred items
 
-**Status:** open: 1–4, 6–9 (from Task 6), 10–13 (from Task 7). Done: 5 (Task 7). Task 12 adds the manual Windows checks here.
+**Status:** open: 1–4, 6–9 (from Task 6), 11, 13, 14 (from Task 7). Done: 5, 10, 12 (Task 7). Task 12 adds the manual Windows checks here.
 
 ## From Task 6 (updater exe, update/swap/rollback modes)
 
@@ -58,6 +58,9 @@
     shortcut when the flag is false, running a newer setup over an install removes the user's desktop shortcut. Fix:
     the Windows shell integration (Task 8) only ever adds the desktop shortcut and never removes it in `Register`, or
     setup calls `UpdateVersion` for the registered-update case.
+    **Done in Task 7 fix round 1** (`fix(updater): setup only ever removes Matinee's own folders, and rolls back like an
+    update`): setup calls `Shell.UpdateVersion` for the registered install (`src/Matinee.Updater/SetupFlow.cs:106`);
+    `Register` is only for fresh installs and adopted folders. Covered by `SetupFlowTests.RegisteredOlderInstallIsUpdatedInPlace`.
 11. **Uninstall leaves its temp copy of the updater behind.** `src/Matinee.Updater/UninstallFlow.cs:107`–`:112`
     copies the updater to `%TEMP%\matinee-uninstall-<guid>\` and runs from there; nothing deletes that copy. What the
     user would notice: an exe of a few MB left in their temp folder until temp is cleaned. Fix idea: schedule its deletion
@@ -69,7 +72,20 @@
     `.old-*` folder is deleted right after the swap. What the user would notice: if the new build can't start, Open
     does nothing visible and the previous version is gone. Fix idea: keep the `.old-*` folder until Open's
     `StartAndWatch` reports Started, and roll back through `UpdateFlow`'s rollback when it fails.
+    **Done in Task 7 fix round 1** (same commit as item 10): an update or adoption of an older folder keeps the
+    `SwapResult` (the elevated one too); Open runs `UpdateFlow.RollBack` when the start fails
+    (`src/Matinee.Updater/SetupFlow.cs:129`); the old folder is deleted only after Started, or on Close
+    (`:132`; an elevated one is left for the next elevated swap's cleanup). Covered by
+    `SetupFlowTests.AFailedStartAfterSetupUpdatesAnInstallRollsBack`, `…ElevatedSetupUpdateRollsBackElevated` and
+    `OpenAfterAnUpdateStartsTheNewVersionThenDeletesTheOldOne`.
 13. **Uninstall shows no final confirmation.** `src/Matinee.Updater/UninstallFlow.cs` ends silently after success;
     `IUpdaterUi` has no plain message dialog. What the user would notice: the Installed apps list just drops the entry,
     which is what Windows users expect, but nothing says "Matinee was uninstalled". Fix idea: add an `Info` dialog to
     `IUpdaterUi` if the owner wants one.
+14. **Time-of-check/time-of-use gap in the elevated `remove-files` step.** `src/Matinee.Updater/UninstallFlow.cs:128`
+    checks `ThroughLink` for each listed file, then deletes it. If the install is admin-only but one of its subfolders
+    is user-writable, a same-user attacker could replace that subfolder with a junction between the check and the
+    delete, and the elevated helper would delete a listed file name in the junction's target. Same class as item 8.
+    What the user would notice: nothing, unless an attacker is present. Fix idea: open each folder with
+    `FILE_FLAG_OPEN_REPARSE_POINT` and delete by handle (`SetFileInformationByHandle` / `FileDispositionInfo`) relative
+    to the opened, verified parent, or refuse folders whose ACL lets the user write.

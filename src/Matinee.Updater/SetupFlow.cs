@@ -72,13 +72,17 @@ public static class SetupFlow
         }
         var version = release.Manifest.Version;
 
+        // The installed-apps entry, when its folder is still there with a known version: setup's update page.
         var registered = h.Shell.FindRegistered();
-        var existingFolder = registered is not null && Directory.Exists(registered.Folder)
-            ? UpdateFlow.FullPath(registered.Folder)
-            : null;
-        var existing = existingFolder is null ? null : InstallFolder.ReadList(existingFolder)?.Version ?? registered!.Version;
+        string? existingFolder = null;
+        AppVersion? existing = null;
+        if (registered is not null && Directory.Exists(registered.Folder))
+        {
+            existing = InstallFolder.ReadList(registered.Folder)?.Version ?? registered.Version;
+            if (existing is not null) existingFolder = UpdateFlow.FullPath(registered.Folder);
+        }
         if (existing is { } installed && installed >= version)
-            return Finish(existingFolder!, $"Matinee {installed} is already installed.", h);
+            return OfferOpen(existingFolder!, $"Matinee {installed} is already installed.", h);
 
         var prompt = new InstallPrompt(version, existingFolder ?? UpdateFlow.FullPath(defaultFolder), existing,
             folder => NeedsAdmin(folder, h), ValidateFolder);
@@ -89,30 +93,60 @@ public static class SetupFlow
             h.Ui.Error(UpdateFlow.Title, refused);
             return UpdateFlow.Failed;
         }
+        // The update page has no Change folder: the registered install is updated where it is.
+        if (existingFolder is not null && !UpdateFlow.SamePath(choice.Folder, existingFolder))
+        {
+            h.Ui.Error(UpdateFlow.Title, $"Matinee is installed in {existingFolder}, so setup updates it there.");
+            return UpdateFlow.Cancelled;
+        }
         var target = UpdateFlow.FullPath(choice.Folder);
 
-        // A Matinee folder with no entry is adopted: updated if older, registered as it is otherwise.
-        var list = InstallFolder.Inspect(target) == FolderKind.Matinee ? InstallFolder.ReadList(target) : null;
-        if (list is null || list.Version < version)
-        {
-            if (!InstallFolder.IsEmptyOrMissing(target) && !UpdateFlow.WaitForMatinee(null, target, h))
-                return UpdateFlow.Cancelled;
-            var code = PutInPlace(files, release, target, h);
-            if (code != UpdateFlow.Done) return code;
-        }
-        var now = list is not null && list.Version >= version ? list.Version : version;
+        // The registered install keeps its entry and shortcuts; a fresh or adopted folder gets them.
+        Action record = existingFolder is not null
+            ? () => h.Shell.UpdateVersion(target, version)
+            : () => h.Shell.Register(target, version, FolderSize(target), choice.DesktopShortcut);
 
+        // A Matinee folder with no entry is adopted: registered as it is if it's this version or newer.
+        var list = InstallFolder.Inspect(target) == FolderKind.Matinee ? InstallFolder.ReadList(target) : null;
+        if (list is not null && list.Version >= version)
+        {
+            return Record(() => h.Shell.Register(target, list.Version, FolderSize(target), choice.DesktopShortcut), target, h)
+                ? OfferOpen(target, "Matinee is installed.", h)
+                : UpdateFlow.Failed;
+        }
+
+        if (list is not null && !UpdateFlow.WaitForMatinee(null, target, h)) return UpdateFlow.Cancelled;
+        var placed = PutInPlace(files, release, target, h, out var swap, out var writable);
+        if (placed != UpdateFlow.Done) return placed;
+
+        if (list is null)
+            return Record(record, target, h) ? OfferOpen(target, "Matinee is installed.", h) : UpdateFlow.Failed;
+
+        // An update (the registered install, or an adopted older folder) ends as update mode does: the previous
+        // version stays beside it until the new one has started, and comes back if it doesn't.
+        if (h.Ui.Done(UpdateFlow.Title, "Matinee is installed.", OpenLabel)
+            && h.Processes.StartAndWatch(Path.Combine(target, UpdateFlow.ExeName), UpdateFlow.StartWatch) == LaunchOutcome.Failed)
+            return UpdateFlow.RollBack(target, swap, writable, version, h);
+
+        // Started, or Close (nothing to watch). An old folder the elevated swap made is left for the next elevated swap.
+        if (writable && swap is { OldFolder.Length: > 0 }) UpdateFlow.DeleteQuietly(swap.OldFolder);
+        return Record(record, target, h) ? UpdateFlow.Done : UpdateFlow.Failed;
+    }
+
+    /// <summary>Writes the installed-apps entry and shortcuts (or the entry's new version); false after showing why it couldn't.</summary>
+    private static bool Record(Action record, string target, UpdaterHost h)
+    {
         try
         {
-            h.Shell.Register(target, now, FolderSize(target), choice.DesktopShortcut);
+            record();
+            return true;
         }
         catch (Exception e)
         {
             h.Ui.Error(UpdateFlow.Title, $"Matinee is installed in {target}, but it couldn't be added to the Start menu "
                 + "and the installed apps.\n\n" + e.Message);
-            return UpdateFlow.Failed;
+            return false;
         }
-        return Finish(target, "Matinee is installed.", h);
     }
 
     private static Unpacked Unpack(SetupPayload payload, string self, string work)
@@ -126,13 +160,18 @@ public static class SetupFlow
         return files;
     }
 
-    /// <summary>Extracts and swaps in-process when the folder is writable, otherwise through the elevated <c>swap</c> step.</summary>
-    private static int PutInPlace(Unpacked files, VerifiedUpdate release, string target, UpdaterHost h)
+    /// <summary>
+    /// Extracts and swaps in-process when the folder is writable, otherwise through the elevated <c>swap</c> step.
+    /// <paramref name="swap"/> says where the previous version went (null if the elevated helper's answer was lost).
+    /// </summary>
+    private static int PutInPlace(Unpacked files, VerifiedUpdate release, string target, UpdaterHost h,
+        out SwapResult? swap, out bool writable)
     {
+        swap = null;
         var version = release.Manifest.Version;
-        if (h.IsWritable(target))
+        writable = h.IsWritable(target);
+        if (writable)
         {
-            SwapResult? swap = null;
             string? problem;
             using (var progress = h.Ui.Progress(UpdateFlow.Title, "Installing Matinee…"))
             {
@@ -144,12 +183,11 @@ public static class SetupFlow
                 h.Ui.Error(UpdateFlow.Title, problem!);
                 return UpdateFlow.Failed;
             }
-            FolderSwap.DeleteLeftovers(target);
             return UpdateFlow.Done;
         }
 
         var code = UpdateFlow.SwapElevated(new UpdaterArgs(UpdaterMode.Swap, Install: target, Package: files.Package,
-            Manifest: files.Manifest, Signature: files.Signature), h, out _);
+            Manifest: files.Manifest, Signature: files.Signature), h, out swap);
         if (code is null)
         {
             h.Ui.Error(UpdateFlow.Title, $"Matinee {version} wasn't installed, because admin rights weren't given.");
@@ -160,11 +198,13 @@ public static class SetupFlow
     }
 
     /// <summary>The last page: the text with Open Matinee / Close. Open starts Matinee normally; setup itself is never elevated.</summary>
-    private static int Finish(string folder, string text, UpdaterHost h)
+    private static int OfferOpen(string folder, string text, UpdaterHost h)
     {
-        if (h.Ui.Done(UpdateFlow.Title, text, OpenLabel))
-            h.Processes.StartAndWatch(Path.Combine(folder, UpdateFlow.ExeName), UpdateFlow.StartWatch);
-        return UpdateFlow.Done;
+        if (!h.Ui.Done(UpdateFlow.Title, text, OpenLabel)) return UpdateFlow.Done;
+        if (h.Processes.StartAndWatch(Path.Combine(folder, UpdateFlow.ExeName), UpdateFlow.StartWatch) == LaunchOutcome.Started)
+            return UpdateFlow.Done;
+        h.Ui.Error(UpdateFlow.Title, $"Matinee is installed in {folder}, but it didn't start.");
+        return UpdateFlow.Failed;
     }
 
     /// <summary>Null if setup can install into the folder: it's empty or missing, or a clean Matinee install.</summary>

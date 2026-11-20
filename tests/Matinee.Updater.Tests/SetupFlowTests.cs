@@ -30,6 +30,7 @@ public sealed class SetupFlowTests : IDisposable
         _fake.OnRunElevated = args => args.Mode switch
         {
             UpdaterMode.Swap => UpdateFlow.RunSwap(args, _elevated.Host(Temp, Data, PublicPem)),
+            UpdaterMode.Rollback => UpdateFlow.RunRollback(args, _elevated.Host(Temp, Data, PublicPem)),
             _ => throw new InvalidOperationException(args.Mode.ToString()),
         };
     }
@@ -173,9 +174,126 @@ public sealed class SetupFlowTests : IDisposable
         Assert.Equal(new AppVersion(0, 6, 1), prompt.ExistingVersion);
         AssertInstalled(Install);
         Assert.Equal(["Matinee"], Directory.GetFileSystemEntries(Apps).Select(Path.GetFileName));
-        var registered = Assert.Single(_fake.Registrations);
-        Assert.Equal((Install, new AppVersion(0, 7, 0)), (registered.Folder, registered.Version));
+        // The registered install keeps its entry and shortcuts; only the version changes, as in update mode.
+        Assert.Equal([(Install, new AppVersion(0, 7, 0))], _fake.VersionUpdates);
+        Assert.Empty(_fake.Registrations);
         AssertWorkspaceGone();
+    }
+
+    [Fact]
+    public void OpenAfterAnUpdateStartsTheNewVersionThenDeletesTheOldOne()
+    {
+        TestRelease.MakeInstall(Install, "0.6.1");
+        _fake.Registered = new RegisteredInstall(Install, new AppVersion(0, 6, 1));
+        Choose();
+        _fake.OnDone = () => true;
+
+        Assert.Equal(0, Run());
+
+        Assert.Equal([Exe(Install)], _fake.Started);
+        AssertInstalled(Install);
+        Assert.Equal(["Matinee"], Directory.GetFileSystemEntries(Apps).Select(Path.GetFileName));
+        Assert.Single(_fake.VersionUpdates);
+        Assert.Empty(_fake.Errors);
+    }
+
+    [Fact]
+    public void AFailedStartAfterSetupUpdatesAnInstallRollsBack()
+    {
+        TestRelease.MakeInstall(Install, "0.6.1");
+        _fake.Registered = new RegisteredInstall(Install, new AppVersion(0, 6, 1));
+        Choose();
+        _fake.OnDone = () => true;
+        _fake.Launches.Enqueue(LaunchOutcome.Failed);
+
+        var code = Run();
+
+        Assert.Equal(1, code);
+        Assert.Equal("Matinee 0.7.0 didn't start, so the previous version was put back.", Assert.Single(_fake.Errors).Text);
+        Assert.Equal("exe 0.6.1", File.ReadAllText(Exe(Install)));
+        Assert.False(File.Exists(Path.Combine(Install, "lib", "b.dll")));
+        Assert.Equal([Exe(Install), Exe(Install)], _fake.Started);
+        Assert.Empty(_fake.VersionUpdates);
+        Assert.Empty(_fake.Registrations);
+    }
+
+    [Fact]
+    public void AFailedStartAfterAnElevatedSetupUpdateRollsBackElevated()
+    {
+        TestRelease.MakeInstall(Install, "0.6.1");
+        _fake.Registered = new RegisteredInstall(Install, new AppVersion(0, 6, 1));
+        _fake.RealWritable = false;
+        _fake.Writable = false;
+        Choose();
+        _fake.OnDone = () => true;
+        _fake.Launches.Enqueue(LaunchOutcome.Failed);
+
+        var code = Run();
+
+        Assert.Equal(1, code);
+        Assert.Equal([UpdaterMode.Swap, UpdaterMode.Rollback], _fake.ElevatedRuns.Select(r => r.Mode));
+        Assert.Equal(Path.Combine(Apps, "Matinee.old-0.6.1"), _fake.ElevatedRuns[1].OldFolder);
+        Assert.Equal("exe 0.6.1", File.ReadAllText(Exe(Install)));
+        Assert.Contains("previous version was put back", Assert.Single(_fake.Errors).Text);
+        Assert.Empty(_fake.VersionUpdates);
+    }
+
+    [Fact]
+    public void AFreshInstallThatDoesNotStartSaysSo()
+    {
+        Choose();
+        _fake.OnDone = () => true;
+        _fake.Launches.Enqueue(LaunchOutcome.Failed);
+
+        var code = Run();
+
+        Assert.Equal(1, code);
+        Assert.Equal($"Matinee is installed in {DefaultFolder}, but it didn't start.", Assert.Single(_fake.Errors).Text);
+        AssertInstalled(DefaultFolder);
+        Assert.Single(_fake.Registrations);
+    }
+
+    [Fact]
+    public void TheUpdatePageKeepsTheRegisteredFolder()
+    {
+        TestRelease.MakeInstall(Install, "0.6.1");
+        _fake.Registered = new RegisteredInstall(Install, new AppVersion(0, 6, 1));
+        var elsewhere = Path.Combine(Apps, "Elsewhere");
+        Choose(elsewhere);
+
+        var code = Run();
+
+        Assert.Equal(2, code);
+        Assert.NotNull(Assert.Single(_fake.Prompts).ExistingVersion);
+        Assert.Equal($"Matinee is installed in {Install}, so setup updates it there.", Assert.Single(_fake.Errors).Text);
+        Assert.False(Directory.Exists(elsewhere));
+        Assert.Equal("exe 0.6.1", File.ReadAllText(Exe(Install)));
+        Assert.Empty(_fake.Registrations);
+        Assert.Empty(_fake.VersionUpdates);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFolderThatOnlySharesTheNameSurvivesAFreshInstall(bool elevated)
+    {
+        // Installing into ...\Programs\Matinee must not delete ...\Programs\Matinee.old-laptop.
+        var mine = Path.Combine(Path.GetDirectoryName(DefaultFolder)!, "Matinee.old-laptop");
+        Directory.CreateDirectory(mine);
+        File.WriteAllText(Path.Combine(mine, "notes.txt"), "mine");
+        if (elevated)
+        {
+            _fake.RealWritable = false;
+            _fake.Writable = false;
+        }
+        Choose();
+        _fake.OnDone = () => true;
+
+        Assert.Equal(0, Run());
+
+        AssertInstalled(DefaultFolder);
+        Assert.Equal(elevated ? 1 : 0, _fake.ElevatedRuns.Count);
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(mine, "notes.txt")));
     }
 
     [Fact]

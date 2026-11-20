@@ -229,14 +229,14 @@ public sealed class FolderSwapTests : IDisposable
     public void DeleteLeftoversRemovesOldAndNewSiblingsOnly()
     {
         var install = Folder("Matinee", "keep");
-        Folder("Matinee.old-0.6.1", "x");
-        Folder("Matinee.old-0.6.1-2", "x");
-        Folder("Matinee.new-0.7.0", "x");
-        Folder("Matinee.failed", "x");
-        Folder("Matinee.failed-2", "x");
-        Folder("Matinee2.old-1.0.0", "other");
-        Folder("Other.old-0.6.1", "other");
-        Folder("Matinee.backup", "other");
+        Ours("Matinee.old-0.6.1");
+        Ours("Matinee.old-0.6.1-2");
+        Ours("Matinee.new-0.7.0");
+        Ours("Matinee.failed");
+        Ours("Matinee.failed-2");
+        Ours("Matinee2.old-1.0.0");
+        Ours("Other.old-0.6.1");
+        Ours("Matinee.backup");
         File.WriteAllText(Path.Combine(_root, "Matinee.old-notes.txt"), "a file, not ours");
 
         FolderSwap.DeleteLeftovers(install);
@@ -246,5 +246,34 @@ public sealed class FolderSwapTests : IDisposable
         Assert.Equal(
             new[] { "Matinee", "Matinee.backup", "Matinee.old-notes.txt", "Matinee2.old-1.0.0", "Other.old-0.6.1" }.Order().ToArray(),
             remaining);
+    }
+
+    [Fact]
+    public void DeleteLeftoversNeverTouchesFoldersThatOnlyShareTheName()
+    {
+        // Installing into D:\Backup must not delete D:\Backup.old-laptop.
+        var install = Folder("Backup", "keep");
+        Folder("Backup.old-laptop", "mine");
+        Folder("Backup.new-photos", "mine");
+        Folder("Backup.failed-drive", "mine");
+        var mixed = Ours("Backup.old-0.6.1");
+        File.WriteAllText(Path.Combine(mixed, "notes.txt"), "mine");
+
+        FolderSwap.DeleteLeftovers(install);
+
+        Assert.Equal("mine", Marker(Path.Combine(_root, "Backup.old-laptop")));
+        Assert.Equal("mine", Marker(Path.Combine(_root, "Backup.new-photos")));
+        Assert.Equal("mine", Marker(Path.Combine(_root, "Backup.failed-drive")));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(mixed, "notes.txt")));
+    }
+
+    /// <summary>A clean Matinee folder: what an earlier swap leaves beside the install.</summary>
+    private string Ours(string name)
+    {
+        var folder = Path.Combine(_root, name);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "Matinee.exe"), "x");
+        FileList.Build(folder, Old).Write(Path.Combine(folder, FileList.Name));
+        return folder;
     }
 }

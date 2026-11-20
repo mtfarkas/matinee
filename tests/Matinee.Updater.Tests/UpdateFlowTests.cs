@@ -277,12 +277,42 @@ public sealed class UpdateFlowTests : IDisposable
     public void ElevatedSwapDeletesEarlierLeftovers()
     {
         var args = Release("0.7.0");
-        Directory.CreateDirectory(Path.Combine(Apps, "Matinee.old-0.5.0"));
+        TestRelease.MakeInstall(Path.Combine(Apps, "Matinee.old-0.5.0"), "0.5.0");
         _fake.Writable = false;
 
         Assert.Equal(0, UpdateFlow.RunUpdate(args, Host));
 
         Assert.Equal(["Matinee", "Matinee.old-0.6.1"], Siblings());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LeftoverCleanupKeepsFoldersThatOnlyShareTheName(bool writable)
+    {
+        var args = Release("0.7.0");
+        var mine = Path.Combine(Apps, "Matinee.old-laptop");
+        Directory.CreateDirectory(mine);
+        File.WriteAllText(Path.Combine(mine, "notes.txt"), "mine");
+        _fake.Writable = writable;
+
+        Assert.Equal(0, UpdateFlow.RunUpdate(args, Host));
+
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(mine, "notes.txt")));
+    }
+
+    [Fact]
+    public void SwapModeIntoAnEmptyFolderDoesNotMentionAPreviousVersion()
+    {
+        Directory.Delete(Install, true);
+        var args = Release("0.7.0", tamper: true) with
+        {
+            Mode = UpdaterMode.Swap, Pid = null, ResultFile = Path.Combine(Temp, "r.txt"),
+        };
+
+        Assert.Equal(1, UpdateFlow.RunSwap(args, _elevated.Host(Temp, Data, PublicPem)));
+
+        Assert.Equal("The update didn't pass its check.", Assert.Single(_elevated.Errors).Text);
     }
 
     [Fact]

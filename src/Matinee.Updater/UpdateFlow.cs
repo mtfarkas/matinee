@@ -113,6 +113,8 @@ public static class UpdateFlow
 
         SwapResult? swap = null;
         string? problem;
+        // Setup's fresh install comes here too: an empty folder has no previous version to speak of.
+        var kept = InstallFolder.IsEmptyOrMissing(install) ? "" : " " + StillInPlace;
         using (var progress = h.Ui.Progress(Title, "Updating Matinee…"))
         {
             if (UpdateVerification.TryVerify(manifest, signature, package, install, h.PublicKeyPem, out var update, out problem))
@@ -123,7 +125,7 @@ public static class UpdateFlow
             }
             else
             {
-                problem += " " + StillInPlace;
+                problem += kept;
             }
         }
         if (swap is null)
@@ -215,7 +217,7 @@ public static class UpdateFlow
             problem = null;
             return swap;
         }
-        catch (SwapFailedException e) when (e.OldFolder is not null)
+        catch (SwapFailedException e) when (e.OldFolder is not null && update.Installed is not null)
         {
             problem = $"Matinee {version} couldn't be installed, and the previous version couldn't be put back. It is in {e.OldFolder}.";
             return null;
@@ -267,7 +269,7 @@ public static class UpdateFlow
     }
 
     /// <summary>The new version didn't start: put the previous one back (elevated if needed), start it, and say so.</summary>
-    private static int RollBack(string install, SwapResult? swap, bool writable, AppVersion version, UpdaterHost h)
+    internal static int RollBack(string install, SwapResult? swap, bool writable, AppVersion version, UpdaterHost h)
     {
         var restored = false;
         string? detail = null;
