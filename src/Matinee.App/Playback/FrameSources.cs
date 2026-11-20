@@ -45,74 +45,109 @@ public sealed class GrabberFrameSource(Func<MpvFrameGrabber> create, Uri stream,
     }
 }
 
-/// <summary>Cells of the server's trickplay tile sheets. Each sheet is fetched (with the token) and decoded once, and
-/// kept in memory for this video only.</summary>
-public sealed class ServerTileFrameSource(IMediaServer server, string itemId, string mediaSourceId, TrickplayManifest manifest)
+/// <summary>A decoded trickplay sheet. <see cref="Crop"/> returns BGRX rows, 4 bytes per pixel, no padding.</summary>
+public interface ITileSheet : IDisposable
+{
+    int Width { get; }
+    int Height { get; }
+    byte[] Crop(int x, int y, int width, int height);
+}
+
+/// <summary>A sheet decoded with Avalonia (Skia in the app).</summary>
+public sealed class AvaloniaTileSheet(Bitmap bitmap) : ITileSheet
+{
+    public static ITileSheet Decode(byte[] jpeg)
+    {
+        using var stream = new MemoryStream(jpeg);
+        return new AvaloniaTileSheet(new Bitmap(stream));
+    }
+
+    public int Width => bitmap.PixelSize.Width;
+    public int Height => bitmap.PixelSize.Height;
+
+    public byte[] Crop(int x, int y, int width, int height)
+    {
+        var stride = width * 4;
+        var pixels = new byte[stride * height];
+        var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+        try
+        {
+            bitmap.CopyPixels(new PixelRect(x, y, width, height), handle.AddrOfPinnedObject(), pixels.Length, stride);
+        }
+        finally
+        {
+            handle.Free();
+        }
+        if (bitmap.Format is { } format && format == PixelFormat.Rgba8888)
+            for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
+        return pixels;
+    }
+
+    public void Dispose() => bitmap.Dispose();
+}
+
+/// <summary>
+/// Cells of the server's trickplay tile sheets. Sheets are fetched with the token and kept as JPEG bytes (small); only
+/// one is kept decoded at a time (a decoded 10×10 sheet of 320 px thumbnails is about 23 MB). Disposing cancels a
+/// fetch in flight and frees the decoded sheet.
+/// </summary>
+public sealed class ServerTileFrameSource(
+    IMediaServer server, string itemId, string mediaSourceId, TrickplayManifest manifest, Func<byte[], ITileSheet>? decode = null)
     : IFrameSource
 {
-    private readonly Dictionary<int, Task<Bitmap>> _tiles = [];
+    private readonly Func<byte[], ITileSheet> _decode = decode ?? AvaloniaTileSheet.Decode;
+    private readonly Dictionary<int, Task<byte[]>> _jpegs = [];
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly Lock _gate = new();
+    private (int Index, ITileSheet Sheet)? _decoded;
     private long _lastRead;
+    private bool _disposed;
 
     public long LastReadBytes => Interlocked.Read(ref _lastRead);
 
     public async Task<VideoFrame> GetAsync(TimeSpan position, CancellationToken ct)
     {
         var (tileIndex, x, y) = manifest.CellFor(position);
-        Task<Bitmap> tile;
-        lock (_tiles)
+        Task<byte[]> fetch;
+        lock (_gate)
         {
-            if (!_tiles.TryGetValue(tileIndex, out tile!) || tile.IsFaulted || tile.IsCanceled)
-                _tiles[tileIndex] = tile = FetchAsync(tileIndex);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!_jpegs.TryGetValue(tileIndex, out fetch!) || fetch.IsFaulted || fetch.IsCanceled)
+                _jpegs[tileIndex] = fetch = server.GetTrickplayTileAsync(itemId, mediaSourceId, manifest.Width, tileIndex, _lifetime.Token);
         }
-        var sheet = await tile.WaitAsync(ct).ConfigureAwait(false);
-        return Crop(sheet, position, x, y);
-    }
-
-    private async Task<Bitmap> FetchAsync(int tileIndex)
-    {
-        var bytes = await server.GetTrickplayTileAsync(itemId, mediaSourceId, manifest.Width, tileIndex, CancellationToken.None)
-            .ConfigureAwait(false);
-        Interlocked.Exchange(ref _lastRead, bytes.Length);
-        using var stream = new MemoryStream(bytes);
-        return new Bitmap(stream);
-    }
-
-    /// <summary>One thumbnail out of a sheet, as BGRX rows. Sheets may end early (the last one is partly empty), so the
-    /// cell is clipped to the sheet.</summary>
-    private VideoFrame Crop(Bitmap sheet, TimeSpan position, int x, int y)
-    {
-        var w = Math.Max(1, Math.Min(manifest.Width, sheet.PixelSize.Width - x));
-        var h = Math.Max(1, Math.Min(manifest.Height, sheet.PixelSize.Height - y));
-        var stride = w * 4;
-        var pixels = new byte[stride * h];
-        var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
-        try
+        var jpeg = await fetch.WaitAsync(ct).ConfigureAwait(false);
+        Interlocked.Exchange(ref _lastRead, jpeg.Length);
+        lock (_gate)
         {
-            sheet.CopyPixels(new PixelRect(x, y, w, h), handle.AddrOfPinnedObject(), pixels.Length, stride);
-        }
-        finally
-        {
-            handle.Free();
-        }
-        if (sheet.Format is { } format && format == PixelFormat.Rgba8888)
-            for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
-        return new VideoFrame(position, w, h, stride, pixels);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        Task<Bitmap>[] tiles;
-        lock (_tiles) tiles = [.. _tiles.Values];
-        foreach (var tile in tiles)
-        {
-            try
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_decoded is not { } current || current.Index != tileIndex)
             {
-                (await tile.ConfigureAwait(false)).Dispose();
+                _decoded?.Sheet.Dispose();
+                _decoded = current = (tileIndex, _decode(jpeg));
             }
-            catch (Exception)
-            {
-                // A sheet that never arrived has nothing to free.
-            }
+            return Crop(current.Sheet, position, x, y);
         }
+    }
+
+    /// <summary>One thumbnail out of a sheet. Sheets may end early (the last one is partly empty), so the cell is
+    /// clipped to the sheet.</summary>
+    private VideoFrame Crop(ITileSheet sheet, TimeSpan position, int x, int y)
+    {
+        var w = Math.Max(1, Math.Min(manifest.Width, sheet.Width - x));
+        var h = Math.Max(1, Math.Min(manifest.Height, sheet.Height - y));
+        return new VideoFrame(position, w, h, w * 4, sheet.Crop(x, y, w, h));
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return ValueTask.CompletedTask;
+            _disposed = true;
+            _decoded?.Sheet.Dispose();
+            _decoded = null;
+        }
+        _lifetime.Cancel(); // a fetch in flight ends now; nothing waits for it
+        return ValueTask.CompletedTask;
     }
 }
