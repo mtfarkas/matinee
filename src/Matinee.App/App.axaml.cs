@@ -28,7 +28,7 @@ public partial class App : Application
                 Diagnostics.TaskExtensions.Report(e.Exception);
                 e.SetObserved();
             };
-            var window = new MainWindow { DataContext = services.Root };
+            var window = new MainWindow { DataContext = services.Root, UiState = services.UiState };
             desktop.MainWindow = window;
             StartupTrace.HomeInteractive += () => StartupTrace.WriteIfEnabled(services.Environment.DataDirectory);
             window.Opened += (_, _) =>

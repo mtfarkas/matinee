@@ -5,6 +5,9 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Matinee.App.Navigation;
 using Matinee.App.Diagnostics;
+using Matinee.App.Platform;
+using Matinee.Core.Settings;
+using Avalonia;
 
 namespace Matinee.App;
 
@@ -25,6 +28,59 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, OnKeyDownBubble, RoutingStrategies.Bubble);
         AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel);
+        PositionChanged += (_, _) => TrackNormalBounds();
+        SizeChanged += (_, _) => TrackNormalBounds();
+    }
+
+    // ---- Remembered size and position ----
+
+    private UiStateStore? _uiState;
+    private PixelRect? _normalBounds; // the last bounds in the normal state, in screen pixels
+
+    /// <summary>Where the window's placement is kept. Setting it (before the window is shown) restores the saved
+    /// placement, moved onto a connected screen when its monitor is gone.</summary>
+    public UiStateStore? UiState
+    {
+        get => _uiState;
+        init
+        {
+            _uiState = value;
+            if (value?.Load().Window is { } saved) Restore(saved);
+        }
+    }
+
+    private void Restore(WindowPlacement saved)
+    {
+        var screens = Screens.All;
+        if (screens.Count == 0) return;
+        var primary = screens.FirstOrDefault(s => s.IsPrimary) ?? screens[0];
+        var fit = WindowPlacementRules.Fit(saved, screens.Select(s => Area(s.WorkingArea)).ToList(), Area(primary.WorkingArea));
+        var target = Screens.ScreenFromPoint(new PixelPoint(fit.X + fit.Width / 2, fit.Y + 20)) ?? primary;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = new PixelPoint(fit.X, fit.Y);
+        Width = Math.Max(MinWidth, fit.Width / target.Scaling);
+        Height = Math.Max(MinHeight, fit.Height / target.Scaling);
+        _normalBounds = new PixelRect(fit.X, fit.Y, fit.Width, fit.Height);
+        if (fit.Maximized) WindowState = WindowState.Maximized;
+    }
+
+    private static ScreenArea Area(PixelRect r) => new(r.X, r.Y, r.Width, r.Height);
+
+    private void TrackNormalBounds()
+    {
+        if (WindowState != WindowState.Normal || !IsVisible) return;
+        _normalBounds = new PixelRect(Position, PixelSize.FromSize(ClientSize, DesktopScaling));
+    }
+
+    /// <summary>Maximized or fullscreen: the normal bounds plus whether it was maximized (fullscreen itself isn't
+    /// restored; the state from before it is).</summary>
+    private void SavePlacement()
+    {
+        TrackNormalBounds();
+        if (_uiState is null || _normalBounds is not { } b) return;
+        var maximized = WindowState == WindowState.Maximized
+                        || (WindowState == WindowState.FullScreen && _stateBeforeFullscreen == WindowState.Maximized);
+        _uiState.SaveWindow(new WindowPlacement(b.X, b.Y, b.Width, b.Height, maximized));
     }
 
     private RootViewModel? Root => DataContext as RootViewModel;
@@ -83,6 +139,7 @@ public partial class MainWindow : Window
             ClosePlayerThenWindowAsync(player).Forget();
         }
         base.OnClosing(e);
+        if (!e.Cancel) SavePlacement();
     }
 
     /// <summary>The shell's pages are closed, so one with unsaved input (typed keywords) saves it. Best effort: the
