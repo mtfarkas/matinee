@@ -320,4 +320,32 @@ public sealed class DetailsViewModelTests : IDisposable
         Assert.Same(details, shell.Pages.Current);
         Assert.Contains("Can't reach Pi.", _f.Notices);
     }
+
+    [Fact]
+    public async Task SeasonLookupFinishingAfterLeavingOpensNothing()
+    {
+        var (shell, details) = await OpenedFromShell(DbEpisode());
+        var hold = new TaskCompletionSource();
+        _f.Server.BeforeCall = (name, _) => name == "GetSeasonsAsync" ? hold.Task : Task.CompletedTask;
+
+        var opening = details.OpenSeasonCommand.ExecuteAsync(null);
+        shell.Open(Movie()); // the user moves on before the server answers
+        var now = shell.Pages.Current;
+        hold.SetResult();
+        await opening;
+
+        Assert.Same(now, shell.Pages.Current);
+    }
+
+    [Fact]
+    public async Task SeasonNoLongerOnTheServerNotifies()
+    {
+        var (shell, details) = await OpenedFromShell(DbEpisode());
+        _f.Server.Seasons = _ => [];
+
+        await details.OpenSeasonCommand.ExecuteAsync(null);
+
+        Assert.Same(details, shell.Pages.Current);
+        Assert.Contains("This season is no longer on the server.", _f.Notices);
+    }
 }

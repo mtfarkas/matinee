@@ -208,15 +208,18 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         Open(new MediaItem(seriesId, seriesName ?? "", MediaItemKind.Series, null, null, null, null, null, null, false));
 
     /// <summary>An episode's season page. The season is looked up among its show's seasons first, so the page gets the
-    /// real item (its watched and favorite buttons start right). Does nothing without both IDs or when the season is
-    /// gone.</summary>
+    /// real item (its watched and favorite buttons start right). Does nothing without both IDs, or when the user has
+    /// moved to another page by the time the server answers; a season that's gone gets a notice.</summary>
     public Task OpenSeasonAsync(MediaItem episode) => _context.Guard.RunAsync(async () =>
     {
         if (episode is not { SeriesId: { } seriesId, SeasonId: { } seasonId }) return;
+        var from = Pages.Current;
         try
         {
             var seasons = await _context.Server.GetSeasonsAsync(seriesId, CancellationToken.None);
+            if (Pages.Current != from) return; // the user moved on while the server answered
             if (seasons.FirstOrDefault(s => s.Id == seasonId) is { } season) Open(season);
+            else _context.Notify("This season is no longer on the server.");
         }
         catch (Exception e) when (ServerErrors.IsUnreachable(e))
         {
