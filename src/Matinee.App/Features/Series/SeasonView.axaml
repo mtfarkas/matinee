@@ -9,8 +9,10 @@
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="40,32,40,40" Spacing="24">
         <StackPanel Spacing="4">
-          <Button Classes="link" Content="{Binding SeriesName}" Command="{Binding OpenSeriesCommand}"
-                  IsVisible="{Binding HasSeriesLink}" HorizontalAlignment="Left" />
+          <Button Classes="link" Command="{Binding OpenSeriesCommand}" ToolTip.Tip="{Binding SeriesName}"
+                  IsVisible="{Binding HasSeriesLink}" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding SeriesName}" TextTrimming="CharacterEllipsis" />
+          </Button>
           <TextBlock Classes="muted" Text="{Binding SeriesName}" IsVisible="{Binding !HasSeriesLink}" />
           <TextBlock Classes="display" Text="{Binding Season.Name}" />
         </StackPanel>

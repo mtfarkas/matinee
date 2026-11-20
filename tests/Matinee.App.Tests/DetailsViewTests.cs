@@ -55,8 +55,28 @@ public sealed class DetailsViewTests : IDisposable
         Dispatcher.UIThread.RunJobs();
 
         var links = window.GetVisualDescendants().OfType<Button>()
-            .Where(b => b.Classes.Contains("link") && b.IsEffectivelyVisible).Select(b => b.Content as string).ToList();
+            .Where(b => b.Classes.Contains("link") && b.IsEffectivelyVisible).Select(b => (b.Content as TextBlock)?.Text).ToList();
         Assert.Equal(["Dragon Ball", "Season 2"], links);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task LongShowAndSeasonNamesAreCutShort()
+    {
+        var longName = string.Concat(Enumerable.Repeat("Very Long Show Name ", 20));
+        var item = new MediaItem("ep-1", "The Return", MediaItemKind.Episode, "s1", longName, 2, 5, null, null, false,
+            SeasonId: "season-2", SeasonName: longName);
+        _f.Server.Details = _ => new MediaItemDetails(item, null, null, [], null, null);
+        var page = new DetailsViewModel(item, _f.Context);
+        await page.OnNavigatedToAsync(CancellationToken.None);
+
+        var window = new Window { Width = 1200, Height = 900, Content = new DetailsView { DataContext = page } };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var links = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("link") && b.IsEffectivelyVisible).ToList();
+        Assert.Equal(2, links.Count);
+        Assert.All(links, l => Assert.True(l.Bounds.Width <= 400, $"link is {l.Bounds.Width} wide"));
         window.Close();
     }
 }
