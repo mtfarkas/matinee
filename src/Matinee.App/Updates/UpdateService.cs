@@ -99,8 +99,19 @@ public sealed class UpdateService(
     {
         var result = await checker.CheckAsync(current, platform, ct).ConfigureAwait(false);
         if (result is CheckResult.Available available)
-            Offered?.Invoke(new UpdateOffer(available.Manifest.Version, ComputeBlocker(), available));
+            Raise(new UpdateOffer(available.Manifest.Version, ComputeBlocker(), available));
         return result;
+    }
+
+    // A subscriber that throws must not turn a successful check into a failed one for everyone waiting on it.
+    private void Raise(UpdateOffer offer)
+    {
+        if (Offered is not { } handlers) return;
+        foreach (var handler in handlers.GetInvocationList().Cast<Action<UpdateOffer>>())
+        {
+            try { handler(offer); }
+            catch (Exception e) { log(LogCategory, e); }
+        }
     }
 
     private UpdateBlocker ComputeBlocker()
@@ -172,32 +183,33 @@ public sealed class UpdateService(
     private async Task<T> Share<TKey, T>(Dictionary<TKey, Flight<T>> flights, TKey key,
         Func<CancellationToken, Task<T>> work, CancellationToken ct) where TKey : notnull
     {
-        Flight<T> flight;
-        lock (_gate)
+        Flight<T> flight = null!;
+        while (true)
         {
-            // A flight whose last caller walked away is already being cancelled: don't join it.
-            if (!flights.TryGetValue(key, out flight!) || flight.Cancel.IsCancellationRequested)
+            Flight<T>? cancelled = null;
+            lock (_gate)
             {
-                var created = flight = new Flight<T> { Task = null! };
-                flights[key] = created;
-                created.Task = Task.Run(async () =>
-                {
-                    try
-                    {
-                        return await work(created.Cancel.Token).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        lock (_gate)
-                        {
-                            if (flights.TryGetValue(key, out var live) && ReferenceEquals(live, created))
-                                flights.Remove(key);
-                        }
-                    }
-                });
+                // A flight whose last caller walked away is still winding down (and cleaning up after itself). A
+                // new one must not start until that is over, or the two would fight over the same files.
+                if (flights.TryGetValue(key, out var existing) && existing.Cancel.IsCancellationRequested)
+                    cancelled = existing;
+                else
+                    flight = Join(flights, key, work);
             }
 
-            flight.Waiters++;
+            if (cancelled is null) break;
+            try
+            {
+                await cancelled.Task.WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // How the old one ended doesn't matter; only that it has.
+            }
         }
 
         try
@@ -213,5 +225,34 @@ public sealed class UpdateService(
 
             throw;
         }
+    }
+
+    // Called with the lock held: joins the running flight or starts one, and counts the caller as a waiter.
+    private Flight<T> Join<TKey, T>(Dictionary<TKey, Flight<T>> flights, TKey key,
+        Func<CancellationToken, Task<T>> work) where TKey : notnull
+    {
+        if (!flights.TryGetValue(key, out var flight))
+        {
+            var created = flight = new Flight<T> { Task = null! };
+            flights[key] = created;
+            created.Task = Task.Run(async () =>
+            {
+                try
+                {
+                    return await work(created.Cancel.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (_gate)
+                    {
+                        if (flights.TryGetValue(key, out var live) && ReferenceEquals(live, created))
+                            flights.Remove(key);
+                    }
+                }
+            });
+        }
+
+        flight.Waiters++;
+        return flight;
     }
 }

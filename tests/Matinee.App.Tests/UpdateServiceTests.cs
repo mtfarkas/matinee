@@ -273,17 +273,161 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.False(Directory.Exists(Staged));
     }
 
+    /// <summary>
+    /// The first package download writes half a file, says it started, and waits for <see cref="Release"/> (or for its
+    /// token): then it fails with <paramref name="failure"/> if given, or finishes. Seeing its token cancelled, it takes
+    /// 200 ms to give up, as a real transfer that is closing its file would. Later downloads don't wait.
+    /// </summary>
+    private sealed class BlockingSource(IUpdateSource inner, Exception? failure = null) : IUpdateSource
+    {
+        private int _downloads;
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Downloads => _downloads;
+
+        public Task<byte[]> ReadAsync(string name, long maxBytes, CancellationToken ct) =>
+            inner.ReadAsync(name, maxBytes, ct);
+
+        public async Task DownloadAsync(string name, string destination, long expectedSize, IProgress<double>? progress, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _downloads) == 1)
+            {
+                await using var half = new FileStream(destination + ".part", FileMode.Create);
+                Started.SetResult();
+                try
+                {
+                    await Release.Task.WaitAsync(ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    await Task.Delay(200);
+                    throw;
+                }
+
+                if (failure is not null) throw failure;
+            }
+
+            await inner.DownloadAsync(name, destination, expectedSize, progress, ct);
+        }
+    }
+
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++) await Task.Delay(25);
+        Assert.True(condition(), "timed out");
+    }
+
     [Fact]
     public async Task CancelledDownloadLeavesNoStagedFiles()
     {
-        using var service = Create(Folder());
+        var source = new BlockingSource(Folder());
+        using var service = Create(source);
         var offer = await Offer(service);
-        using var cancelled = new CancellationTokenSource();
-        await cancelled.CancelAsync();
+        using var cancel = new CancellationTokenSource();
+        var download = service.DownloadAsync(offer, null, cancel.Token);
+        await source.Started.Task;
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.DownloadAsync(offer, null, cancelled.Token));
+        await cancel.CancelAsync();
 
-        Assert.False(Directory.Exists(Staged));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
+        await WaitUntil(() => !Directory.Exists(Staged));
+    }
+
+    [Fact]
+    public async Task RetryAfterCancelWaitsForTheCancelledDownloadToClearUp()
+    {
+        var source = new BlockingSource(Folder());
+        using var service = Create(source);
+        var offer = await Offer(service);
+        using var cancel = new CancellationTokenSource();
+        var first = service.DownloadAsync(offer, null, cancel.Token);
+        await source.Started.Task;
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+
+        // Straight away, while the cancelled one is still closing its file.
+        var staged = await service.DownloadAsync(offer, null, CancellationToken.None);
+
+        Assert.Equal(2, source.Downloads);
+        Assert.Equal(_package, File.ReadAllBytes(staged.Package));
+        Assert.True(File.Exists(staged.Manifest));
+        Assert.True(File.Exists(staged.Signature));
+    }
+
+    [Fact]
+    public async Task OneCallerCancellingLeavesTheOtherDownloadRunning()
+    {
+        var source = new BlockingSource(Folder());
+        using var service = Create(source);
+        var offer = await Offer(service);
+        using var cancelA = new CancellationTokenSource();
+        var a = service.DownloadAsync(offer, null, cancelA.Token);
+        var b = service.DownloadAsync(offer, null, CancellationToken.None);
+        await source.Started.Task;
+
+        await cancelA.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => a);
+        source.Release.SetResult();
+        var staged = await b;
+
+        Assert.Equal(1, source.Downloads);
+        Assert.Equal(_package, File.ReadAllBytes(staged.Package));
+    }
+
+    [Fact]
+    public async Task WhenEveryCallerCancelsTheDownloadStopsAndClearsUp()
+    {
+        var source = new BlockingSource(Folder());
+        using var service = Create(source);
+        var offer = await Offer(service);
+        using var cancelA = new CancellationTokenSource();
+        using var cancelB = new CancellationTokenSource();
+        var a = service.DownloadAsync(offer, null, cancelA.Token);
+        var b = service.DownloadAsync(offer, null, cancelB.Token);
+        await source.Started.Task;
+
+        await cancelA.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => a);
+        Assert.True(Directory.Exists(Staged), "one caller is still waiting");
+        await cancelB.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => b);
+
+        await WaitUntil(() => !Directory.Exists(Staged));
+        Assert.Equal(1, source.Downloads);
+    }
+
+    [Fact]
+    public async Task AFailedDownloadReachesEveryWaiter()
+    {
+        var failure = new IOException("disk full");
+        var source = new BlockingSource(Folder(), failure);
+        using var service = Create(source);
+        var offer = await Offer(service);
+        var a = service.DownloadAsync(offer, null, CancellationToken.None);
+        var b = service.DownloadAsync(offer, null, CancellationToken.None);
+        await source.Started.Task;
+
+        source.Release.SetResult();
+
+        Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => a));
+        Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => b));
+        Assert.Equal(1, source.Downloads);
+        await WaitUntil(() => !Directory.Exists(Staged));
+    }
+
+    [Fact]
+    public async Task AThrowingOfferedSubscriberDoesNotFailTheCheck()
+    {
+        using var service = Create(Folder());
+        var other = 0;
+        service.Offered += _ => throw new InvalidOperationException("boom");
+        service.Offered += _ => other++;
+
+        var result = await service.CheckNowAsync(CancellationToken.None);
+
+        Assert.IsType<CheckResult.Available>(result);
+        Assert.Equal(1, other);
+        Assert.Equal("update", Assert.Single(_logged).Category);
     }
 
     [Fact]

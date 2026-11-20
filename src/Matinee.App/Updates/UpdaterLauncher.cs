@@ -31,10 +31,12 @@ public sealed class UpdaterLauncher(string tempPath) : IUpdaterLauncher
     {
         // Created without taking ownership, so no thread has to be kept to release it: the name stays taken while
         // this handle is open, and the OS closes it if the app exits first.
-        var mutex = new Mutex(false, UpdateMutex.NameFor(installFolder), out var created);
+        Mutex? mutex = null;
         string? copyFolder = null;
+        var handedOver = false;
         try
         {
+            mutex = new Mutex(false, UpdateMutex.NameFor(installFolder), out var created);
             if (!created) return false;
 
             copyFolder = Path.Combine(tempPath, "Matinee-updater-" + Guid.NewGuid().ToString("N"));
@@ -46,33 +48,37 @@ public sealed class UpdaterLauncher(string tempPath) : IUpdaterLauncher
             foreach (var arg in args.ToArgs()) info.ArgumentList.Add(arg);
 
             var process = Process.Start(info);
-            if (process is null) return Fail(mutex, copyFolder);
+            if (process is null) return false;
 
+            // From here the updater process owns the mutex and its folder: they go when it exits.
+            handedOver = true;
+            var held = mutex;
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) =>
             {
-                mutex.Dispose();
+                held.Dispose();
                 process.Dispose();
             };
-            if (process.HasExited) mutex.Dispose();
+            if (process.HasExited) held.Dispose();
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
-                                      or System.ComponentModel.Win32Exception)
+                                      or System.ComponentModel.Win32Exception or WaitHandleCannotBeOpenedException)
         {
-            return Fail(mutex, copyFolder);
+            // Including a mutex another (elevated) session created that this one may not open: no update from here.
+            return false;
         }
-    }
-
-    private static bool Fail(Mutex mutex, string? copyFolder)
-    {
-        mutex.Dispose();
-        if (copyFolder is not null)
+        finally
         {
-            try { Directory.Delete(copyFolder, recursive: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (!handedOver)
+            {
+                mutex?.Dispose();
+                if (copyFolder is not null)
+                {
+                    try { Directory.Delete(copyFolder, recursive: true); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                }
+            }
         }
-
-        return false;
     }
 }
