@@ -222,4 +222,24 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(new SettingsStore(_dir).Load().SeekBarPreviews);
         Assert.NotEqual(AppSettings.Default, new SettingsStore(_dir).Load());
     }
+
+    [Fact]
+    public async Task PreviewStorageDefaultsTo200AndRoundTrips()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "settings.json"), """{ "SeekStepSeconds": 10 }"""); // an older file
+        Assert.Equal(200, new SettingsStore(_dir).Load().PreviewStorageMiB);
+
+        await new SettingsStore(_dir).SaveAsync(AppSettings.Default with { PreviewStorageMiB = 500 }, CancellationToken.None);
+
+        Assert.Equal(500, new SettingsStore(_dir).Load().PreviewStorageMiB);
+    }
+
+    [Fact]
+    public void PreviewStorageIsClamped()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "settings.json"), """{ "PreviewStorageMiB": 1 }""");
+        Assert.Equal(SettingsLimits.MinPreviewStorageMiB, new SettingsStore(_dir).Load().PreviewStorageMiB);
+    }
 }

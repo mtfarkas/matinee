@@ -60,6 +60,7 @@ public sealed class AppServices
         Log = new ErrorLog(Path.Combine(env.DataDirectory, "logs"), env.Time);
         Accounts = new AccountStore(env.DataDirectory);
         Settings = new SettingsStore(env.DataDirectory);
+        Previews = new Playback.PreviewDiskCache(Path.Combine(env.DataDirectory, "trickplay"));
         TrackMemory = new TrackMemoryStore(env.DataDirectory);
         UiState = new UiStateStore(env.DataDirectory);
         Secrets = env.Secrets;
@@ -252,8 +253,12 @@ public sealed class AppServices
             new Core.Collections.CollectionIndex(server),
             UiState,
             new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()),
-            SignOutAsync));
+            SignOutAsync,
+            Previews));
     }
+
+    /// <summary>The seek-bar thumbnails Matinee makes, kept between plays (<c>trickplay\</c> in the data directory).</summary>
+    public Playback.PreviewDiskCache Previews { get; }
 
     /// <summary>Last-resort handler for anything a command didn't catch: tell the user instead of crashing.</summary>
     public void HandleUnhandled(Exception error)

@@ -25,7 +25,8 @@ public sealed record ShellContext(
     CollectionIndex Collections,
     UiStateStore UiState,
     AccountInfo? Account = null,
-    Func<Task>? SignOutAsync = null);
+    Func<Task>? SignOutAsync = null,
+    PreviewDiskCache? Previews = null);
 
 /// <summary>Who's signed in where, for the account page.</summary>
 public sealed record AccountInfo(string ServerName, string UserName, string ServerAddress);

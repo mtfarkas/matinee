@@ -240,4 +240,71 @@ public sealed class SettingsPageTests : IDisposable
 
         Assert.False((await Saved(page)).SeekBarPreviews);
     }
+
+    [Fact]
+    public async Task PreviewStorageChoicesAndDefault()
+    {
+        var page = await Loaded();
+
+        Assert.Equal([50, 100, 200, 500, 1000, 2000], page.PreviewStorageChoices);
+        Assert.Equal(200, page.PreviewStorageMiB);
+        Assert.Null(page.PreviewStorageAdvisory);
+    }
+
+    [Fact]
+    public async Task PreviewStorageBelow100ShowsAnAdvisory()
+    {
+        var page = await Loaded();
+
+        page.PreviewStorageMiB = 50;
+        Assert.NotNull(page.PreviewStorageAdvisory);
+        Assert.Equal(50, (await Saved(page)).PreviewStorageMiB);
+
+        page.PreviewStorageMiB = 100;
+        Assert.Null(page.PreviewStorageAdvisory);
+    }
+
+    [Fact]
+    public async Task LoweringPreviewStorageTrimsAtOnce()
+    {
+        const long MiB = 1024 * 1024;
+        var cache = new Playback.PreviewDiskCache(Path.Combine(_f.DataDirectory, "trickplay"));
+        foreach (var (item, minutesAgo) in new[] { ("a", 3), ("b", 2), ("c", 1) })
+        {
+            var key = new Playback.PreviewCacheKey(item, "ms", TimeSpan.FromMinutes(24), null);
+            var bytes = new byte[20 * MiB];
+            (bytes[0], bytes[1], bytes[^2], bytes[^1]) = ((byte)0xFF, (byte)0xD8, (byte)0xFF, (byte)0xD9);
+            cache.Open(key, 1000 * MiB).Save(0, bytes);
+            Directory.SetLastWriteTimeUtc(Path.Combine(_f.DataDirectory, "trickplay", key.FolderName),
+                DateTime.UtcNow - TimeSpan.FromMinutes(minutesAgo));
+        }
+        var page = new SettingsViewModel(_f.Context with { Previews = cache });
+        await page.OnNavigatedToAsync(CancellationToken.None);
+
+        page.PreviewStorageMiB = 50;
+
+        Assert.True(cache.TotalBytes() <= 50 * MiB, $"{cache.TotalBytes()} bytes left");
+        Assert.False(Directory.Exists(Path.Combine(_f.DataDirectory, "trickplay",
+            new Playback.PreviewCacheKey("a", "ms", TimeSpan.FromMinutes(24), null).FolderName)));
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task SettingsPageShowsTheStorageChoice()
+    {
+        var page = await Loaded();
+        var view = new SettingsView { DataContext = page };
+        var window = new Avalonia.Controls.Window { Width = 800, Height = 1400, Content = view };
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        var combo = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.ComboBox>().Single(c => c.Name == "PreviewStorage");
+        var advisory = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.TextBlock>().Single(t => t.Name == "PreviewStorageAdvisory");
+        Assert.Equal(200, combo.SelectedItem);
+        Assert.False(advisory.IsVisible);
+
+        page.PreviewStorageMiB = 50;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(advisory.IsVisible);
+        window.Close();
+    }
 }
