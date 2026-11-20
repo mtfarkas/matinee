@@ -527,7 +527,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         var old = _previews;
         _previews = null;
-        Preview = null;
+        ShowFrame(null);
         _exactShown = false;
         return old?.DisposeAsync().AsTask() ?? Task.CompletedTask;
     }
@@ -572,7 +572,18 @@ public sealed partial class PlayerViewModel : ObservableObject
         }
     }
 
-    private void ShowFrame(Core.Trickplay.VideoFrame? frame) => Preview = frame is null ? null : FrameToImage(frame);
+    private Core.Trickplay.VideoFrame? _shownFrame;
+
+    /// <summary>Converts only when the frame changes (hovering mostly lands on the frame already shown), and frees the
+    /// image it replaces.</summary>
+    private void ShowFrame(Core.Trickplay.VideoFrame? frame)
+    {
+        if (ReferenceEquals(frame, _shownFrame) && (frame is null || Preview is not null)) return;
+        var old = Preview;
+        _shownFrame = frame;
+        Preview = frame is null ? null : FrameToImage(frame);
+        (old as IDisposable)?.Dispose();
+    }
 
     // ---- From the session ----
 
