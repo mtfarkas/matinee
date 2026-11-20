@@ -161,4 +161,20 @@ public sealed class SeriesViewModelTests : IDisposable
         Assert.True(vm.UserState.IsPlayed);
         Assert.Contains("SetPlayedAsync(series-1, True)", _f.Server.Calls);
     }
+
+    [Fact]
+    public async Task SeriesListsContainingCollections()
+    {
+        _f.Server.Libraries = [new MediaLibrary("lib-coll", "Collections", LibraryKind.Collections)];
+        _f.Server.LibraryPage = (_, _, _, _) => new PagedResult<MediaItem>(
+            [new MediaItem("bs-db", "All Dragon Ball", MediaItemKind.Collection, null, null, null, null, null, null, false)], 1);
+        _f.Server.CollectionPage = (_, _, _, _) => new PagedResult<MediaItem>([Series], 1);
+
+        var vm = await Loaded();
+        await vm.PendingPartOf!;
+
+        Assert.Equal(["All Dragon Ball"], vm.PartOf.Select(c => c.Name));
+        vm.OpenCollectionCommand.Execute(vm.PartOf[0]);
+        Assert.IsType<Matinee.App.Features.Library.LibraryViewModel>(_shell.Pages.Current);
+    }
 }

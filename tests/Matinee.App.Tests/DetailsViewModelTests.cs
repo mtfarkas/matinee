@@ -191,4 +191,62 @@ public sealed class DetailsViewModelTests : IDisposable
 
         Assert.True(vm.UserState.IsFavorite);
     }
+
+    private void InCollections(string itemId, params string[] names)
+    {
+        _f.Server.Libraries = [new MediaLibrary("lib-coll", "Collections", LibraryKind.Collections)];
+        _f.Server.LibraryPage = (_, _, _, _) => new PagedResult<MediaItem>(
+            names.Select(n => new MediaItem(n, n, MediaItemKind.Collection, null, null, null, null, null, null, false)).ToList(), names.Length);
+        _f.Server.CollectionPage = (id, _, _, _) => new PagedResult<MediaItem>([Movie() with { Id = itemId }], 1);
+    }
+
+    [Fact]
+    public async Task MovieDetailsListsContainingCollections()
+    {
+        InCollections("movie-1", "Horror", "A24");
+        var vm = await Loaded(Movie());
+        await vm.PendingPartOf!;
+
+        Assert.Equal(["A24", "Horror"], vm.PartOf.Select(c => c.Name));
+        Assert.True(vm.HasPartOf);
+    }
+
+    [Fact]
+    public async Task EpisodeDetailsHasNoPartOf()
+    {
+        InCollections("ep-1", "Anime");
+        var vm = await Loaded(Episode());
+
+        Assert.Null(vm.PendingPartOf);
+        Assert.Empty(vm.PartOf);
+        Assert.DoesNotContain(_f.Server.Calls, c => c.StartsWith("GetLibrariesAsync"));
+    }
+
+    [Fact]
+    public async Task PartOfFailureDoesNotFailThePage()
+    {
+        _f.Server.Throws["GetLibrariesAsync"] = new HttpRequestException("down");
+        var vm = await Loaded(Movie());
+        await vm.PendingPartOf!;
+
+        Assert.Null(vm.ErrorMessage);
+        Assert.Empty(vm.PartOf);
+        Assert.True(vm.CanPlay);
+    }
+
+    [Fact]
+    public async Task PageIsInteractiveBeforePartOfArrives()
+    {
+        InCollections("movie-1", "Horror");
+        var gate = new TaskCompletionSource();
+        _f.Server.BeforeCall = (member, _) => member == "GetLibrariesAsync" ? gate.Task : Task.CompletedTask;
+
+        var vm = await Loaded(Movie());
+
+        Assert.True(vm.CanPlay);
+        Assert.Empty(vm.PartOf);
+        gate.SetResult();
+        await vm.PendingPartOf!;
+        Assert.Single(vm.PartOf);
+    }
 }

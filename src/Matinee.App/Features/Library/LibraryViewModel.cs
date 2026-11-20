@@ -80,12 +80,18 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
             (query, start, count, ct) => context.Server.GetCollectionItemsAsync(collection.Id, query, start, count, ct), context, shell)
         {
             Collection = collection,
+            UserState = new ItemUserState(context, collection),
         };
 
     public string Title { get; }
 
     /// <summary>The collection this page shows, or null for a library.</summary>
     public MediaItem? Collection { get; private init; }
+
+    /// <summary>A collection's heart (it has no watched button); null for a library.</summary>
+    public ItemUserState? UserState { get; private init; }
+
+    protected override void OnUserDataChanged(Core.UserData.UserDataChange change) => UserState?.Apply(change);
 
     public static IReadOnlyList<SortOption> SortOptions { get; } =
     [

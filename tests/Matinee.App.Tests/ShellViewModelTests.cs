@@ -131,4 +131,54 @@ public sealed class ShellViewModelTests : IDisposable
 
         Assert.Equal(["Home", "Search"], shell.Rail.Select(r => r.Label));
     }
+
+    [Fact]
+    public async Task CollectionsLibraryGetsRailEntryButNoHomeRow()
+    {
+        _f.Server.Libraries =
+        [
+            new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies),
+            new MediaLibrary("lib-coll", "Collections", LibraryKind.Collections),
+        ];
+        var shell = new ShellViewModel(_f.Context);
+
+        await shell.StartAsync();
+        await shell.Pages.Current!.CurrentLoad!;
+
+        Assert.Contains(shell.Rail, r => r.Label == "Collections" && r.IconKey == "IconCollections");
+        Assert.DoesNotContain(_f.Server.Calls, c => c.StartsWith("GetLatestAsync(lib-coll"));
+        Assert.Contains(_f.Server.Calls, c => c.StartsWith("GetLatestAsync(lib-movies"));
+    }
+
+    [Fact]
+    public async Task OpeningACollectionShowsItsMembers()
+    {
+        var collection = ShellFixture.Item("bs-1", MediaItemKind.Collection);
+        _f.Server.CollectionPage = (_, _, _, _) => new PagedResult<MediaItem>([ShellFixture.Item("m1"), ShellFixture.Item("s1", MediaItemKind.Series)], 2);
+        var shell = new ShellViewModel(_f.Context);
+
+        shell.Open(collection);
+        var page = Assert.IsType<Matinee.App.Features.Library.LibraryViewModel>(shell.Pages.Current);
+        await page.CurrentLoad!;
+
+        Assert.Same(collection, page.Collection);
+        Assert.Equal(2, page.Items.Count);
+        Assert.Contains("GetCollectionItemsAsync(bs-1, 0, 100)", _f.Server.Calls);
+    }
+
+    [Fact]
+    public async Task CollectionPageHasHeartButNoWatched()
+    {
+        var shell = new ShellViewModel(_f.Context);
+        shell.Open(ShellFixture.Item("bs-1", MediaItemKind.Collection));
+        var page = Assert.IsType<Matinee.App.Features.Library.LibraryViewModel>(shell.Pages.Current);
+        await page.CurrentLoad!;
+
+        Assert.NotNull(page.UserState);
+        Assert.False(page.UserState!.CanMarkWatched);
+        await page.UserState.ToggleFavoriteCommand.ExecuteAsync(null);
+
+        Assert.True(page.UserState.IsFavorite);
+        Assert.Contains("SetFavoriteAsync(bs-1, True)", _f.Server.Calls);
+    }
 }

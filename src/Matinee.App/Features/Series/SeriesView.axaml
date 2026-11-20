@@ -4,6 +4,7 @@
              xmlns:cards="using:Matinee.App.Features.Cards"
              xmlns:img="using:Matinee.App.Images"
              xmlns:shell="using:Matinee.App.Features.Shell"
+             xmlns:core="using:Matinee.Core"
              x:Class="Matinee.App.Features.Series.SeriesView"
              x:DataType="vm:SeriesViewModel">
   <Grid>
@@ -23,6 +24,21 @@
           <StackPanel VerticalAlignment="Bottom" Margin="40,0,40,8" Spacing="6">
             <TextBlock Classes="display" Text="{Binding Series.Name}" />
             <TextBlock Classes="muted" Text="{Binding Meta}" />
+            <!-- "Part of: Fast &amp; Furious, Action": each collection a link. -->
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasPartOf}">
+              <TextBlock Classes="muted" Text="Part of:" VerticalAlignment="Center" />
+              <ItemsControl ItemsSource="{Binding PartOf}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="core:MediaItem">
+                    <Button Classes="link" Content="{Binding Name}" CommandParameter="{Binding}"
+                            Command="{Binding $parent[ItemsControl].((vm:SeriesViewModel)DataContext).OpenCollectionCommand}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </StackPanel>
         </Grid>
 

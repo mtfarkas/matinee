@@ -36,6 +36,17 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
 
     public ImageRef? Backdrop => Details?.Item.Backdrop ?? Series.Backdrop;
 
+    /// <summary>The collections holding this show ("Part of: …"), filled after the page loads.</summary>
+    public ObservableCollection<MediaItem> PartOf { get; } = [];
+
+    public bool HasPartOf => PartOf.Count > 0;
+
+    /// <summary>The fill of <see cref="PartOf"/> started by the last load, if any (tests await it).</summary>
+    internal Task? PendingPartOf { get; private set; }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void OpenCollection(MediaItem collection) => shell.Open(collection);
+
     protected override async Task LoadAsync(CancellationToken ct)
     {
         var detailsFetch = Server.GetItemDetailsAsync(Series.Id, ct);
@@ -44,6 +55,7 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
         var seasons = await seasonsFetch;
         Details = await detailsFetch;
         UserState.Reset(Details.Item);
+        PendingPartOf = CollectionLinks.FillAsync(Context, Series.Id, PartOf, () => OnPropertyChanged(nameof(HasPartOf)), ct);
         OnPropertyChanged(nameof(Backdrop));
         Meta = string.Join(" · ", new[] { Details.Year?.ToString(), string.Join(", ", Details.Genres) }.Where(p => !string.IsNullOrEmpty(p)));
 

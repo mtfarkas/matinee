@@ -149,7 +149,8 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         MediaItemKind.Series => new SeriesViewModel(item, _context, this),
         MediaItemKind.Season => new SeasonViewModel(item, _context, this,
             ct => _context.Server.GetEpisodesAsync(item.SeriesId ?? item.Id, ct)),
-        _ => new DetailsViewModel(item, _context),
+        MediaItemKind.Collection => LibraryViewModel.ForCollection(item, _context, this),
+        _ => new DetailsViewModel(item, _context, this),
     });
 
     public Task SetPlayedAsync(MediaItem item, bool played) => UserDataCommands.SetPlayedAsync(_context, item, played);
@@ -184,6 +185,7 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         {
             LibraryKind.Movies => "IconMovies",
             LibraryKind.Shows => "IconShows",
+            LibraryKind.Collections => "IconCollections",
             _ => "IconFolder",
         },
         () => new LibraryViewModel(library, _context, this),

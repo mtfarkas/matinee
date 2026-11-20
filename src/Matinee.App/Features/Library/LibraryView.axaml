@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Matinee.App.Features.Library"
              xmlns:lib="using:Matinee.App.Features.Library"
+             xmlns:shell="using:Matinee.App.Features.Shell"
              x:Class="Matinee.App.Features.Library.LibraryView"
              x:DataType="vm:LibraryViewModel">
   <Grid RowDefinitions="Auto,*">
@@ -23,7 +24,13 @@
         <ToggleButton Classes="quiet" Content="Unwatched" IsChecked="{Binding UnwatchedOnly}" />
         <ToggleButton Classes="quiet" Content="Favorites" IsChecked="{Binding FavoritesOnly}" />
       </StackPanel>
-      <TextBlock Classes="display" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+        <TextBlock Classes="display" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <!-- A collection's heart; libraries have none. -->
+        <shell:ItemToggles DataContext="{Binding UserState}" VerticalAlignment="Center"
+                           IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).UserState,
+                                       Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
     </DockPanel>
 
     <!-- Rows are virtualized: only the visible ones (plus a small buffer) exist as controls. -->

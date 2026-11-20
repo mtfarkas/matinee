@@ -64,7 +64,8 @@ public sealed partial class HomeViewModel(ShellContext context, ShellViewModel s
     private async Task<(MediaLibrary library, IReadOnlyList<MediaItem> items)[]> LatestAsync(CancellationToken ct)
     {
         var libraries = await shell.GetLibrariesAsync(ct);
-        return await Task.WhenAll(libraries.Select(async library =>
+        // Collections get no row: it would cost a request at every start for little use.
+        return await Task.WhenAll(libraries.Where(l => l.Kind != LibraryKind.Collections).Select(async library =>
             (library, await Server.GetLatestAsync(library.Id, LatestLimit, ct))));
     }
 
