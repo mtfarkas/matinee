@@ -40,7 +40,6 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
     internal ShellContext Context => _context;
     private Task<IReadOnlyList<MediaLibrary>>? _libraries;
     private bool _started;
-    private bool _railFilled;
 
     public ShellViewModel(ShellContext context)
     {
@@ -122,13 +121,48 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
     private async Task<IReadOnlyList<MediaLibrary>> FetchLibrariesAsync()
     {
         var libraries = await _context.Server.GetLibrariesAsync(CancellationToken.None); // resumes on the UI thread
-        if (!_railFilled)
-        {
-            _railFilled = true;
-            var index = Rail.IndexOf(Search);
-            foreach (var library in libraries) Rail.Insert(index++, LibraryItem(library));
-        }
+        FillRail(libraries);
         return libraries;
+    }
+
+    /// <summary>Makes the rail's library entries match <paramref name="libraries"/>, in server order between Home and
+    /// Search. An entry whose library is still there is kept (the same object), so the selected one stays selected.</summary>
+    private void FillRail(IReadOnlyList<MediaLibrary> libraries)
+    {
+        var existing = new Dictionary<string, RailItem>();
+        foreach (var item in Rail)
+            if (item.Library is { } library) existing.TryAdd(library.Id, item);
+        var wanted = new List<RailItem>();
+        foreach (var library in libraries.DistinctBy(l => l.Id))
+            wanted.Add(existing.GetValueOrDefault(library.Id) ?? LibraryItem(library));
+
+        foreach (var stale in existing.Values.Except(wanted)) Rail.Remove(stale);
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var target = Rail.IndexOf(Home) + 1 + i;
+            var current = Rail.IndexOf(wanted[i]);
+            if (current < 0) Rail.Insert(target, wanted[i]);
+            else if (current != target) Rail.Move(current, target);
+        }
+    }
+
+    /// <summary>The refresh button and F5: the server's libraries and collections again, and the current page. The
+    /// page, its sort and filter, the back stack and the selection all stay; a failed library fetch keeps the rail.</summary>
+    [RelayCommand]
+    private async Task ReloadAllAsync()
+    {
+        _context.Collections.Invalidate();
+        _libraries = null;
+        var libraries = GetLibrariesAsync(CancellationToken.None); // started first, so a reloading Home shares it
+        Pages.Current?.RetryCommand.Execute(null);
+        try
+        {
+            await libraries;
+        }
+        catch (Exception)
+        {
+            // The page shows the outage (or the guard sends the user to login); the rail stays as it was.
+        }
     }
 
     /// <summary>The shell is replaced (sign-out, expiry): stop all page work tied to this session.</summary>

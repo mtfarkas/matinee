@@ -102,4 +102,20 @@ public sealed class ViewSmokeTests : IDisposable
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Buffering · 4 s buffered · 2 MB/s");
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task RefreshButtonAndF5ReloadEverything()
+    {
+        var shell = new ShellViewModel(_f.Context);
+        var view = new ShellView { DataContext = shell };
+        var window = new Window { Width = 1200, Height = 800, Content = view };
+        window.Show();
+        await shell.StartAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        var button = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "RefreshButton");
+        Assert.Same(shell.ReloadAllCommand, button.Command);
+        Assert.Contains(view.KeyBindings, k => k.Gesture.Key == Avalonia.Input.Key.F5 && k.Command == shell.ReloadAllCommand);
+        window.Close();
+    }
 }

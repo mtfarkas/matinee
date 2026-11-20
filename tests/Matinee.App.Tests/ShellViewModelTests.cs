@@ -201,4 +201,99 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.True(page.UserState.IsFavorite);
         Assert.Contains("SetFavoriteAsync(bs-1, True)", _f.Server.Calls);
     }
+
+    private static readonly MediaLibrary MoviesLib = new("lib-movies", "Movies", LibraryKind.Movies);
+    private static readonly MediaLibrary ShowsLib = new("lib-shows", "Shows", LibraryKind.Shows);
+    private static readonly MediaLibrary BoxSets = new("lib-coll", "Collections", LibraryKind.Collections);
+
+    [Fact]
+    public async Task ReloadAllPicksUpANewLibraryAndKeepsThePage()
+    {
+        _f.Server.Libraries = [MoviesLib];
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+        var movies = shell.Rail.Single(r => r.Label == "Movies");
+        shell.Selected = movies;
+        var page = shell.Pages.Current;
+
+        _f.Server.Libraries = [MoviesLib, BoxSets];
+        await shell.ReloadAllCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Home", "Movies", "Collections", "Search"], shell.Rail.Select(r => r.Label));
+        Assert.Same(movies, shell.Selected);
+        Assert.True(movies.IsSelected);
+        Assert.Same(page, shell.Pages.Current);
+    }
+
+    [Fact]
+    public async Task ReloadAllReloadsTheCurrentPage()
+    {
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+        var before = _f.Server.Calls.Count(c => c.StartsWith("GetNextUpAsync"));
+
+        await shell.ReloadAllCommand.ExecuteAsync(null);
+        await shell.Pages.Current!.CurrentLoad!;
+
+        Assert.Equal(before + 1, _f.Server.Calls.Count(c => c.StartsWith("GetNextUpAsync")));
+    }
+
+    [Fact]
+    public async Task ReloadAllKeepsTheBackStack()
+    {
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+        _f.Server.Details = id => new MediaItemDetails(ShellFixture.Item(id), null, null, [], null, null);
+        shell.Open(ShellFixture.Item("m1"));
+        var details = shell.Pages.Current;
+
+        await shell.ReloadAllCommand.ExecuteAsync(null);
+
+        Assert.True(shell.Pages.CanGoBack);
+        Assert.Same(details, shell.Pages.Current);
+    }
+
+    [Fact]
+    public async Task ReloadAllWhileOfflineKeepsTheRail()
+    {
+        _f.Server.Libraries = [MoviesLib, ShowsLib];
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+
+        _f.Server.Throws["GetLibrariesAsync"] = new HttpRequestException("down");
+        await shell.ReloadAllCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Home", "Movies", "Shows", "Search"], shell.Rail.Select(r => r.Label));
+    }
+
+    [Fact]
+    public async Task ReloadAllDropsARemovedLibrary()
+    {
+        _f.Server.Libraries = [MoviesLib, ShowsLib];
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+
+        _f.Server.Libraries = [ShowsLib];
+        await shell.ReloadAllCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Home", "Shows", "Search"], shell.Rail.Select(r => r.Label));
+    }
+
+    [Fact]
+    public async Task ReloadAllRebuildsTheCollectionIndex()
+    {
+        var collection = new MediaItem("bs-1", "Anime", MediaItemKind.Collection, null, null, null, null, null, null, false);
+        IReadOnlyList<MediaItem> members = [];
+        _f.Server.Libraries = [BoxSets];
+        _f.Server.LibraryPage = (_, _, _, _) => new PagedResult<MediaItem>([collection], 1);
+        _f.Server.CollectionPage = (_, _, _, _) => new PagedResult<MediaItem>(members, members.Count);
+        var shell = new ShellViewModel(_f.Context);
+        await shell.StartAsync();
+        Assert.Empty(await _f.Context.Collections.ContainingAsync("m1", CancellationToken.None));
+
+        members = [ShellFixture.Item("m1")];
+        await shell.ReloadAllCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Anime"], (await _f.Context.Collections.ContainingAsync("m1", CancellationToken.None)).Select(c => c.Name));
+    }
 }
