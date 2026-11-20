@@ -1,6 +1,7 @@
 # Self-updater — deferred items
 
-**Status:** open: 1, 3, 4, 6–9, 11, 13–22, 24–60 and 69–71 (the owner's manual checks are 15 and 59; build prerequisites
+**Status:** open: 1, 3, 4, 6–9, 11, 13–22, 24–60 and 69–73 (the owner's manual checks are 15 and 59, mostly passed on
+2026-11-20 — see the end of 59; build prerequisites
 are 60). Done: 2, 5, 10, 12, 23 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
 Task 12 checked every `file:line` against the code at `156d098`, added the minors from the review ledger, and the
 manual checks. The Task 6 review's complaint that this note lacked line numbers and "what the user would notice" is
@@ -403,6 +404,21 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     and ends without disposing, then `TryTake` on another thread is non-null; run the helper on a separate thread in the
     second test.
 
+## From the owner's manual run (2026-11-20)
+
+72. **"Close the other Matinee windows" comes up 30–60 s late.** `src/Matinee.Updater/UpdateFlow.cs:191`–`:204`
+    (`WaitForMatinee`): after the launching Matinee exits, the updater also waits (up to the rest of the 30 s budget) for
+    every *other* Matinee running from the folder before it asks, and nothing is on screen meanwhile. What the user
+    noticed (checks 9 and 12): after Update now, nothing for most of a minute, then the prompt. Fix idea: wait the 30 s
+    only for the launching pid; if other Matinee processes are still running then, ask at once; on Retry, wait a few
+    seconds for them before asking again. Possibly also show the progress window ("Waiting for Matinee to close…")
+    while waiting.
+73. **A second window's Update now says "Couldn't download the update." while an update is already running.**
+    `src/Matinee.App/Updates/UpdateBannerViewModel.cs` (the Failed text) for `UpdateCheckException("busy")` from
+    `UpdateService.StageAsync` and a `HandOff` refusal (item 55 notes they share the download-failure text). What the
+    user noticed (check 9): a misleading error in the other window; closing it let the running update finish, which is
+    correct. Fix idea: own copy for the busy case, e.g. "Matinee is already being updated." with Later only.
+
 ## Manual checks, waiting on the owner
 
 59. **Windows checks that no automated test can make.** The dialogs, UAC, the registry, shortcuts and a real NTFS rename of
@@ -455,7 +471,23 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     - [ ] Two Matinee windows on Windows: "Update now" in one hands off; the updater keeps running after the app has
           exited, and "Update now" in the other window (or a second `update` run) does nothing harmful: the banner says
           "Couldn't download the update." and no second updater starts (item 61).
-    - [ ] The published `Matinee.Updater.exe` is under 10 MB with Native AOT (item 2; the brief's bound).
+    - [x] The published `Matinee.Updater.exe` is under 10 MB with Native AOT (item 2; the brief's bound): 3.1 MB.
+
+    **Owner's run, 2026-11-20** (the numbered steps given in the session, against test releases 0.6.1 / 0.6.2 / a
+    broken 0.6.2 signed with the real key). Passed: setup refusing elevation; fresh per-user install (shortcuts,
+    installed-apps entry, no UAC, dialog in front); setup over an install (no Change folder, desktop shortcut kept,
+    "already installed" on a rerun); banner after ~10 s; Later then Check for updates; no banner during playback; Update
+    now (new version, unelevated, no `.old-*` left); hand-off waits for the player to close; a locked file (retries,
+    "still in place", old version back, works after release); Program Files install (shield, one UAC, unelevated);
+    Program Files update (one UAC, unelevated); uninstall from Program Files (one UAC, `.old-*` gone); declined UAC (old
+    version back); uninstall with data removed; shared folder message; a Mark-of-the-Web setup (only SmartScreen before
+    UAC). Findings: two windows and an elevated window both work but the prompt comes late (item 72) and the second
+    window shows the wrong text (item 73). Not yet confirmed: the rollback of a broken update (the run picked up the
+    good release — the Matinee that clicked Update now had been started before the update source was switched; re-run
+    with the broken release swapped into the feed folder), and running from inside a zip (7-Zip only extracts the
+    clicked exe, so a self-contained Matinee can't start that way at all; re-run from a full copy under `%TEMP%`, which
+    is what Explorer's "Run" extracts). A broken 0.6.2 run by hand exits within a second with code 0xE0434352, so the
+    5 s start watch does see it fail.
 
 ## Build prerequisites
 
