@@ -106,6 +106,15 @@ public static class SetupFlow
         }
         var target = UpdateFlow.FullPath(choice.Folder);
 
+        // One update of a folder at a time: while a banner update of this install runs, setup stays out (and the
+        // other way round), so the two never stage into the same <install>.new-<version>. Held on this thread to the end.
+        using var held = UpdateLock.TryTake(target);
+        if (held is null)
+        {
+            h.Ui.Error(UpdateFlow.Title, $"Matinee in {target} is already being updated. Run setup again when it has finished.");
+            return UpdateFlow.Cancelled;
+        }
+
         // The registered install keeps its entry and shortcuts; a fresh or adopted folder gets them.
         Action record = existingFolder is not null
             ? () => h.Shell.UpdateVersion(target, version)

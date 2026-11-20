@@ -181,6 +181,46 @@ public sealed class SetupFlowTests : IDisposable
     }
 
     [Fact]
+    public void SetupStaysOutWhileAnUpdateOfTheFolderRuns()
+    {
+        TestRelease.MakeInstall(Install, "0.6.1");
+        _fake.Registered = new RegisteredInstall(Install, new AppVersion(0, 6, 1));
+        Choose();
+        using var running = new LockHolder(Install);
+
+        var code = Run();
+
+        Assert.Equal(2, code);
+        var error = Assert.Single(_fake.Errors).Text;
+        Assert.Contains("already being updated", error);
+        Assert.Equal("exe 0.6.1", File.ReadAllText(Path.Combine(Install, "Matinee.exe")));
+        Assert.Equal(["Matinee"], Directory.GetFileSystemEntries(Apps).Select(Path.GetFileName));
+        Assert.Empty(_fake.VersionUpdates);
+        Assert.Empty(_fake.Registrations);
+        Assert.Empty(_fake.Started);
+    }
+
+    [Fact]
+    public void SetupHoldsTheLockWhileItUpdatesAndReleasesItAfter()
+    {
+        TestRelease.MakeInstall(Install, "0.6.1");
+        _fake.Registered = new RegisteredInstall(Install, new AppVersion(0, 6, 1));
+        Choose();
+        var heldWhileDone = false;
+        _fake.OnDone = () =>
+        {
+            heldWhileDone = UpdateLock.IsHeld(Install);
+            return false;
+        };
+
+        var code = Run();
+
+        Assert.Equal(0, code);
+        Assert.True(heldWhileDone);
+        Assert.False(UpdateLock.IsHeld(Install));
+    }
+
+    [Fact]
     public void ARegisteredInstallSharingItsFolderIsNotUpdated()
     {
         TestRelease.MakeInstall(Install, "0.6.1");
