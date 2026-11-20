@@ -5,6 +5,8 @@ using Matinee.Core;
 using Matinee.Core.Playback;
 using Matinee.Core.Settings;
 using Matinee.Core.Tracks;
+using Matinee.Core.UserData;
+using Matinee.Core.Collections;
 using Matinee.Tests.Fakes;
 
 namespace Matinee.App.Tests;
@@ -48,7 +50,9 @@ public sealed class ShellFixture : IDisposable
             Memory,
             Settings,
             TimeProvider.System,
-            Notices.Add);
+            Notices.Add,
+            new UserDataHub(Server),
+            new CollectionIndex(Server));
     }
 
     public static MediaItem Item(string id, MediaItemKind kind = MediaItemKind.Movie, TimeSpan? resume = null, string? seriesId = null) =>

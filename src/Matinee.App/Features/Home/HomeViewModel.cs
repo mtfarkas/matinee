@@ -18,6 +18,8 @@ public sealed partial class HomeViewModel(ShellContext context, ShellViewModel s
     public ObservableCollection<MediaCardViewModel> ContinueWatching { get; } = [];
     public ObservableCollection<HomeRow> RecentlyAdded { get; } = [];
 
+    protected override IEnumerable<MediaCardViewModel> Cards => NextUp.Concat(ContinueWatching).Concat(RecentlyAdded.SelectMany(r => r.Items));
+
     [ObservableProperty]
     public partial bool HasNextUp { get; private set; }
 

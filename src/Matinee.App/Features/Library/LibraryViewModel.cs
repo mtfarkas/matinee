@@ -83,6 +83,8 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
 
     public ObservableCollection<GridRowViewModel> Rows { get; } = [];
 
+    protected override IEnumerable<MediaCardViewModel> Cards => _slots.Values.Select(s => s.Card).OfType<MediaCardViewModel>();
+
     [ObservableProperty]
     public partial bool IsEmpty { get; private set; }
 

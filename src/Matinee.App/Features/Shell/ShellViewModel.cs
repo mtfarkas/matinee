@@ -152,6 +152,28 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         _ => new DetailsViewModel(item, _context),
     });
 
+    public Task SetPlayedAsync(MediaItem item, bool played) => UpdateUserDataAsync(item, () => _context.UserData.SetPlayedAsync(item, played));
+
+    public Task SetFavoriteAsync(MediaItem item, bool favorite) =>
+        UpdateUserDataAsync(item, () => _context.UserData.SetFavoriteAsync(item, favorite));
+
+    /// <summary>The hub has already put the old state back when the call fails; this only tells the user.</summary>
+    private Task UpdateUserDataAsync(MediaItem item, Func<Task> update) => _context.Guard.RunAsync(async () =>
+    {
+        try
+        {
+            await update();
+        }
+        catch (Exception e) when (ServerErrors.IsUnreachable(e))
+        {
+            _context.Notify($"Can't reach {_context.ServerName}.");
+        }
+        catch (Exception e) when (e is not Jellyfin.AuthExpiredException)
+        {
+            _context.Notify($"Couldn't update {item.Name}.");
+        }
+    });
+
     /// <summary>Play straight from a card: the series' remembered tracks, resuming where the server says.</summary>
     public Task PlayAsync(MediaItem item) => _context.Guard.RunAsync(async () =>
     {

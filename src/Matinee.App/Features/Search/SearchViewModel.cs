@@ -33,6 +33,8 @@ public sealed partial class SearchViewModel(ShellContext context, ShellViewModel
 
     public ObservableCollection<SearchGroup> Results { get; } = [];
 
+    protected override IEnumerable<MediaCardViewModel> Cards => Results.SelectMany(g => g.Items);
+
     [ObservableProperty]
     public partial string Query { get; set; } = "";
 

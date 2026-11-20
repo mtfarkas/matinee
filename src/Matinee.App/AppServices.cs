@@ -213,6 +213,8 @@ public sealed class AppServices
             Settings,
             Time,
             Root.ShowNotice,
+            new Core.UserData.UserDataHub(server),
+            new Core.Collections.CollectionIndex(server),
             new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()),
             SignOutAsync));
     }

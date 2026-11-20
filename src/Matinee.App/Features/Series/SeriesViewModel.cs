@@ -63,4 +63,8 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
     }
 
     Task ICardActions.PlayAsync(MediaItem item) => shell.PlayAsync(item);
+    Task ICardActions.SetPlayedAsync(MediaItem item, bool played) => shell.SetPlayedAsync(item, played);
+    Task ICardActions.SetFavoriteAsync(MediaItem item, bool favorite) => shell.SetFavoriteAsync(item, favorite);
+
+    protected override IEnumerable<MediaCardViewModel> Cards => Seasons;
 }

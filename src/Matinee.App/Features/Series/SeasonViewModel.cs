@@ -24,6 +24,8 @@ public sealed partial class SeasonViewModel(
 
     public ObservableCollection<MediaCardViewModel> Episodes { get; } = [];
 
+    protected override IEnumerable<MediaCardViewModel> Cards => Episodes;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNextToWatch))]
     [NotifyCanExecuteChangedFor(nameof(ContinueCommand))]

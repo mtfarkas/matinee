@@ -4,6 +4,9 @@ using Matinee.Core;
 using Matinee.Core.Playback;
 using Matinee.Core.Settings;
 using Matinee.Core.Tracks;
+using Matinee.Core.UserData;
+using Matinee.Core.Collections;
+using Matinee.App.Features.Cards;
 
 namespace Matinee.App.Features.Shell;
 
@@ -18,6 +21,8 @@ public sealed record ShellContext(
     SettingsStore Settings,
     TimeProvider Time,
     Action<string> Notify,
+    UserDataHub UserData,
+    CollectionIndex Collections,
     AccountInfo? Account = null,
     Func<Task>? SignOutAsync = null);
 
@@ -26,9 +31,32 @@ public sealed record AccountInfo(string ServerName, string UserName, string Serv
 
 /// <summary>A page that talks to the server: 401s go through the session guard, and network failures read
 /// "Can't reach {server}." above Retry.</summary>
-public abstract class ServerPageViewModel(ShellContext context) : PageViewModel
+public abstract class ServerPageViewModel : PageViewModel
 {
-    protected ShellContext Context { get; } = context;
+    /// <summary>Listens for watched and favorite changes from the moment it exists until it leaves the stack, so a page
+    /// under another one stays current too.</summary>
+    protected ServerPageViewModel(ShellContext context)
+    {
+        Context = context;
+        context.UserData.Changed += HandleUserDataChanged;
+    }
+
+    protected ShellContext Context { get; }
+
+    /// <summary>The cards this page shows; each follows watched and favorite changes for its item.</summary>
+    protected virtual IEnumerable<MediaCardViewModel> Cards => [];
+
+    /// <summary>After the cards have taken a change: page-specific state (an item page's own buttons).</summary>
+    protected virtual void OnUserDataChanged(UserDataChange change) { }
+
+    private void HandleUserDataChanged(UserDataChange change)
+    {
+        if (IsClosed) return;
+        foreach (var card in Cards) card.Apply(change);
+        OnUserDataChanged(change);
+    }
+
+    protected override void OnClosed() => Context.UserData.Changed -= HandleUserDataChanged;
 
     protected IMediaServer Server => Context.Server;
 
