@@ -1,8 +1,7 @@
 # Self-updater — deferred items
 
-**Status:** open: 1, 3, 4, 6–9, 11, 13–22, 24–54, 56–60 and 69–71 (55, 72 and 73 done in `b37d381`; the owner's
-manual checks are 15 and 59, mostly passed on
-2026-11-20 — see the end of 59; build prerequisites
+**Status:** open: 1, 3, 4, 6–9, 11, 13–22, 24–54, 56–58, 60 and 69–71 (55, 72 and 73 done in `b37d381`; the owner's
+manual run, item 59, passed in full on 2026-11-20, and item 15 has two small checks left; build prerequisites
 are 60). Done: 2, 5, 10, 12, 23 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
 Task 12 checked every `file:line` against the code at `156d098`, added the minors from the review ledger, and the
 manual checks. The Task 6 review's complaint that this note lacked line numbers and "what the user would notice" is
@@ -129,6 +128,10 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
       the entry go.
     - Declining UAC in an update shows the "admin rights weren't given" error and Matinee starts again, unelevated.
     Fix: report what fails; the fix goes in the file named above.
+    **Mostly done by the owner's run on 2026-11-20 (item 59):** the setup page, shield and single UAC prompt, the
+    Start-menu and desktop shortcuts, the installed-apps entry and its Uninstall, the update page with no Change
+    folder…, the kept desktop shortcut, uninstall with and without data, and a declined UAC all passed. Not exercised:
+    running the updater with no arguments, and picking a non-empty folder in Change folder… (`Pick an empty folder.`).
 16. **The updater's dialogs have no owner window.** `src/Matinee.Updater/Windows/TaskDialogUi.cs:258` (the task
     dialog struct is built without `hwndParent`, `Native.cs:38`). Matinee exits before the updater shows anything, and Windows may not let a process that wasn't in the
     foreground take focus. What the user would notice: after "Update now", the progress or error dialog may open behind
@@ -504,6 +507,11 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     clicked exe, so a self-contained Matinee can't start that way at all; re-run from a full copy under `%TEMP%`, which
     is what Explorer's "Run" extracts). A broken 0.6.2 run by hand exits within a second with code 0xE0434352, so the
     5 s start watch does see it fail.
+
+    **Re-run with `5033506`'s code, 2026-11-20 — all passed:** rollback of the broken 0.6.2 (check 11), two windows
+    (9: the question comes within seconds; the other window says "Matinee is already being updated."), an elevated
+    window (12), and running from a full copy under `%TEMP%` (17: "Extract Matinee from the zip to update it.").
+    **This item is done**, apart from its CI first runs above, which PR #15's CI covers.
 
 ## Build prerequisites
 
