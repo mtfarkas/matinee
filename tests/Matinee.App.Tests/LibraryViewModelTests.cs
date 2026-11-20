@@ -40,7 +40,7 @@ public sealed class LibraryViewModelTests : IDisposable
     public async Task RestoresSavedQuery()
     {
         var saved = new LibraryQuery(LibrarySort.DateAdded, true, true, false);
-        _f.Context.UiState.SaveQuery("lib-movies", saved);
+        await _f.Context.UiState.SaveQuery("lib-movies", saved);
 
         var vm = await Loaded(Create());
 
@@ -131,7 +131,7 @@ public sealed class LibraryViewModelTests : IDisposable
     [Fact]
     public async Task PlayedChangeDoesNotDropItemUnderUnwatchedFilter()
     {
-        _f.Context.UiState.SaveQuery("lib-movies", LibraryQuery.Default with { UnwatchedOnly = true });
+        await _f.Context.UiState.SaveQuery("lib-movies", LibraryQuery.Default with { UnwatchedOnly = true });
         var vm = await Loaded(Create());
         var card = vm.Rows[0].Slots[0].Card!;
 
