@@ -97,4 +97,14 @@ public sealed class ServerTileFrameSourceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.True(_decoded[0].Disposed);
     }
+
+    [Fact]
+    public async Task ServerTilesOpenAtOnce()
+    {
+        await using var source = Create();
+
+        await source.OpenAsync(CancellationToken.None);
+
+        Assert.Empty(_server.Calls);
+    }
 }

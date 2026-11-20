@@ -6,6 +6,10 @@ namespace Matinee.App.Playback;
 /// <summary>Where preview frames come from: the hidden mpv, or the server's trickplay tiles.</summary>
 public interface IFrameSource : IAsyncDisposable
 {
+    /// <summary>Gets ready to grab (the hidden mpv opens the stream), so the first hover doesn't wait for it. A failure
+    /// here means previews can't work for this video.</summary>
+    Task OpenAsync(CancellationToken ct);
+
     Task<VideoFrame> GetAsync(TimeSpan position, CancellationToken ct);
 
     /// <summary>What the last frame cost to read, in bytes; -1 when unknown.</summary>

@@ -31,6 +31,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
     /// fake time and reporting a read size.</summary>
     private sealed class FakeSource(FakeTimeProvider time) : IFrameSource
     {
+        public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
         private readonly ConcurrentDictionary<TimeSpan, TaskCompletionSource<VideoFrame>> _pending = new();
         public ConcurrentQueue<TimeSpan> Requests { get; } = new();
         public bool Auto { get; set; }
