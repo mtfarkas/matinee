@@ -47,6 +47,78 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
     }
 
     [Fact]
+    public async Task NextEpisodeIsKnownMidEpisode()
+    {
+        var session = await Play(E1);
+        Assert.Equal(E2, session.NextEpisode);
+    }
+
+    [Fact]
+    public async Task NextEpisodeCrossesSeasons()
+    {
+        var session = await Play(E2);
+        Assert.Equal(E3, session.NextEpisode);
+    }
+
+    [Fact]
+    public async Task NoNextEpisodeForLastOrMovie()
+    {
+        Assert.Null((await Play(E3)).NextEpisode);
+        Assert.Null((await Play(Movie())).NextEpisode);
+    }
+
+    [Fact]
+    public async Task PlayNextEpisodePlaysItMidEpisode()
+    {
+        var session = await Play(E1);
+        At(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(24));
+
+        await session.PlayNextEpisodeAsync();
+
+        Assert.Equal("ep2", session.Current.Item.Id);
+        Assert.Equal(2, Player.Loads.Count);
+    }
+
+    [Fact]
+    public async Task PlayNextEpisodeTwiceLoadsOnce()
+    {
+        var session = await Play(E1);
+        var loaded = new TaskCompletionSource();
+        Player.LoadBehaviour = _ => loaded.Task;
+
+        var first = session.PlayNextEpisodeAsync();
+        var second = session.PlayNextEpisodeAsync(); // pressed again while the first switch is still loading
+        loaded.SetResult();
+        await Task.WhenAll(first, second);
+
+        Assert.Equal(2, Player.Loads.Count);
+        Assert.Equal("ep2", session.Current.Item.Id);
+    }
+
+    [Fact]
+    public async Task PlayNextEpisodeDuringCountdownStopsIt()
+    {
+        var session = await Play(E1);
+        await EndOfFile(session);
+
+        await session.PlayNextEpisodeAsync();
+        Time.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(2, Player.Loads.Count);
+        Assert.Null(session.Next);
+    }
+
+    [Fact]
+    public async Task PlayNextEpisodeOnLastDoesNothing()
+    {
+        var session = await Play(E3);
+
+        await session.PlayNextEpisodeAsync();
+
+        Assert.Single(Player.Loads);
+    }
+
+    [Fact]
     public async Task EndReportsStoppedAtDuration()
     {
         var session = await Play(E1);
