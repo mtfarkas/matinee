@@ -71,6 +71,12 @@ Throwaway, under `spikes/`, never referenced from `src/`. Checks in the owner's 
 
 Results go into `docs/superpowers/spikes/` like the Windows overlay spike.
 
+**Spike status:** code in `spikes/LinuxVideoSpike/`, write-up and owner checklist in
+`docs/superpowers/spikes/2026-11-21-linux-video.md`. WSLg smoke test: render API + EGL works (~24 fps, no drops,
+software GL). Title bar: by default Avalonia asks the WM for full decorations → **double title bar**; Avalonia's
+`EnableDrawnDecorations` fixes that but is **experimental** in 12.1.6. Owner's VM run is open (checklist in the spike
+doc). The design must pick: experimental drawn decorations, or a Linux layout that uses the system title bar.
+
 ## Still open (for the design)
 
 - Confirm Windows keeps its current video path (assumed).

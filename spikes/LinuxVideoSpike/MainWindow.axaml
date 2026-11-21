@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LinuxVideoSpike.MainWindow"
+        Title="Matinee Linux spike"
+        Width="1280" Height="800" MinWidth="720" MinHeight="480"
+        Background="Black"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="40"
+        WindowDecorationsTheme="{StaticResource MatineeWindowDecorations}">
+  <Grid RowDefinitions="Auto,*">
+    <!-- Same shape as Matinee's title bar: drag area, double-click maximizes, caption buttons from the theme. -->
+    <Grid x:Name="TitleBar" Grid.Row="0" Height="40" Background="{DynamicResource RailBrush}"
+          WindowDecorationProperties.ElementRole="TitleBar">
+      <TextBlock x:Name="Caption" Text="Matinee Linux spike" VerticalAlignment="Center" Margin="16,0,160,0"
+                 IsHitTestVisible="False" />
+    </Grid>
+
+    <Grid x:Name="Stage" Grid.Row="1">
+      <!-- VideoControl is inserted here at index 0 (code-behind). -->
+      <Border x:Name="Controls" VerticalAlignment="Bottom" Background="#B0000000" Padding="16,10">
+        <StackPanel Spacing="8">
+          <Slider x:Name="Seek" Minimum="0" Maximum="1" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="PlayPause" Content="Pause" />
+            <Button x:Name="Fullscreen" Content="Fullscreen (F11)" />
+            <Button x:Name="Pin" Content="Pin on top: off" />
+            <Button x:Name="MoveWindow" Content="Move window to 100,100" />
+            <TextBlock x:Name="Time" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock x:Name="Info" FontFamily="monospace" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>
