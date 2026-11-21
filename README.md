@@ -71,8 +71,9 @@ is self-contained and includes mpv.
 
 **"Windows protected your PC":** Matinee isn't code-signed (signing certificates cost money every year, and this is a
 hobby project), so Windows SmartScreen warns the first time you run the setup exe or `Matinee.exe`. Click **More info**,
-then **Run anyway**. Every release's files are listed with their SHA-256 in `SHA256SUMS.txt` on the release, signed
-with the project's key, and the updater checks that signature before it installs anything.
+then **Run anyway**. Every release lists its files' SHA-256 in `SHA256SUMS.txt`, and both that file and `release.json`
+are signed with the project's key (`.sig` beside each). The updater checks `release.json`'s signature and the package's
+SHA-256 in it before it installs anything.
 
 ## Updates
 

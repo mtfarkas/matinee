@@ -16,7 +16,7 @@ public class LibmpvCapabilityTests
         "mp3", "pcm_s16le",
     ];
     // Subtitle decoders aren't in mpv's decoder-list (it lists audio and video only), so ASS/SSA, SRT, WebVTT, PGS,
-    // DVD/DVB and mov_text are covered by the manual playback matrix instead (plan Task 9).
+    // DVD/DVB and mov_text are checked by hand on a libmpv bump (CONTRIBUTING.md → libmpv).
     private static readonly string[] MustHaveDemuxers = ["matroska", "mov", "mpegts", "avi"]; // lavf names like "matroska,webm" are split into their parts
     private static readonly string[] MustHaveProtocols = ["http", "https", "tls"];
 
@@ -72,7 +72,7 @@ public class LibmpvCapabilityTests
     }
 
     /// <summary>Writes build/libmpv/baseline.json from the pinned libmpv when MATINEE_WRITE_LIBMPV_BASELINE=1; otherwise
-    /// does nothing. Run once, against shinchiro's 20261111 DLL, before that DLL's release is deleted.</summary>
+    /// does nothing. Run against the DLL the baseline should describe (it was taken from shinchiro's 20261111 build).</summary>
     [Fact]
     public void WritesBaselineWhenAsked()
     {

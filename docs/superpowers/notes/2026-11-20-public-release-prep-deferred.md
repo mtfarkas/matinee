@@ -1,7 +1,8 @@
 # Public release prep — deferred items and owner checks
 
 **Status (2026-11-21):** open: the five approved "fix before public" items (own plan and PR, below), and item 15's two
-checks for the owner; the final review and the go-public checklist (plan Task 15) come after. Done: repo hygiene, relicense to
+checks for the owner (both are steps of the go-public checklist at the end of this note). The final review ran on
+2026-11-21; its fixes and deferred minors are below. Done: repo hygiene, relicense to
 GPL-3.0-or-later, README/CONTRIBUTING/SECURITY/issue forms, the libmpv capability check. Dropped (owner's decision):
 building libmpv ourselves, see below.
 
@@ -35,9 +36,9 @@ text. Git history keeps the old values (agreed: no history rewrite).
 
 Still in tracked files, harmless as far as I can tell. They're your call; nothing was deleted:
 
-1. **Your name**: `LICENSE:3` copyright line (needed), the GitHub handle `mtfarkas` in URLs (public anyway), and
-   "Máté-PC" as a sample non-ASCII PC name in `src/Matinee.Jellyfin/JellyfinHttp.cs:60` and
-   `tests/Matinee.Jellyfin.Tests/JellyfinAuthenticatorTests.cs:101`. Fix idea if you'd rather not: swap for another
+1. **Your name**: the copyright line in the README's License section (needed), the GitHub handle `mtfarkas` in URLs
+   (public anyway), and "Máté-PC" / "Mate-PC" as a sample non-ASCII PC name in
+   `src/Matinee.Jellyfin/JellyfinHttp.cs:60`–`:61` and `tests/Matinee.Jellyfin.Tests/JellyfinAuthenticatorTests.cs:101`, `:106`. Fix idea if you'd rather not: swap for another
    accented name.
 2. **Your setup**: the server is a Raspberry Pi with trickplay off (`README.md:6`, `docs/superpowers/specs/2026-11-17-matinee-design.md:10,41`,
    `docs/superpowers/plans/2026-11-17-matinee-browsing.md:28`, several QoL/preview specs and notes).
@@ -99,6 +100,31 @@ round; open until that PR merges).
 **Fine for public (proposed):** 1 (a retry ignores the buffer gate; still at most 2 grabs), 2 (a resting pointer
 waits for the next move), 3 (empty 0-byte folders), 4 and 5 (a rare unreadable or undecodable thumbnail), 7 (30–60 MB
 held until the video ends).
+
+## Final review (2026-11-21, fresh reviewer on the whole branch): "ready with fixes"
+
+Fixed on this branch:
+- The release-body note (`build/Matinee.Build/ReleaseNotes.cs`) said "its source is in the deps release"; it now says
+  that release holds mpv's source and the recipe, and points to THIRD-PARTY-NOTICES.md (test
+  `ReleaseNotesTests.NoteClaimsOnlyWhatTheDepsReleaseHolds`).
+- A libmpv bump had no check for subtitle decoders (mpv doesn't report them): CONTRIBUTING's bump steps and
+  `build/libmpv/README.md` now say to play each subtitle format by hand; the test comments point there.
+- The README said the updater checks `SHA256SUMS.txt`'s signature; it checks `release.json`'s and the package hash in it.
+- Wrong line references and file names in this note's personal-details list.
+
+Deferred (open):
+1. **`GetMapList` gives up on the whole list when any value isn't a string.** `src/Matinee.Mpv/Native/MpvHandle.cs`
+   (the `value.Format != MpvFormat.String` return). What you'd notice: if a future mpv adds a non-string field to
+   `decoder-list`, the capability test fails with "decoder-list unreadable" instead of a real difference. Fix: skip
+   non-string values.
+2. **`GetMapList`'s test covers one null case** (a flag), not an array of strings. `tests/Matinee.Mpv.Tests/MpvHandleTests.cs`
+   (`GetMapListReadsDecoderList`). Nothing a user notices. Fix: also assert `GetMapList("demuxer-lavf-list")` is null.
+3. **The "or later" grant is stated in the README and the notices only**; `LICENSE` is the bare GPL-3.0 text (no
+   SPDX headers, a ruled choice). Legally fine, since the README ships in the package. Fix idea: a one-line
+   "Copyright … GPL-3.0-or-later" at the top of THIRD-PARTY-NOTICES.md or a `COPYRIGHT` file.
+4. **The bodies of the existing releases** (v0.4.1, v0.5.0, v0.6.0) still carry the old "its source is in the
+   deps-libmpv-20261111 release" line, since they're no longer being deleted. What a visitor would notice: that claim
+   on old release pages. Fix: edit those three bodies on GitHub to the new wording, or delete the old releases after all.
 
 ## Go-public checklist (for the owner, in order)
 

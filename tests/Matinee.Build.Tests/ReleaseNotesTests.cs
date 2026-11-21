@@ -43,6 +43,17 @@ public sealed class ReleaseNotesTests : IDisposable
     }
 
     [Fact]
+    public void NoteClaimsOnlyWhatTheDepsReleaseHolds()
+    {
+        // The deps release holds mpv's source and the build recipe, not every bundled library's exact source.
+        var notes = Notes("### Features\n\n* one\n");
+
+        Assert.DoesNotContain("its source is in", notes);
+        Assert.Contains("mpv's source and the build recipe", notes);
+        Assert.Contains("THIRD-PARTY-NOTICES.md", notes);
+    }
+
+    [Fact]
     public void NoteIsNotAddedTwice()
     {
         var once = Notes("### Features\n\n* one\n");

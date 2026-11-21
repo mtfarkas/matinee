@@ -81,7 +81,9 @@ when its SHA-256 isn't the `MpvDllSha256` pinned in `src/Matinee.Mpv/Matinee.Mpv
 tag to a new `deps-libmpv-<date>` release; update `build/deps.json`, `MpvDllSha256` and the libmpv section of
 `THIRD-PARTY-NOTICES.md`; then run the Mpv tests. `LibmpvCapabilityTests` compares the new DLL's decoders, demuxers and
 protocols with `build/libmpv/baseline.json` (taken from the 20261111 build) and fails if any is missing, unless
-`build/libmpv/dropped.json` lists it with a reason.
+`build/libmpv/dropped.json` lists it with a reason. mpv doesn't report its subtitle decoders, so check those by hand:
+play a file with each of ASS (styled), SRT, WebVTT, PGS, DVD and DVB subtitles and an MP4 with `mov_text`, and compare
+with the current DLL.
 
 ## CI and releases
 
