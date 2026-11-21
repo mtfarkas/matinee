@@ -1,0 +1,83 @@
+name: libmpv
+
+# Builds Matinee's libmpv-2.dll from build/libmpv/pins.json (shinchiro's recipe, our patches, every source pinned), on
+# Linux (it cross-compiles; no Windows runner). Started by hand, once per libmpv version: trial builds happen locally in
+# WSL (build/libmpv/README.md), this run makes the one that's published. It creates a deps-libmpv-<date> pre-release
+# holding the DLL archive and the exact source of everything built into it, then opens a PR that points build/deps.json
+# and Matinee.Mpv.csproj at it. Run the playback checks on that PR before merging.
+#
+# GitHub doesn't start workflows for a PR opened with this workflow's token: close and reopen the PR to run ci.yml on it.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: build libmpv
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: write # the deps release and the PR's branch
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+        with:
+          scope: libmpv
+
+      - name: Ubuntu packages
+        run: bash build/libmpv/setup-ubuntu.sh
+
+      - name: Build
+        run: bash build/libmpv/build.sh build --work "$HOME/libmpv" --out "$RUNNER_TEMP/libmpv"
+
+      - name: Publish the deps release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/libmpv"
+          archive=$(ls "$out"/libmpv-*-x86_64.7z)
+          date=$(basename "$archive" | sed -E 's/^libmpv-([0-9]{8})-x86_64\.7z$/\1/')
+          tag="deps-libmpv-$date"
+          recipe=$(jq -r .recipe.commit build/libmpv/pins.json)
+          {
+            echo "libmpv for Matinee (win-x64), built by [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) from \`$GITHUB_SHA\`."
+            echo
+            echo "- Recipe: shinchiro/mpv-winbuild-cmake at \`$recipe\`, with the patches in build/libmpv/patches."
+            echo "- Every source is pinned in \`pins.json\` (attached). The source of every library built into libmpv-2.dll is attached, listed with its SHA-256 in \`SHA256SUMS\`."
+            echo "- libmpv is GPL-3.0-or-later. A build dependency, not a Matinee release."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "libmpv $date (build dependency)" \
+            --notes-file "$RUNNER_TEMP/notes.md" "$archive" "$out"/source/*
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "date=$date" >> "$GITHUB_OUTPUT"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Open the PR that switches to it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          DATE: ${{ steps.release.outputs.date }}
+          ARCHIVE: ${{ steps.release.outputs.archive }}
+        run: |
+          set -euo pipefail
+          dotnet run --project build/Matinee.Build -- libmpv-switch --release "$TAG" --archive "$ARCHIVE" \
+            --sums "$RUNNER_TEMP/libmpv/source/SHA256SUMS"
+          branch="deps/libmpv-$DATE"
+          git switch -c "$branch"
+          git add build/deps.json src/Matinee.Mpv/Matinee.Mpv.csproj
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "build(deps): libmpv $DATE built from pinned sources"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "build(deps): libmpv $DATE built from pinned sources" \
+            --body "Switches the libmpv pin to [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG). Close and reopen this PR to run CI on it (PRs opened by a workflow don't start workflows), then run the playback checks before merging."
