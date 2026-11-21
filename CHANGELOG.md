@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.8.0](https://github.com/mtfarkas/matinee/compare/v0.7.0...v0.8.0) (2026-11-21)
+
+
+### Features
+
+* **cards:** Now viewing badge, episode count label, episode row card ([962b654](https://github.com/mtfarkas/matinee/commit/962b654ca797f6bb65d01393602fd7a903377d2f))
+* **cards:** shared CardRow with focus offset and scroll arrows ([05d1aa7](https://github.com/mtfarkas/matinee/commit/05d1aa7ac36e7046118a1f2d94974749e4dff22f))
+* **details:** episodes row on the episode page ([ada8fcd](https://github.com/mtfarkas/matinee/commit/ada8fcd408fcd136235b5b37268c705c9ff08607))
+* **playback:** the session knows the next episode at any point ([4ac29f4](https://github.com/mtfarkas/matinee/commit/4ac29f4b033d0d5a5b165b327d960133a6461766))
+* **player:** next-episode button and Shift+N ([2368626](https://github.com/mtfarkas/matinee/commit/236862687101832129aa31dc4e1d055fb85ae434))
+* **player:** next-episode button, pin on top, controls hide in a normal window ([ee32632](https://github.com/mtfarkas/matinee/commit/ee32632228ae7a5f3aa4afd4e77f063422c2aae3))
+* **player:** pin the window on top during playback ([2295a2e](https://github.com/mtfarkas/matinee/commit/2295a2e2271d872eba92e0e1c5b0902775cb018c))
+* seasons and episodes rows on show pages, opened at the current item ([21db48d](https://github.com/mtfarkas/matinee/commit/21db48dd42caa11c082d2adb2662bfb4e21f9f63))
+* **series:** seasons row on the season page ([4a1567e](https://github.com/mtfarkas/matinee/commit/4a1567e64468527af13df25ef6fa7d5aab28f63b))
+
+
+### Bug fixes
+
+* **cards:** CardRow review fixes ([999c9b7](https://github.com/mtfarkas/matinee/commit/999c9b7134ab7335a577cca984c5cd25f17d4ef0))
+* **cards:** row arrows clickable on hover ([e9c8ef6](https://github.com/mtfarkas/matinee/commit/e9c8ef6b01d4cba915f63a11e3696a21134a7712))
+* **player:** disabled player buttons look dimmed; record deferred items ([40bcb9b](https://github.com/mtfarkas/matinee/commit/40bcb9bb43c2513699282ae8b8498c3e371989fa))
+* **player:** only the bars' content holds the controls up, not the faded strips ([a28155d](https://github.com/mtfarkas/matinee/commit/a28155d410c71edc37f56c20f6f9e964f84fb2c3))
+* **series:** seasons row review fixes ([b2e9be3](https://github.com/mtfarkas/matinee/commit/b2e9be3a7e811e176d05b3b0d3e22828dc5ce157))
+* sibling rows final review fixes ([937f009](https://github.com/mtfarkas/matinee/commit/937f00928ef994714468b5d0feadd7c896e9b8df))
+
 ## [0.7.0](https://github.com/mtfarkas/matinee/compare/v0.6.0...v0.7.0) (2026-11-21)
 
 
