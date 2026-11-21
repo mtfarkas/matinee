@@ -46,14 +46,15 @@ public partial class PlayerOverlayView : UserControl
         EpisodesFlyout.Opened += (_, _) => Dispatcher.UIThread.Post(ScrollToCurrentEpisode, DispatcherPriority.Loaded);
     }
 
-    /// <summary>Brings the episode now playing into view, with a little room above it so it isn't flush with the top.</summary>
+    /// <summary>Scrolls the episode now playing near the top of the menu, with a little room above it (the scroll
+    /// viewer clamps this at the end of the list).</summary>
     private void ScrollToCurrentEpisode()
     {
         var row = EpisodesScroll.GetVisualDescendants().OfType<Button>()
             .FirstOrDefault(b => b.DataContext is EpisodeEntry { IsCurrent: true });
-        if (row is null) return;
+        if (row is null || EpisodesScroll.Content is not Visual content || row.TranslatePoint(default, content) is not { } top) return;
         const double above = 24;
-        row.BringIntoView(new Rect(0, -above, row.Bounds.Width, row.Bounds.Height + above));
+        EpisodesScroll.Offset = new Vector(0, Math.Max(0, top.Y - above));
     }
 
     private void SetOverControls(bool value)

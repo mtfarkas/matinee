@@ -45,6 +45,15 @@
       <Setter Property="Padding" Value="12,0" />
       <Setter Property="Focusable" Value="False" />
     </Style>
+    <Style Selector="Expander.season /template/ Border#ExpanderContent">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <!-- Fluent caps a flyout at 456 wide; the episode rows need a little more. -->
+    <Style Selector="FlyoutPresenter.episodes">
+      <Setter Property="MaxWidth" Value="560" />
+    </Style>
     <Style Selector="Expander.season TextBlock.seasonTitle">
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -123,7 +132,7 @@
         <Button x:Name="EpisodesButton" Classes="player" ToolTip.Tip="Episodes" IsVisible="{Binding IsEpisode}">
           <Path Classes="icon" Data="{StaticResource IconEpisodes}" />
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedRight">
+            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="episodes">
               <ScrollViewer x:Name="EpisodesScroll" MaxHeight="480" Width="460" HorizontalScrollBarVisibility="Disabled">
                 <ItemsControl ItemsSource="{Binding EpisodeMenu}">
                   <ItemsControl.ItemTemplate>
