@@ -99,3 +99,21 @@ round; open until that PR merges).
 **Fine for public (proposed):** 1 (a retry ignores the buffer gate; still at most 2 grabs), 2 (a resting pointer
 waits for the next move), 3 (empty 0-byte folders), 4 and 5 (a rare unreadable or undecodable thumbnail), 7 (30–60 MB
 held until the video ends).
+
+## Go-public checklist (for the owner, in order)
+
+1. **Merge this branch** (`feat/public-release-prep`) and the follow-up PR with the five approved fixes.
+2. **Run item 15's two checks** (self-updater note) on a published `Matinee.Updater.exe`: no arguments → "Run Matinee
+   to update it."; setup → Change folder… → a non-empty folder → "Pick an empty folder." and the page again.
+3. **Take the screenshots** listed in the README's Screenshots comment (Home, a show's page, the player with its
+   controls, a seek-bar preview, Settings), put them in `docs/screenshots/` and link them from the README.
+4. **Let release-please cut the first public release** (merge its release PR) and check the release has the zip, the
+   setup exe, `release.json`, `SHA256SUMS.txt` and their `.sig` files.
+5. **Make the repository public**: Settings → General → Danger Zone → Change visibility.
+6. **Turn on private vulnerability reporting** (Settings → Code security), which `SECURITY.md` points to.
+7. **Check** Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests" is still on.
+8. **Mark the release Latest** if it isn't, so the in-app updater finds it.
+9. **Optional, now that it's free on a public repo:** branch protection on `main` requiring the `ci` check, and
+   auto-merge; and revisit the "Windows runners only where needed" rule (Actions minutes are free for public repos).
+10. **Optional, outward-facing:** a name check, getting listed (Jellyfin's clients page, awesome-jellyfin), an
+    announcement.
