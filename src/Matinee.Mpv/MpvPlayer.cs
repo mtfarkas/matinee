@@ -13,7 +13,7 @@ public sealed class MpvPlayer : IPlayer
 {
     private static readonly TimeSpan PositionPostInterval = TimeSpan.FromMilliseconds(250);
 
-    private enum Prop : ulong
+    internal enum Prop : ulong
     {
         TimePos = 1, Duration, CacheDuration, CacheTime, CacheSpeed, Pause, PausedForCache, Mute, EofReached, Volume,
     }
@@ -38,6 +38,8 @@ public sealed class MpvPlayer : IPlayer
     private IReadOnlyList<MpvTrack> _tracks = [];
     private bool _loaded;
     private bool _endedRaised;
+    // From a load until mpv starts the new file: property events still queued for the previous file are ignored.
+    private bool _previousFile;
 
     private MpvPlayer(MpvHandle mpv, PlayerOptions options, Action<Action> post, TimeSpan joinTimeout)
     {
@@ -143,6 +145,7 @@ public sealed class MpvPlayer : IPlayer
             _loaded = false;
             _endedRaised = false;
             _tracks = [];
+            _previousFile = true;
             // A new file: nothing of the previous one's position, duration or cache carries over (volume and mute do).
             Volatile.Write(ref _state, _state with
             {
@@ -236,6 +239,9 @@ public sealed class MpvPlayer : IPlayer
                 case MpvEventId.PropertyChange:
                     OnProperty((Prop)e.ReplyUserdata, e.Value);
                     break;
+                case MpvEventId.StartFile:
+                    lock (_gate) _previousFile = false;
+                    break;
                 case MpvEventId.FileLoaded:
                     OnFileLoaded();
                     break;
@@ -317,7 +323,7 @@ public sealed class MpvPlayer : IPlayer
         lock (_gate)
         {
             var s = _state;
-            var next = Apply(s, prop, value, flag);
+            var next = Apply(s, prop, value, _previousFile);
             if (next == s) return;
             Volatile.Write(ref _state, next);
         }
@@ -325,9 +331,15 @@ public sealed class MpvPlayer : IPlayer
             () => StateChanged?.Invoke(State));
     }
 
-    private static PlayerState Apply(PlayerState s, Prop prop, object? value, bool flag)
+    /// <summary>The state after one property event; <paramref name="previousFile"/>: it may belong to the file a load replaced,
+    /// so the file's own values (position, duration, cache) are left as the load reset them.</summary>
+    internal static PlayerState Apply(PlayerState s, Prop prop, object? value, bool previousFile)
     {
         static TimeSpan? Seconds(object? v) => v is double d && double.IsFinite(d) ? TimeSpan.FromSeconds(Math.Max(0, d)) : null;
+        if (previousFile && prop is Prop.TimePos or Prop.Duration or Prop.CacheDuration or Prop.CacheTime or Prop.CacheSpeed
+                or Prop.PausedForCache)
+            return s;
+        var flag = value is true;
         return prop switch
         {
             Prop.TimePos => s with { Position = Seconds(value) ?? s.Position },
