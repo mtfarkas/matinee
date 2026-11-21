@@ -1,7 +1,7 @@
 # Public release prep — deferred items and owner checks
 
-**Status (2026-11-21):** open: the triage below waits for the owner's approval, and item 15's two checks for the
-owner; the final review and the go-public checklist (plan Task 15) come after. Done: repo hygiene, relicense to
+**Status (2026-11-21):** open: the five approved "fix before public" items (own plan and PR, below), and item 15's two
+checks for the owner; the final review and the go-public checklist (plan Task 15) come after. Done: repo hygiene, relicense to
 GPL-3.0-or-later, README/CONTRIBUTING/SECURITY/issue forms, the libmpv capability check. Dropped (owner's decision):
 building libmpv ourselves, see below.
 
@@ -47,10 +47,11 @@ Still in tracked files, harmless as far as I can tell. They're your call; nothin
 No machine paths (`D:\mt`, `C:\tmp\…`, `C:\Users\…`) or keys are tracked; the only `.pem` is
 `build/release-signing.pub.pem` (public). `lib/` and `artifacts/` are untracked.
 
-## For the owner: updater and preview triage (Task 11) — PROPOSED, waiting for approval
+## Updater and preview triage (Task 11) — APPROVED by the owner on 2026-11-21, as proposed
 
 Criteria: **fix before public** when a stranger would run into it, or it's a security or data-loss concern; otherwise
-**fine for public**. The approved "fix" items get their own plan and PR, on a branch from `main`.
+**fine for public**. The approved "fix" items get their own plan and PR, on a branch from `main` (not done in this
+round; open until that PR merges).
 
 ### Self-updater note (`2026-11-20-self-updater-deferred.md`)
 
