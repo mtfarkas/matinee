@@ -113,4 +113,13 @@ public sealed class EpisodeMenuBuilderTests
 
         Assert.False(e.HasProgress);
     }
+
+    [Fact]
+    public void EpisodeNumberWithoutSeasonShowsJustTheNumber()
+    {
+        var e = EpisodeMenuBuilder.Build([Ep("e", null, 5)], "x")[0].Episodes[0];
+
+        Assert.Equal("E5", e.Code);
+        Assert.True(e.HasCode);
+    }
 }

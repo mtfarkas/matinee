@@ -23,8 +23,9 @@ public sealed partial class SeasonGroup(string title, IReadOnlyList<EpisodeEntry
 /// <summary>An episode row in the episode menu: thumbnail with watched/progress, "S2 E5", name and overview.</summary>
 public sealed record EpisodeEntry(MediaItem Episode, bool IsCurrent)
 {
-    /// <summary>"S2 E5", or null without both numbers (the line is then not shown).</summary>
-    public string? Code { get; } = Labels.EpisodeCode(Episode);
+    /// <summary>"S2 E5"; "E5" with no season (the "Other" group); null with no episode number (the line is then not
+    /// shown).</summary>
+    public string? Code { get; } = Labels.EpisodeCode(Episode) ?? (Episode.EpisodeNumber is { } n ? $"E{n}" : null);
     public bool HasCode => Code is not null;
     public string Name => Episode.Name;
     public string? Overview => Episode.Overview;
