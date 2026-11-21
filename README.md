@@ -118,8 +118,7 @@ Errors are written to `%LOCALAPPDATA%\Matinee\logs\matinee.log`, with one previo
 all). Nothing is sent anywhere. Tokens are removed, but the log can still show your server's address, item ids and
 Windows paths containing your user name, so look it over before attaching it to a public bug report.
 
-The package includes libmpv, which is GPL-3.0-or-later, so the package as a whole is distributed under the GPL;
-Matinee's own code stays MIT. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Matinee and the libmpv it includes are both GPL-3.0-or-later. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Build and run
 
@@ -230,7 +229,8 @@ redacted.
 
 ## License
 
-Matinee's source code is released under the [MIT License](LICENSE).
+Copyright (c) 2026 Mate Farkas. Matinee is free software, released under the
+[GNU General Public License, version 3 or later](LICENSE).
 
-The shinchiro libmpv builds include GPL-licensed components. libmpv isn't part of this repository, but a build of
-Matinee distributed together with such a `libmpv-2.dll` is subject to the GPL.
+The packages include libmpv, also GPL-3.0-or-later; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for it and
+the other components, and where their source is.

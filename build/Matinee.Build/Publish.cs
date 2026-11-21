@@ -56,7 +56,7 @@ internal static class Publish
         if (ours.Length > 0) throw new BuildFailure($"our debug symbols in the package: {string.Join(", ", ours.Select(Path.GetFileName))}");
         foreach (var pdb in Directory.GetFiles(output, "*.pdb", SearchOption.AllDirectories)) File.Delete(pdb);
 
-        foreach (var file in new[] { "LICENSE", "THIRD-PARTY-NOTICES.md", "COPYING.GPL.txt", "README.md" })
+        foreach (var file in new[] { "LICENSE", "THIRD-PARTY-NOTICES.md", "README.md" })
         {
             var source = Path.Combine(repo, file);
             if (!File.Exists(source)) throw new BuildFailure($"{file} is missing from the repository");
