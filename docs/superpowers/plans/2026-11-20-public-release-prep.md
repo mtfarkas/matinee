@@ -1,5 +1,14 @@
 # Public Release Prep Implementation Plan
 
+> **Revision (2026-11-21, owner's decision): no libmpv build of our own.** Building shinchiro's recipe from pinned
+> sources turned out to be far more work than it's worth for a hobby project (a day of fixing upstream packages before
+> a single stock build finished). The owner chose to do what the other players surveyed do
+> (`docs/superpowers/notes/2026-11-21-libmpv-packaging-survey.md`): ship shinchiro's prebuilt 20261111 DLL, mirrored
+> as before, with notices that say honestly what source is available. Accepted risk: the exact source of the libraries
+> shinchiro builds from branch heads can't be supplied (common practice; not legal advice). Tasks 2–8 are dropped (their commits
+> were reverted), Task 9 shrinks to rewording the notices, and Task 1 (the capability check) is kept. Task 15's
+> checklist no longer deletes the old releases. Everything else stands.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the Windows build ready for strangers: our own pinned, slimmed libmpv with its exact source published,

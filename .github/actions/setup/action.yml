@@ -8,7 +8,7 @@ inputs:
       never hides packages another needs (a cache with an exact key hit is not saved again).
     required: true
   platform:
-    description: Fetch the pinned libmpv for this platform, e.g. win-x64 (not its source, which stays in the deps release). Empty fetches nothing.
+    description: Fetch the pinned dependencies (libmpv and its source) for this platform, e.g. win-x64. Empty fetches nothing.
     required: false
     default: ''
   token:

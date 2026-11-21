@@ -1,5 +1,14 @@
 # Public release prep — design
 
+> **Revision (2026-11-21, owner's decision): no libmpv build of our own.** Building shinchiro's recipe from pinned
+> sources turned out to be far more work than it's worth for a hobby project (a day of fixing upstream packages before
+> a single stock build finished). The owner chose to do what the other players surveyed do
+> (`docs/superpowers/notes/2026-11-21-libmpv-packaging-survey.md`): ship shinchiro's prebuilt 20261111 DLL, mirrored
+> as before, with notices that say honestly what source is available. Accepted risk: the exact source of the libraries
+> shinchiro builds from branch heads can't be supplied (common practice; not legal advice). Goals 1 and 2 and Design
+> sections 1, 2 and 4 are dropped; section 3 (the capability check) is kept as the gate for a future libmpv bump;
+> section 9 (deleting the old releases) is no longer needed. Everything else stands.
+
 Date: 2026-11-20. Status: owner's questions answered; awaiting the owner's approval of the whole doc.
 
 ## Intent

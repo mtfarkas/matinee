@@ -12,7 +12,6 @@ public sealed class FetchDepsTests : IDisposable
     private const string Zeros = "0000000000000000000000000000000000000000000000000000000000000000";
     private static readonly byte[] DllBytes = Encoding.ASCII.GetBytes("dll-v1");
     private static readonly byte[] SrcBytes = Encoding.ASCII.GetBytes("src");
-    private static readonly byte[] ExtraBytes = Encoding.ASCII.GetBytes("extra source");
 
     private readonly string _fixture = Path.Combine(Path.GetTempPath(), "matinee fetch " + Guid.NewGuid().ToString("N"));
     private readonly string _root;
@@ -46,7 +45,7 @@ public sealed class FetchDepsTests : IDisposable
     private string Dll => Path.Combine(_root, "lib", "mpv", "libmpv-2.dll");
     private string Src => Path.Combine(_root, "lib", "mpv", "source", "src.tar.gz");
 
-    private string Manifest(string? archiveHash = null, string? dllHash = null, object? sources = null)
+    private string Manifest(string? archiveHash = null, string? dllHash = null)
     {
         var manifest = new
         {
@@ -66,7 +65,6 @@ public sealed class FetchDepsTests : IDisposable
                         },
                     },
                     files = new[] { new { name = "src.tar.gz", sha256 = Hash(SrcBytes), to = "lib/mpv/source/src.tar.gz" } },
-                    sources,
                 },
             },
         };
@@ -83,59 +81,8 @@ public sealed class FetchDepsTests : IDisposable
         return log.ToString();
     }
 
-    private string Fetch(string manifest, string? assets = null, bool withSources = true) =>
-        Run(new FetchOptions("win-x64", manifest, _root, AssetsDir: assets ?? _assets, WithSources: withSources));
-
-    /// <summary>A source manifest (SHA256SUMS) in the assets listing one more source archive; returns its hash.</summary>
-    private string SourceManifest(string listedHashOfExtra)
-    {
-        File.WriteAllBytes(Path.Combine(_assets, "extra.tar.gz"), ExtraBytes);
-        var sums = $"{listedHashOfExtra}  extra.tar.gz\n";
-        File.WriteAllText(Path.Combine(_assets, "SHA256SUMS"), sums);
-        return Hash(Encoding.ASCII.GetBytes(sums));
-    }
-
-    private string Extra => Path.Combine(_root, "lib", "mpv", "source", "extra.tar.gz");
-
-    [Fact]
-    public void FetchDeps_NoSourcesByDefault()
-    {
-        var manifestHash = SourceManifest(Hash(ExtraBytes));
-        Fetch(Manifest(sources: new { manifest = "SHA256SUMS", sha256 = manifestHash }), withSources: false);
-
-        Assert.Equal(DllBytes, File.ReadAllBytes(Dll));
-        Assert.False(File.Exists(Src));
-        Assert.False(File.Exists(Extra));
-    }
-
-    [Fact]
-    public void FetchDeps_WithSourcesChecksManifestThenFiles()
-    {
-        var manifestHash = SourceManifest(Hash(ExtraBytes));
-        Fetch(Manifest(sources: new { manifest = "SHA256SUMS", sha256 = manifestHash }));
-
-        Assert.Equal(ExtraBytes, File.ReadAllBytes(Extra));
-        Assert.Equal(SrcBytes, File.ReadAllBytes(Src));
-    }
-
-    [Fact]
-    public void FetchDeps_WithSourcesRejectsTamperedManifest()
-    {
-        var manifestHash = SourceManifest(Hash(ExtraBytes));
-        File.AppendAllText(Path.Combine(_assets, "SHA256SUMS"), $"{Hash(ExtraBytes)}  evil.tar.gz\n");
-
-        var failure = Assert.Throws<BuildFailure>(() => Fetch(Manifest(sources: new { manifest = "SHA256SUMS", sha256 = manifestHash })));
-        Assert.Contains("SHA256SUMS", failure.Message);
-        Assert.False(File.Exists(Extra));
-    }
-
-    [Fact]
-    public void FetchDeps_WithSourcesRejectsArchiveNotMatchingManifest()
-    {
-        var manifestHash = SourceManifest(new string('0', 64));
-        var failure = Assert.Throws<BuildFailure>(() => Fetch(Manifest(sources: new { manifest = "SHA256SUMS", sha256 = manifestHash })));
-        Assert.Contains("extra.tar.gz", failure.Message);
-    }
+    private string Fetch(string manifest, string? assets = null) =>
+        Run(new FetchOptions("win-x64", manifest, _root, AssetsDir: assets ?? _assets));
 
     private static void Place(string path, byte[] bytes)
     {
@@ -264,7 +211,7 @@ public sealed class FetchDepsTests : IDisposable
         var log = new StringWriter();
         try
         {
-            await FetchDeps.RunAsync(new FetchOptions("win-x64", manifest, _root, DownloadBase: prefix.TrimEnd('/'), GhPath: gh, WithSources: true), log);
+            await FetchDeps.RunAsync(new FetchOptions("win-x64", manifest, _root, DownloadBase: prefix.TrimEnd('/'), GhPath: gh), log);
         }
         finally
         {

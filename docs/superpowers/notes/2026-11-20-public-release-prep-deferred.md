@@ -1,7 +1,29 @@
 # Public release prep — deferred items and owner checks
 
-**Status:** in progress (plan `docs/superpowers/plans/2026-11-20-public-release-prep.md`, branch
-`feat/public-release-prep`). Open: everything below unless marked done.
+**Status (2026-11-21):** open: the triage below waits for the owner's approval, and item 15's two checks for the
+owner; the final review and the go-public checklist (plan Task 15) come after. Done: repo hygiene, relicense to
+GPL-3.0-or-later, README/CONTRIBUTING/SECURITY/issue forms, the libmpv capability check. Dropped (owner's decision):
+building libmpv ourselves, see below.
+
+## Decision: ship shinchiro's libmpv, no build of our own (2026-11-21)
+
+The own-build work (plan Tasks 2–8) was reverted after a day of fixing upstream packages before a single stock build
+finished; the owner judged it overkill for a hobby project. Matinee keeps shipping shinchiro's prebuilt 20261111 DLL,
+like the other Windows players surveyed (`2026-11-21-libmpv-packaging-survey.md`). What was learned, in case it's ever
+picked up again: the recipe needs its unpinnable fetches removed (rustup/subrandr, cppwinrt's Windows.winmd, mpv-release),
+its `force_rebuild_git` taught about commit checkouts, `GIT_REMOTE_NAME`/`GIT_RESET` stripped from pinned targets, GNU
+tarballs moved off ftp.gnu.org, and branches pinned as of the recipe's build date, not today; the commits are in the
+history of `feat/public-release-prep` (`66e1feb`..`5a0f664`, reverted).
+
+- **Accepted risk (open by choice):** `THIRD-PARTY-NOTICES.md` (libmpv → Source code) points to mpv's and FFmpeg's exact
+  commits and keeps copies of mpv's source and the recipe in the deps release, but says plainly that the other bundled
+  libraries' exact revisions aren't recorded. Strict GPL compliance would need them. Nothing a user notices. Fix idea,
+  if it ever matters: a Windows build that records its revisions, or the own-build path above.
+- **The capability check stays** (`LibmpvCapabilityTests`, `build/libmpv/baseline.json`): it's the gate for any future
+  libmpv bump.
+- **Old releases need not be deleted** any more (that was only because of this DLL).
+- **WSL Ubuntu** on the owner's PC was set up for the build (packages, .NET SDK, `/bin/sh` → bash) and holds
+  `/root/matinee-libmpv` (~several GB). The owner can keep it or remove it with `wsl --unregister Ubuntu-24.04`.
 
 ## For the owner: personal details in tracked files (Task 10)
 

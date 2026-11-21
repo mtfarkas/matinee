@@ -3,7 +3,7 @@ using Matinee.Mpv.Tests.Support;
 namespace Matinee.Mpv.Tests;
 
 /// <summary>
-/// The safety net for our own libmpv build: whatever libmpv is pinned must still offer everything the baseline (taken
+/// The check a newer libmpv has to pass: whatever libmpv is pinned must still offer everything the baseline (taken
 /// from shinchiro's 20261111 DLL) did, unless build/libmpv/dropped.json lists the entry with a reason, and must always
 /// offer the formats Matinee can't do without. Decoders are compared by driver name (h264, libdav1d); the must-haves
 /// by codec, so a different decoder for the same codec still counts.

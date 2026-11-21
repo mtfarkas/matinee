@@ -26,16 +26,7 @@ internal sealed class PlatformPin
 {
     public string Release { get; init; } = "";
     public List<ArchivePin> Archives { get; init; } = [];
-    /// <summary>Extra files fetched only with --with-sources (the shinchiro-era mpv source and recipe).</summary>
     public List<FilePin> Files { get; init; } = [];
-    /// <summary>The deps release's source manifest: fetched, and every source it lists, only with --with-sources.</summary>
-    public SourcesPin? Sources { get; init; }
-}
-
-internal sealed class SourcesPin
-{
-    public string Manifest { get; init; } = "";
-    public string Sha256 { get; init; } = "";
 }
 
 internal sealed class ArchivePin

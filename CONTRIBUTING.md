@@ -46,7 +46,8 @@ dotnet run --project build/Matinee.Build -- publish
 
 This writes `artifacts/Matinee-<version>-win-x64.zip`: self-contained, ReadyToRun, with libmpv, `Matinee.Updater.exe`
 (Native AOT), `matinee-files.txt` (the list of the package's files, which the updater uses to tell Matinee's files from
-yours), the licence and the third-party notices, and checks the result.
+yours), the licence and the third-party notices, and checks the result, including that the libmpv source copies from
+the deps release are in `lib\mpv\source\` (`fetch-deps` puts them there).
 
 To try an update without a release, point `MATINEE_UPDATE_SOURCE` at a folder (or an `http(s)` base URL) that holds
 `release.json`, `release.json.sig` and the package, as the `release-assets` build step writes them, and start an older
@@ -62,51 +63,25 @@ Both files hold numbers only. See [the performance notes](docs/superpowers/notes
 
 ## libmpv
 
-libmpv isn't in this repository. `fetch-deps` downloads the pinned build from this repository's `deps-libmpv-<date>`
-release named in `build/deps.json`, checks it against the SHA-256 there, and puts `libmpv-2.dll` in `lib/mpv/`
-(git-ignored). It uses `gh` when it's installed and signed in, and plain HTTPS otherwise. `--with-sources` also
-downloads the source of everything built into that libmpv into `lib/mpv/source/`; nothing in the build needs it.
+libmpv isn't in this repository. Matinee uses [shinchiro](https://github.com/shinchiro/mpv-winbuild-cmake)'s Windows
+build, release `20261111`, mirrored unchanged into this repository's
+[`deps-libmpv-20261111`](https://github.com/mtfarkas/matinee/releases/tag/deps-libmpv-20261111) release next to mpv's
+source and the build recipe. `fetch-deps` downloads it, checks every file against the SHA-256 in `build/deps.json`, and
+puts `libmpv-2.dll` in `lib/mpv/` and the source archives in `lib/mpv/source/` (git-ignored). It uses `gh` when it's
+installed and signed in, and plain HTTPS otherwise. Files already in place with the right hash are left alone.
+
+To do it by hand instead: take the `mpv-dev-x86_64-20261111-git-bcde6b93cc.7z` asset from shinchiro's release
+`20261111` and put its `libmpv-2.dll` in `lib/mpv/`.
 
 The build looks for the DLL in `%MATINEE_MPV_DIR%` when that's set, otherwise in the nearest `lib\mpv\` at or above the
 project folder (so git worktrees use the main checkout's copy). It stops with an error when the DLL is missing, or
 when its SHA-256 isn't the `MpvDllSha256` pinned in `src/Matinee.Mpv/Matinee.Mpv.csproj`.
 
-### How libmpv is built
-
-Matinee's libmpv is built by this repository, so the exact source of every library inside it can be published next to
-it (the GPL asks for that). The inputs are in `build/libmpv/`:
-
-- `pins.json`: [shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake)'s recipe at a fixed
-  commit, and every source it fetches pinned to a git commit or an archive's SHA-256.
-- `patches/`: our changes to the recipe, applied in order: making it pinnable, and slimming it to what Matinee uses
-  (`keep-drop.md` lists every library kept or dropped, and why).
-- `dropped.json` and `baseline.json`: what the slimmed libmpv deliberately can't read any more, and what the original
-  could. `LibmpvCapabilityTests` (in the Mpv tests) fails if anything else is missing.
-- `build.sh`: the only way it's built, the same in WSL and in CI. `setup-ubuntu.sh` prepares Ubuntu 24.04.
-
-**Trial builds run locally, in WSL**, to keep runner time down. Once:
-
-```powershell
-wsl --install Ubuntu-24.04
-```
-
-Then, inside Ubuntu, with the repository at `/mnt/d/src/matinee` (adjust the path):
-
-```bash
-bash /mnt/d/src/matinee/build/libmpv/setup-ubuntu.sh
-bash /mnt/d/src/matinee/build/libmpv/build.sh build --work ~/matinee-libmpv --out ~/matinee-libmpv/out
-```
-
-The work dir must be on the Linux side (not `/mnt/...`). The first build takes hours: it builds a GCC cross toolchain
-first. Later builds reuse it and only rebuild what changed. The output is `out/libmpv-<date>-x86_64.7z` and
-`out/source/` (every source archive, the recipe as built, `pins.json`, our patches and `SHA256SUMS`). To try that DLL on
-Windows, set `MATINEE_MPV_DIR` to a folder holding it and pass `-p:MpvDllSha256=<its sha256>` to `dotnet build`/`test`.
-
-**To bump libmpv:** change `RECIPE_COMMIT` in `build.sh` if wanted, run `build.sh pin --work ~/matinee-libmpv` (it
-rewrites `pins.json`), build and test locally, commit, then run the **libmpv** workflow from the Actions tab. It builds
-from the committed pins on a clean runner, publishes a `deps-libmpv-<date>` pre-release with the DLL and its sources,
-and opens a PR that points `build/deps.json` and `Matinee.Mpv.csproj` at it. Close and reopen that PR to run CI on it,
-check playback, and merge.
+**To move to a newer shinchiro build:** add its `mpv-dev-x86_64-…7z`, mpv's source at its commit and the recipe at its
+tag to a new `deps-libmpv-<date>` release; update `build/deps.json`, `MpvDllSha256` and the libmpv section of
+`THIRD-PARTY-NOTICES.md`; then run the Mpv tests. `LibmpvCapabilityTests` compares the new DLL's decoders, demuxers and
+protocols with `build/libmpv/baseline.json` (taken from the 20261111 build) and fails if any is missing, unless
+`build/libmpv/dropped.json` lists it with a reason.
 
 ## CI and releases
 
@@ -139,8 +114,8 @@ requests"*.
 | `src/Matinee.App` | The Avalonia app. |
 | `src/Matinee.Update` | Update logic with no UI: the signed release manifest, update sources, the file list, staging and the folder swap. |
 | `src/Matinee.Updater` | `Matinee.Updater.exe` (Native AOT): the update, setup and uninstall modes, with the Windows dialogs, UAC, shortcuts and installed-apps entry. |
-| `build/Matinee.Build` | The build tool: fetch-deps, publish, release assets and notes, and the libmpv pin/apply/sources/switch commands. |
-| `build/libmpv` | The libmpv build: pins, patches, scripts, capability baseline. |
+| `build/Matinee.Build` | The build tool: fetch-deps, publish, release assets and release notes. |
+| `build/libmpv` | The libmpv capability baseline that a newer libmpv is checked against. |
 | `tests/` | xUnit tests for each project. |
 | `spikes/` | Throwaway proofs (the video overlay, seek-bar preview options). |
 | `docs/superpowers/` | Designs, implementation plans, spike verdicts and notes. |

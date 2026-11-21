@@ -123,5 +123,5 @@ agree the change before sending a pull request.
 Copyright (c) 2026 Mate Farkas. Matinee is free software, released under the
 [GNU General Public License, version 3 or later](LICENSE).
 
-The packages include libmpv, also GPL-3.0-or-later, built by this repository from pinned sources that are published
-next to it; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for it and the other components.
+The packages include libmpv (shinchiro's Windows build of mpv), also GPL-3.0-or-later; see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for it, the other components, and where their source is.
