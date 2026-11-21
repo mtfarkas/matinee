@@ -104,6 +104,26 @@ public sealed class ViewSmokeTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task NextEpisodeButtonLooksDisabledOnTheLastEpisode()
+    {
+        // Fluent doesn't dim a disabled button's content, and the player icons set their own stroke.
+        using var f = new PlayerFixture();
+        f.Shell.Server.Episodes = _ => [Episode("e1"), Episode("e2")];
+        var request = new Core.Playback.PlayRequest(Episode("e2"), ShellFixture.Source("e2"), new Core.TrackSelection(1, null), TimeSpan.Zero);
+        var player = f.CreatePlayer(request);
+        await player.StartWithAsync(0);
+
+        var window = new Window { Width = 1280, Height = 720, Content = new Features.Player.PlayerOverlayView { DataContext = player } };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var next = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(ToolTip.GetTip(b), "Next episode (Shift+N)"));
+        Assert.False(next.IsEffectivelyEnabled);
+        Assert.True(next.Opacity < 1, $"opacity {next.Opacity}");
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task RefreshButtonAndF5ReloadEverything()
     {
         var shell = new ShellViewModel(_f.Context);

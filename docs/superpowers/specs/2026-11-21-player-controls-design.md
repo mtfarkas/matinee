@@ -32,6 +32,10 @@ Small change, three parts.
    which the visible title bar keeps triggering). Confirm the cause with a temporary trace first. B: stop syncing on
    layout passes — fragile.
 
+> **Revised during build (owner-approved), idle hide:** a trace showed no synthetic moves, and the controls did hide in
+> a normal window. Built instead: only the bars' content (title, top buttons, seek bar and transport row) counts as
+> "pointer over the controls"; the faded strips don't. The motion filter was not built.
+
 ## Decided
 
 - Next: icon button (skip-to-next glyph) in the bottom bar after Forward; **Shift+N**; shown for episodes, disabled

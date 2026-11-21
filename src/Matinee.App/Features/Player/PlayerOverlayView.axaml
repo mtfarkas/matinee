@@ -19,6 +19,10 @@
     <Style Selector="Button.player Path.icon">
       <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
     </Style>
+    <!-- Fluent doesn't dim a disabled button's content, and the icons set their own stroke (next episode on the last). -->
+    <Style Selector="Button.player:disabled">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
     <Style Selector="Button.player.pinned Path.icon">
       <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
     </Style>
