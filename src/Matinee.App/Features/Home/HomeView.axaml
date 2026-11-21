@@ -9,30 +9,20 @@
       <StackPanel Spacing="32" Margin="40,32,0,40">
         <StackPanel Spacing="12" IsVisible="{Binding HasNextUp}">
           <TextBlock Classes="title" Text="Next Up" />
-          <ScrollViewer Classes="cardRow" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding NextUp}" Classes="row">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:LandscapeCard /></DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+          <cards:CardRow ItemsSource="{Binding NextUp}" ItemWidth="320" ImageHeight="180">
+            <cards:CardRow.ItemTemplate>
+              <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:LandscapeCard /></DataTemplate>
+            </cards:CardRow.ItemTemplate>
+          </cards:CardRow>
         </StackPanel>
 
         <StackPanel Spacing="12" IsVisible="{Binding HasContinueWatching}">
           <TextBlock Classes="title" Text="Continue Watching" />
-          <ScrollViewer Classes="cardRow" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding ContinueWatching}" Classes="row">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:LandscapeCard /></DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+          <cards:CardRow ItemsSource="{Binding ContinueWatching}" ItemWidth="320" ImageHeight="180">
+            <cards:CardRow.ItemTemplate>
+              <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:LandscapeCard /></DataTemplate>
+            </cards:CardRow.ItemTemplate>
+          </cards:CardRow>
         </StackPanel>
 
         <ItemsControl ItemsSource="{Binding RecentlyAdded}">
@@ -43,16 +33,11 @@
             <DataTemplate x:DataType="vm:HomeRow">
               <StackPanel Spacing="12">
                 <TextBlock Classes="title" Text="{Binding Title}" />
-                <ScrollViewer Classes="cardRow" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                  <ItemsControl ItemsSource="{Binding Items}" Classes="row">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:PosterCard /></DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
+                <cards:CardRow ItemsSource="{Binding Items}" ItemWidth="150" ImageHeight="225">
+                  <cards:CardRow.ItemTemplate>
+                    <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:PosterCard /></DataTemplate>
+                  </cards:CardRow.ItemTemplate>
+                </cards:CardRow>
               </StackPanel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
