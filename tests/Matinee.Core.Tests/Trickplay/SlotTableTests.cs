@@ -32,6 +32,17 @@ public class SlotTableTests
         Assert.Equal(Episode.FillOrder().Where(i => i is < 9 or > 11).Take(5), taken.Skip(3));
     }
 
+    /// <summary>Previews item 6: server tiles take a neighbour only when it's on the hovered slot's sheet.</summary>
+    [Fact]
+    public void NeighboursTheFilterRefusesAreSkipped()
+    {
+        // Sheets of 10 slots: slot 10 starts the second sheet, so 9 is on another one.
+        var table = new SlotTable(Episode, neighbour: (hovered, other) => hovered / 10 == other / 10);
+        table.SetHover(10);
+
+        Assert.Equal([10, 11], Take(table, 3, canFill: false));
+    }
+
     [Fact]
     public void NewHoverReplacesTheOldQueue()
     {

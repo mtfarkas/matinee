@@ -13,4 +13,7 @@ public sealed record TrickplayManifest(int Width, int Height, int TileWidth, int
         var cell = n % perTile;
         return (n / perTile, cell % TileWidth * Width, cell / TileWidth * Height);
     }
+
+    /// <summary>Whether the thumbnails for two positions are on one tile sheet (one fetch and decode serves both).</summary>
+    public bool SameSheet(TimeSpan a, TimeSpan b) => CellFor(a).TileIndex == CellFor(b).TileIndex;
 }
