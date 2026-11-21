@@ -29,13 +29,92 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
         Server.Calls.Where(c => c.StartsWith("ReportPlayback", StringComparison.Ordinal) && !c.StartsWith(Progress, StringComparison.Ordinal)).ToList();
 
     [Fact]
-    public async Task EpisodesFetchedOncePerSession()
+    public async Task EpisodesRefetchedOnEachStart()
+    {
+        var session = await Play(E1);
+        var watched = E1 with { Played = true };
+        Server.Episodes = _ => [E3, watched, E2];
+
+        await session.PlayEpisodeAsync(E2, CancellationToken.None);
+
+        Assert.Equal(2, Count(nameof(IMediaServer.GetEpisodesAsync)));
+        Assert.Equal([E3, watched, E2], session.Episodes);
+    }
+
+    [Fact]
+    public async Task RefetchComesAfterStoppedReport()
     {
         var session = await Play(E1);
         await session.PlayEpisodeAsync(E2, CancellationToken.None);
 
-        Assert.Equal(1, Count(nameof(IMediaServer.GetEpisodesAsync)));
+        var calls = Server.Calls.ToList();
+        var stopped = calls.FindIndex(c => c.StartsWith(nameof(IMediaServer.ReportPlaybackStoppedAsync), StringComparison.Ordinal));
+        var refetch = calls.FindLastIndex(c => c.StartsWith(nameof(IMediaServer.GetEpisodesAsync), StringComparison.Ordinal));
+        Assert.True(stopped >= 0 && refetch > stopped, string.Join("; ", calls));
+    }
+
+    [Fact]
+    public async Task RefetchFailureKeepsPreviousList()
+    {
+        var session = await Play(E1);
+        Server.Throws[nameof(IMediaServer.GetEpisodesAsync)] = new HttpRequestException("down");
+
+        await session.PlayEpisodeAsync(E2, CancellationToken.None);
+
         Assert.Equal([E3, E1, E2], session.Episodes);
+        Assert.Equal(E3, session.NextEpisode);
+    }
+
+    /// <summary>Holds the <paramref name="n"/>th episode fetch (1-based) until the returned source is completed.</summary>
+    private TaskCompletionSource HoldEpisodeFetch(int n)
+    {
+        var hold = new TaskCompletionSource();
+        var seen = Count(nameof(IMediaServer.GetEpisodesAsync));
+        Server.BeforeCall = (member, _) =>
+            member == nameof(IMediaServer.GetEpisodesAsync) && ++seen == n ? hold.Task : Task.CompletedTask;
+        return hold;
+    }
+
+    [Fact]
+    public async Task ListKeptWhileRefetchInFlight()
+    {
+        var session = await Play(E1);
+        var hold = HoldEpisodeFetch(2);
+        Server.Episodes = _ => [E1];
+
+        await session.PlayEpisodeAsync(E2, CancellationToken.None);
+
+        Assert.Equal([E3, E1, E2], session.Episodes);
+        hold.SetResult();
+        Assert.Equal([E1], session.Episodes);
+    }
+
+    [Fact]
+    public async Task StaleRefetchIsDropped()
+    {
+        var session = await Play(E1);
+        var hold = HoldEpisodeFetch(2);
+        await session.PlayEpisodeAsync(E2, CancellationToken.None); // its fetch is held
+        Server.Episodes = _ => [E2, E3];
+        await session.PlayEpisodeAsync(E3, CancellationToken.None); // its fetch returns at once
+
+        Server.Episodes = _ => [E1]; // what the held, older fetch now returns
+        hold.SetResult();
+
+        Assert.Equal([E2, E3], session.Episodes);
+    }
+
+    [Fact]
+    public async Task AutoplayUsesRefetchedList()
+    {
+        var session = await Play(E1);
+        var x = Episode("epX", 1, 3);
+        Server.Episodes = _ => [E1, E2, x, E3];
+        await session.PlayEpisodeAsync(E2, CancellationToken.None);
+
+        await EndOfFile(session);
+
+        Assert.Equal(x, session.Next!.Episode);
     }
 
     [Fact]

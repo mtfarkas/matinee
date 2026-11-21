@@ -70,7 +70,8 @@ public sealed class PlaybackSession
     /// <summary>The segment the position is in (Start &lt;= position &lt; End), if any.</summary>
     public SkipSegment? ActiveSegment { get; private set; }
 
-    /// <summary>The series' episodes (one fetch per session). Empty for movies, or when the fetch failed.</summary>
+    /// <summary>The series' episodes, refetched on every episode start (the previous list stands until the new one lands).
+    /// Empty for movies, or when no fetch has succeeded.</summary>
     public IReadOnlyList<MediaItem> Episodes { get; private set; } = [];
 
     /// <summary>Set at the end of an episode when there's a next one.</summary>
@@ -108,9 +109,11 @@ public sealed class PlaybackSession
         _segmentsResolved = false;
         Changed?.Invoke();
 
-        if (_episodes is null && request.Item.SeriesKey() is { } seriesId)
-            _episodes = FetchEpisodesAsync(seriesId);
         var generation = _generation;
+        // Every start refetches, so the list carries what was watched since (the previous episode's Stopped report was
+        // sent before this start). Until it lands, or if it fails, the previous list stands.
+        if (request.Item.SeriesKey() is { } seriesId)
+            _episodes = FetchEpisodesAsync(seriesId, generation);
         var segments = FetchSegmentsAsync(request.Item.Id, ct);
         await _player.LoadAsync(PlayerMedia.From(request), ct);
         _lastPaused = _player.State.IsPaused;
@@ -153,16 +156,20 @@ public sealed class PlaybackSession
         }
     }
 
-    private async Task<IReadOnlyList<MediaItem>> FetchEpisodesAsync(string seriesId)
+    /// <summary>A fetch that lands after a newer start has begun is dropped; a failed one keeps the list there was (none
+    /// on the first start: no episode menu and no autoplay, and playback carries on).</summary>
+    private async Task<IReadOnlyList<MediaItem>> FetchEpisodesAsync(string seriesId, int generation)
     {
         try
         {
-            Episodes = await _server.GetEpisodesAsync(seriesId, CancellationToken.None);
+            var episodes = await _server.GetEpisodesAsync(seriesId, CancellationToken.None);
+            if (Superseded(generation)) return Episodes;
+            Episodes = episodes;
             Changed?.Invoke();
         }
         catch (Exception)
         {
-            // No episode menu and no autoplay; playback carries on.
+            // Keep the previous list.
         }
         return Episodes;
     }
