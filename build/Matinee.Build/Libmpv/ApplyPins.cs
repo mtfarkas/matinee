@@ -46,6 +46,10 @@ internal static partial class ApplyPins
     private static string PinGit(string block, PackagePin pin)
     {
         block = Line(block, "GIT_SHALLOW", null);
+        // With either of these, shinchiro's force_rebuild_git resets the clone to a branch (@{u} or the reset ref),
+        // moving it off the pinned commit; without them it leaves a commit checkout alone.
+        block = Line(block, "GIT_REMOTE_NAME", null);
+        block = Line(block, "GIT_RESET", null);
         block = DepthFlag().Replace(block, "");
         block = EmptyCloneFlags().Replace(block, "");
         return Line(block, "GIT_TAG", pin.Commit!, after: "GIT_REPOSITORY");

@@ -66,6 +66,26 @@ public sealed class ApplyPinsTests : IDisposable
     }
 
     [Fact]
+    public void ApplyPins_RemovesRemoteNameAndReset()
+    {
+        // With a remote name or reset ref, shinchiro's force_rebuild_git resets the clone to that branch, off the pin.
+        _recipe.Write("packages/libass.cmake", """
+            ExternalProject_Add(libass
+                GIT_REPOSITORY https://github.com/libass/libass.git
+                SOURCE_DIR ${SOURCE_LOCATION}
+                GIT_REMOTE_NAME origin
+                GIT_TAG main
+                GIT_RESET origin/main
+            )
+            """);
+        Apply();
+        var text = _recipe.Read("packages/libass.cmake");
+        Assert.DoesNotContain("GIT_REMOTE_NAME", text);
+        Assert.DoesNotContain("GIT_RESET", text);
+        Assert.Contains($"GIT_TAG {AssCommit}", text);
+    }
+
+    [Fact]
     public void ApplyPins_SetsUrlHash()
     {
         Apply();
