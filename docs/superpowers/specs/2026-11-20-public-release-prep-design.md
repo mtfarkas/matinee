@@ -19,8 +19,10 @@ The round started as "cross-platform builds". It was narrowed after a reality ch
   it; a Mac build would serve nobody. Apple Developer ID signing ($99/year) was ruled out too, for a hobby project.
 - **Windows is Matinee's niche** (Infuse doesn't exist there), so making it usable by strangers comes first.
 - **Linux comes after this round**, as its own design: a `linux-x64` AppImage, video through mpv's render API inside
-  Avalonia (one shared path, no overlay window), checked by the owner in a VM. This round's libmpv build machinery is
-  meant to be reused for it.
+  Avalonia (one shared path, no overlay window), checked by the owner in a VM. What carries over from this round is the
+  **pins and source-collection machinery**, not the recipe: shinchiro's recipe only cross-compiles for Windows and
+  can't build a Linux `libmpv.so` (survey, 2026-11-21). The Linux design should weigh Flatpak first, or an AppImage
+  built from a Flatpak-style pinned module list.
 
 ## Goals
 
@@ -75,7 +77,7 @@ The round started as "cross-platform builds". It was narrowed after a reality ch
 
 | | Approach | Trade-off |
 |---|---|---|
-| **A (picked)** | **Build libmpv ourselves from pinned revisions**, with shinchiro's recipe, and publish every source archive the build used | Exact by construction; every bump is a re-run; reused for Linux. Costs a long, possibly fragile build and one manual playback retest of the new DLL. |
+| **A (picked)** | **Build libmpv ourselves from pinned revisions**, with shinchiro's recipe, and publish every source archive the build used | Exact by construction; every bump is a re-run; the pins and source collection carry over to Linux. Costs a long, possibly fragile build and one manual playback retest of the new DLL. |
 | B | Recover the revisions in the current `20261111` DLL from shinchiro's CI logs and mirror those sources | Cheapest if the logs exist (GitHub drops them after ~90 days) and name every commit; no retest. Every bump repeats the forensics; nothing for Linux. |
 | C | Switch to another prebuilt Windows libmpv that publishes its revisions | Still a new DLL to retest, without A's control. Dropped. |
 
@@ -149,8 +151,16 @@ SDL2; libdvdnav/libdvdread/libdvdcss, libbluray/libudfread; libopenmpt, libmodpl
 libaribcaption; libvpl/libmfx, AMF headers; libcaca/libsixel; libjxl and image-only extras; rubberband (no speed
 control in Matinee). Anything that turns out to be a dependency of something kept stays, with that reason.
 
-FFmpeg is configured with encoders, muxers and programs disabled except what mpv itself needs at runtime (the builder
-finds out which; screenshot paths aren't used). mpv is built with the matching features off (`lua`, `javascript`,
+FFmpeg is configured the way media-kit's fork of the same recipe does it
+(`media-kit/libmpv-win32-video-cmake`, `packages/ffmpeg.cmake`, a worked example that came out about 3× smaller):
+disable everything, then whitelist. Unlike media-kit, Matinee stays GPL and keeps **every native decoder, demuxer and
+parser** (Matinee plays whatever a library holds, and those are in-tree code, so small); the whitelist covers
+protocols, filters, hwaccels and external libraries, and encoders, muxers, programs and devices stay off except what
+mpv itself needs at runtime (the builder finds out which; screenshot paths aren't used). Protocols include curl's
+HTTP(S), TLS and HLS; filters include `scale`, `zscale`, `format`, `tonemap`. If the owner later wants a decoder
+whitelist too, the capability test makes every dropped decoder an explicit entry. Celluloid's flags
+(`--disable-encoders --disable-muxers --disable-programs`) are the minimum fallback if the whitelist proves too
+fiddly. mpv is built with the matching features off (`lua`, `javascript`,
 `vapoursynth`, `dvdnav`, `libbluray`, `sdl2`, `rubberband`, …).
 
 **Licence:** stays GPL-3.0-or-later (mpv and FFmpeg in GPL configuration as today). Moving to LGPL is out of scope.
@@ -256,6 +266,11 @@ anyway, section 9).
 - Tests that check the shipped files or licence text follow.
 - SPDX headers (`// SPDX-License-Identifier: GPL-3.0-or-later`) in our source files: the builder's call; if added, all
   at once in one commit.
+
+The survey behind these choices: `docs/superpowers/notes/2026-11-21-libmpv-packaging-survey.md` (12 projects; none
+on Windows publishes its libmpv source; distribution-style builds such as Flatpak and MSYS2 are the proven way to get
+exact sources; pinned MSYS2 packages are the fallback if our build proves too fragile, at the cost of slimming and a
+single DLL).
 
 ## Left to the builder
 

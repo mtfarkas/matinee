@@ -108,9 +108,11 @@ Linux) does the logic: resolving pins, applying them, collecting sources, switch
   ```json
   { "recipe": { "repository": "https://github.com/shinchiro/mpv-winbuild-cmake", "commit": "<40 hex>" },
     "packages": {
-      "<name>": { "group": "library|toolchain", "git": "<url>", "commit": "<40 hex>", "submodules": true },
-      "<name>": { "group": "library|toolchain", "url": "<url>", "sha256": "<64 hex>" } } }
+      "<name>": { "group": "library|toolchain", "type": "git", "url": "<url>", "tag": "<ref the recipe named, optional>", "commit": "<40 hex>", "submodules": true },
+      "<name>": { "group": "library|toolchain", "type": "archive", "url": "<url>", "sha256": "<64 hex>" } } }
   ```
+  The per-source shape is Flatpak's (`type` git with `url`/`tag`/`commit`, or archive with `url`/`sha256`), so the
+  Linux port can generate or check a Flatpak manifest against the same pins (survey, 2026-11-21).
   `name` = the `.cmake` file stem (`packages/ffmpeg.cmake` → `ffmpeg`; `toolchain/*.cmake` → group `toolchain`).
 - Produces `Recipe.Read(string recipeDir) -> IReadOnlyList<RecipePackage>`;
   `record RecipePackage(string Name, string Group, string File, string? GitRepository, string? GitTag, string? Url, string? UrlHash)`.
@@ -215,14 +217,17 @@ Linux) does the logic: resolving pins, applying them, collecting sources, switch
 **Interfaces:**
 - Consumes: `build.sh build` (Task 5), the capability test (Task 1).
 - `keep-drop.md`: one table row per recipe library — keep/drop, reason tied to Matinee's use (spec §2). Starting
-  point is the spec's proposed drop list; anything that turns out to be a dependency of something kept stays, with
+  points: the spec's proposed drop list, and media-kit's `packages/ffmpeg.cmake` and `packages/mpv.cmake` in
+  `media-kit/libmpv-win32-video-cmake` (read them first; GPL stays, all native decoders/demuxers/parsers stay — spec §2); anything that turns out to be a dependency of something kept stays, with
   that reason.
 - The patch edits the recipe's `packages/ffmpeg.cmake`, `packages/mpv.cmake` (and `CMakeLists.txt` if needed):
-  removes dependencies, disables FFmpeg encoders, muxers (except any mpv needs at runtime), programs, and the dropped
-  libraries' `--enable-*`; turns off mpv's `lua`, `javascript`, `vapoursynth`, `dvdnav`, `libbluray`, `sdl2`,
+  removes dependencies; configures FFmpeg as disable-all-then-whitelist (spec §2: every native decoder, demuxer and
+  parser enabled; protocols, filters, hwaccels and external libraries whitelisted; encoders, muxers, programs and
+  devices off except what mpv needs at runtime); drops the dropped libraries' `--enable-*`; turns off mpv's `lua`, `javascript`, `vapoursynth`, `dvdnav`, `libbluray`, `sdl2`,
   `rubberband` and the other dropped features. Keeps GPL configuration.
 
-- [ ] **Step 1: Write `keep-drop.md` and the patch.**
+- [ ] **Step 1: Write `keep-drop.md` and the patch.** If the whitelist proves too fiddly, fall back to Celluloid's
+  `--disable-encoders --disable-muxers --disable-programs` plus the library drops, and note it.
 - [ ] **Step 2: Run `build.sh build`** reusing the work dir (only changed packages rebuild).
 - [ ] **Step 3: Run the capability tests** against the slim DLL. For each missing entry: if it follows from a
   `keep-drop.md` drop, add it to `dropped.json` with that reason; otherwise fix the patch and rebuild.
