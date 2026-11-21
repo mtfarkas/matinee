@@ -31,6 +31,9 @@ public static class Labels
     /// <summary>"E5 · The Trial" (within a season), or the name without an episode number.</summary>
     public static string NumberAndName(MediaItem item) => item.EpisodeNumber is { } n ? $"E{n} · {item.Name}" : item.Name;
 
+    /// <summary>"1 episode", "12 episodes".</summary>
+    public static string EpisodeCount(int count) => count == 1 ? "1 episode" : $"{count} episodes";
+
     /// <summary>"22 min left" when partly watched, otherwise the runtime ("44 min"), or "" with no runtime.</summary>
     public static string TimeLeft(MediaItem item)
     {

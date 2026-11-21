@@ -242,6 +242,20 @@
     <Setter Property="StrokeJoin" Value="Round" />
   </Style>
 
+  <!-- "Now viewing" tag on the current card of a sibling row. -->
+  <Style Selector="Border.nowViewing">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="Margin" Value="6" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.nowViewing > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+  </Style>
+
   <Style Selector="ProgressBar.thin">
     <Setter Property="Height" Value="3" />
     <Setter Property="MinHeight" Value="3" />

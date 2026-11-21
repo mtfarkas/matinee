@@ -21,6 +21,9 @@
                 Data="{Binding PlaceholderIcon, Converter={x:Static fmt:IconConverter.Instance}}" />
           <Image Classes="remote" img:RemoteImage.Source="{Binding Image}" img:RemoteImage.DecodeWidth="150" />
           <vm:CardBadges />
+          <Border Classes="nowViewing" IsVisible="{Binding IsCurrent}">
+            <TextBlock Text="Now viewing" />
+          </Border>
           <ProgressBar Classes="thin" VerticalAlignment="Bottom" Minimum="0" Maximum="1"
                        Value="{Binding Progress}" IsVisible="{Binding HasProgress}" />
         </Grid>

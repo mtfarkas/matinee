@@ -57,6 +57,34 @@ public sealed class MediaCardViewModelTests : IDisposable
     }
 
     [Fact]
+    public void CardKnowsItIsCurrent()
+    {
+        var item = ShellFixture.Item("m1");
+        Assert.False(new MediaCardViewModel(item, CardShape.Poster, new RecordingActions()).IsCurrent);
+        Assert.True(new MediaCardViewModel(item, CardShape.Poster, new RecordingActions(), isCurrent: true).IsCurrent);
+    }
+
+    [AvaloniaFact]
+    public void EpisodeRowCardClampsOverviewAndShowsBadgeOnlyWhenCurrent()
+    {
+        var item = ShellFixture.Item("ep-1", MediaItemKind.Episode) with { Overview = string.Join(" ", Enumerable.Repeat("A long overview sentence.", 40)) };
+        foreach (var current in new[] { false, true })
+        {
+            var card = new EpisodeRowCard { DataContext = new MediaCardViewModel(item, CardShape.Landscape, new RecordingActions(), isCurrent: current) };
+            var window = new Window { Width = 400, Height = 600, Content = card };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            var overview = card.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == item.Overview);
+            Assert.Equal(3, overview.MaxLines);
+            Assert.True(overview.IsEffectivelyVisible);
+            var badge = card.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("nowViewing"));
+            Assert.Equal(current, badge.IsEffectivelyVisible);
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void CollectionCardCannotBeMarkedWatched()
     {
         Assert.False(new MediaCardViewModel(ShellFixture.Item("c1", MediaItemKind.Collection), CardShape.Poster, new RecordingActions())

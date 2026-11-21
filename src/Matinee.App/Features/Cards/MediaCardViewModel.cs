@@ -27,9 +27,11 @@ public sealed partial class MediaCardViewModel : ObservableObject
 {
     private readonly ICardActions _actions;
 
-    public MediaCardViewModel(MediaItem item, CardShape shape, ICardActions actions, string? subtitle = null, string? title = null)
+    public MediaCardViewModel(MediaItem item, CardShape shape, ICardActions actions, string? subtitle = null, string? title = null,
+        bool isCurrent = false)
     {
         Item = item;
+        IsCurrent = isCurrent;
         Shape = shape;
         _actions = actions;
         Image = shape == CardShape.Poster ? item.Poster : item.Landscape ?? item.Backdrop;
@@ -48,6 +50,9 @@ public sealed partial class MediaCardViewModel : ObservableObject
         string.IsNullOrEmpty(item.SeriesName) ? Labels.EpisodeCode(item) : Labels.CodeAndName(item);
 
     public MediaItem Item { get; }
+
+    /// <summary>The item the page is about, marked "Now viewing" in a sibling row.</summary>
+    public bool IsCurrent { get; }
     public CardShape Shape { get; }
     public ImageRef? Image { get; }
     public string Title { get; }
