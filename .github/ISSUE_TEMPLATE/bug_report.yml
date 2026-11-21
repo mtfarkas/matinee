@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in Matinee doesn't work as it should.
+labels: [bug]
+body:
+  - type: input
+    id: matinee-version
+    attributes:
+      label: Matinee version
+      description: Settings → About.
+      placeholder: "0.7.0"
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      description: Press Win+R, type `winver`, and copy the line with the version and build.
+      placeholder: "Windows 11 24H2 (OS Build 26100.2314)"
+    validations:
+      required: true
+  - type: input
+    id: jellyfin-version
+    attributes:
+      label: Jellyfin server version
+      description: Jellyfin's web app → Dashboard.
+      placeholder: "10.10.7"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: As exactly as you can. For a playback problem, the file's video, audio and subtitle formats help (Jellyfin's "Media info" on the item).
+      placeholder: |
+        1. Open …
+        2. Play …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        The error log is `%LOCALAPPDATA%\Matinee\logs\matinee.log`. **Look it over before pasting:** tokens are removed, but it can still show your server's address, item ids and Windows paths containing your user name. Remove anything you don't want public.
+      render: text
