@@ -38,6 +38,21 @@ public class MpvHandleTests
     }
 
     [Fact]
+    public void GetMapListReadsDecoderList()
+    {
+        using var mpv = Headless();
+        var decoders = mpv.GetMapList("decoder-list");
+        Assert.NotNull(decoders);
+        Assert.NotEmpty(decoders);
+        Assert.All(decoders, d =>
+        {
+            Assert.False(string.IsNullOrEmpty(d.GetValueOrDefault("codec")));
+            Assert.False(string.IsNullOrEmpty(d.GetValueOrDefault("driver")));
+        });
+        Assert.Null(mpv.GetMapList("pause"));
+    }
+
+    [Fact]
     public void BadOptionThrowsMpvException()
     {
         using var mpv = MpvHandle.Create();
