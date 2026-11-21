@@ -1,4 +1,5 @@
 using Matinee.Build;
+using Matinee.Build.Libmpv;
 
 return await Cli.RunAsync(args);
 
@@ -62,10 +63,10 @@ internal static class Cli
                         Environment.GetEnvironmentVariable("RELEASE_SIGNING_KEY") ?? "", File.ReadAllText(publicKey), Console.Out);
                     return 0;
                 case "libmpv-pin":
-                    using (var http = new Libmpv.HttpDownloader())
+                    using (var http = new HttpDownloader())
                     {
-                        Libmpv.PinCommand.Run(Require("recipe"), Require("recipe-commit"),
-                            Get("out", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")), new Libmpv.GitRemote(), http, Console.Out);
+                        PinCommand.Run(Require("recipe"), Require("recipe-commit"),
+                            Get("out", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")), new GitRemote(), http, Console.Out);
                     }
                     return 0;
                 default:
