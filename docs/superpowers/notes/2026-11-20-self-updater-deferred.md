@@ -1,12 +1,14 @@
 # Self-updater — deferred items
 
 **Public-release triage (approved 2026-11-21, `2026-11-20-public-release-prep-deferred.md`):** fix before going public:
-8, 14, 19 and 53 (their own plan and PR). Every other open item is fine for public, with the reason given there.
+8, 14, 19 and 53 (their own plan and PR). All four are **done** on `fix/pre-public-updater-preview` (plan
+`docs/superpowers/plans/2026-11-21-pre-public-fixes.md`); their manual Windows checks are open in
+`2026-11-21-pre-public-fixes-deferred.md`. Every other open item is fine for public, with the reason given there.
 
-**Status:** open: 1, 4, 6–9, 11, 13–22, 24–54, 56–58, 60, 69 and 71 (70 done in `f21c4d6`; 3 and 59's CI first
+**Status:** open: 1, 4, 6, 7, 9, 11, 13, 15–18, 20–22, 24–52, 54, 56–58, 60, 69 and 71 (70 done in `f21c4d6`; 3 and 59's CI first
 runs done on PR #15's CI) (55, 72 and 73 done in `b37d381`; the owner's
 manual run, item 59, passed in full on 2026-11-20, and item 15 has two small checks left; build prerequisites
-are 60). Done: 2, 5, 10, 12, 23 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
+are 60). Done: 2, 5, 8, 10, 12, 14, 19, 23, 53 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
 Task 12 checked every `file:line` against the code at `156d098`, added the minors from the review ledger, and the
 manual checks. The Task 6 review's complaint that this note lacked line numbers and "what the user would notice" is
 done in the same pass. Items 61–70 come from the final whole-branch review (at `008c644`); their fixes moved lines in
@@ -60,7 +62,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
    `src/Matinee.Updater/UpdateFlow.cs:251` (the read in `SwapElevated`) and `:310`–`:312` (the message in `RollBack`). What the user would notice: "didn't start, and
    the previous version couldn't be put back" without the folder's path, which is `<install>.old-<version>` beside the
    install. Fix idea: fall back to looking for the newest `<name>.old-*` sibling that is a Matinee folder.
-8. **Time-of-check/time-of-use gap on the package.** `src/Matinee.Update/Staging.cs:10`
+8. **DONE in `7304ee5` (plan `docs/superpowers/plans/2026-11-21-pre-public-fixes.md`).** **Time-of-check/time-of-use gap on the package.** `src/Matinee.Update/Staging.cs:10`
    (`PackageCheck.Verify`, called from `src/Matinee.Updater/UpdateVerification.cs:63`) and `src/Matinee.Updater/UpdateFlow.cs:213` (`Staging.Extract`). The elevated helper opens
    the user-writable zip twice, once to hash it and once to extract it. A same-user attacker could swap the file in
    between. That attacker could already replace the temp copy of the updater, so this grants nothing new, but the
@@ -105,7 +107,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
     `IUpdaterUi` has no plain message dialog. What the user would notice: the Installed apps list just drops the entry,
     which is what Windows users expect, but nothing says "Matinee was uninstalled". Fix idea: add an `Info` dialog to
     `IUpdaterUi` if the owner wants one.
-14. **Time-of-check/time-of-use gap in the elevated `remove-files` step.** `src/Matinee.Updater/UninstallFlow.cs:128` (`:168`–`:176`, `ThroughLink`)
+14. **DONE in `4f54638` and `40976a4` (plan `docs/superpowers/plans/2026-11-21-pre-public-fixes.md`).** **Time-of-check/time-of-use gap in the elevated `remove-files` step.** `src/Matinee.Updater/UninstallFlow.cs:128` (`:168`–`:176`, `ThroughLink`)
     checks `ThroughLink` for each listed file, then deletes it. If the install is admin-only but one of its subfolders
     is user-writable, a same-user attacker could replace that subfolder with a junction between the check and the
     delete, and the elevated helper would delete a listed file name in the junction's target. Same class as item 8.
@@ -160,7 +162,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
     notice: "Close the other Matinee windows to finish updating." straight away, with Retry, even though the window was
     closed a moment later. Fix: poll `RunningFrom` / `HasExited` until the timeout instead of giving up on the first
     failure.
-19. **`runas` through `Process.Start` lacks `SEE_MASK_NOZONECHECKS`.** `src/Matinee.Updater/Windows/WindowsElevation.cs:17`–`:23`.
+19. **DONE in `925302b` and `40976a4` (plan `docs/superpowers/plans/2026-11-21-pre-public-fixes.md`).** **`runas` through `Process.Start` lacks `SEE_MASK_NOZONECHECKS`.** `src/Matinee.Updater/Windows/WindowsElevation.cs:17`–`:23`.
     A setup exe downloaded from the internet has the Mark of the Web, and re-launching it elevated may show a
     security warning before the UAC prompt. What the user would notice: two prompts instead of one (manual check, item 59).
     Fix: call `ShellExecuteEx` with `SEE_MASK_NOZONECHECKS`.
@@ -309,7 +311,7 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
 
 ## App: update service and banner (`src/Matinee.App`)
 
-53. **The banner overlays the top of the page instead of owning a row.** `src/Matinee.App/MainWindow.axaml:38`
+53. **DONE in `45b9d2e` and `40976a4` (plan `docs/superpowers/plans/2026-11-21-pre-public-fixes.md`).** **The banner overlays the top of the page instead of owning a row.** `src/Matinee.App/MainWindow.axaml:38`
     (`Grid.Row="1"`, `VerticalAlignment="Top"`). What the user would notice: it can cover the top of a page (a title or a
     search box) until "Later". The owner has seen it (`artifacts/banner-preview/1..6`). Fix: an `Auto` row above the content.
 54. **The banner also shows on the login screen.** `src/Matinee.App/Navigation/RootViewModel.cs:72`

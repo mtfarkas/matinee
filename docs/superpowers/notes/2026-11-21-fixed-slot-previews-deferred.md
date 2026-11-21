@@ -3,7 +3,7 @@
 **Public-release triage (approved 2026-11-21, `2026-11-20-public-release-prep-deferred.md`):** fix item 6 before going
 public (with the updater fixes, in their own plan and PR); the other six are fine for public.
 
-**Status 2026-11-21:** all seven open. None breaks normal use. The owner's manual checks of the Release build all
+**Status 2026-11-21:** open: 1–5 and 7. Item 6 is done in `c2be38c` (plan `docs/superpowers/plans/2026-11-21-pre-public-fixes.md`). None breaks normal use. The owner's manual checks of the Release build all
 passed on 2026-11-21.
 
 From the final whole-branch review (Opus) of plan 11 on `fix/qol-followups`. The review's one Important finding
@@ -37,7 +37,7 @@ From the final whole-branch review (Opus) of plan 11 on `fix/qol-followups`. The
    - Where: `PreviewJpeg.ToImage` returns null, and `PreviewDiskCache` keeps the file.
    - What the user notices: rarely, that stretch shows only the time, on every play.
    - Fix: delete files that fail to decode, either when they're shown or the next time the cache opens.
-6. **Server tiles: a neighbour on another sheet fetches and decodes that sheet.**
+6. **DONE in `c2be38c`.** **Server tiles: a neighbour on another sheet fetches and decodes that sheet.**
    - Where: `TrickplayService` grabs neighbours on the tile path too, and `ServerTileFrameSource` keeps one decoded
      sheet.
    - What the user notices: hovering at a sheet edge decodes sheet A, then B, then A again (about 23 MB each). It
