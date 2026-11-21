@@ -92,3 +92,28 @@ public sealed class WindowsHostTests : IDisposable
         Assert.Empty(new WindowsProcesses().RunningFrom(_dir, Path.GetFileName(self)));
     }
 }
+
+/// <summary>Item 19: the elevation's launch is ShellExecuteEx without the zone check (no security warning before UAC).</summary>
+public sealed class WindowsElevationTests
+{
+    [Fact]
+    public void TheLaunchSkipsTheZoneCheckAndKeepsTheProcess()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        Assert.NotEqual(0u, WindowsElevation.LaunchMask & Native.SEE_MASK_NOZONECHECKS);
+        Assert.NotEqual(0u, WindowsElevation.LaunchMask & Native.SEE_MASK_NOCLOSEPROCESS);
+    }
+
+    [Fact]
+    public void TheLaunchWaitsAndReturnsTheExitCode()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+
+        // The same code path as runas, with the open verb (no UAC prompt in a test).
+        var code = WindowsElevation.Launch(cmd, "/c exit 7", Environment.SystemDirectory, "open");
+
+        Assert.Equal(7, code);
+    }
+}
