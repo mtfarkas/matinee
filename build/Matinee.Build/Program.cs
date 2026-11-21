@@ -21,6 +21,8 @@ internal static class Cli
           libmpv-pin     --recipe DIR --recipe-commit SHA [--out FILE]
                          Resolves every source the (patched) shinchiro recipe in DIR fetches to an exact commit or
                          SHA-256 and writes them (default build/libmpv/pins.json).
+          libmpv-apply-pins --recipe DIR --recipe-commit SHA [--pins FILE]
+                         Rewrites the recipe in DIR (at commit SHA) to fetch exactly its pins; fails on anything unpinned.
         """;
 
     public static async Task<int> RunAsync(string[] args)
@@ -68,6 +70,10 @@ internal static class Cli
                         PinCommand.Run(Require("recipe"), Require("recipe-commit"),
                             Get("out", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")), new GitRemote(), http, Console.Out);
                     }
+                    return 0;
+                case "libmpv-apply-pins":
+                    ApplyPins.Run(Require("recipe"), Require("recipe-commit"),
+                        Get("pins", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")), Console.Out);
                     return 0;
                 default:
                     Console.Error.WriteLine($"unknown command '{command}'\n\n{Usage}");
