@@ -31,6 +31,7 @@ The round started as "cross-platform builds". It was narrowed after a reality ch
 4. **The updater is ready to go live**: its open items are triaged and the ones that matter to strangers are fixed.
 5. **A README for strangers**, with build/CI material moved to a contributor doc.
 6. **Channels for people**: issue templates, a security policy, a stated pull-request policy.
+7. **Matinee's own code relicensed from MIT to GPL-3.0-or-later** (owner's decision, 2026-11-21; see section 11).
 
 ## Non-goals
 
@@ -238,6 +239,23 @@ A short list in the deferred note (or a `docs/` page) of what the owner does whe
 enable private vulnerability reporting, consider branch protection now that it's free, check the release workflow's
 "Allow GitHub Actions to create and approve pull requests", mark the release Latest, revisit the Windows-runner rule.
 
+
+### 11. Relicensing to GPL-3.0-or-later (owner's decision, 2026-11-21)
+
+The owner decided, in a side session, to relicense Matinee's own code from MIT to **GPL-3.0-or-later** in this round.
+In their words: "I would be annoyed by someone taking this and selling it." They are the sole copyright holder today
+(every commit is theirs, apart from release-please's generated version bumps), so it's simplest before going public.
+It doesn't change the libmpv work. Releases already given out under MIT stay MIT for whoever has them (and are deleted
+anyway, section 9).
+
+- `LICENSE` holds the GPL-3.0 text, the single licence file; `COPYING.GPL.txt` goes, and every reference to it points
+  at `LICENSE` (THIRD-PARTY-NOTICES' libmpv row and section, `Publish.cs`'s shipped-files list, README).
+- `THIRD-PARTY-NOTICES.md`: Matinee's own code is GPL-3.0-or-later; drop "stays available under the MIT License on its
+  own" and "the package as a whole is distributed under the GPL" becomes simply true of everything.
+- README licence section: GPL-3.0-or-later, with a copyright line for the owner.
+- Tests that check the shipped files or licence text follow.
+- SPDX headers (`// SPDX-License-Identifier: GPL-3.0-or-later`) in our source files: the builder's call; if added, all
+  at once in one commit.
 
 ## Left to the builder
 

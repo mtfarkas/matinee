@@ -30,6 +30,7 @@ Linux) does the logic: resolving pins, applying them, collecting sources, switch
 - Old releases (v0.4.1, v0.5.0, v0.6.0, `deps-libmpv-20261111`) are deleted by/with the owner before going public;
   the capability baseline is captured from the shinchiro DLL **before** that.
 - Pull requests only after an agreed issue (owner's decision).
+- Matinee's own code becomes GPL-3.0-or-later; `LICENSE` holds the GPL-3.0 text and `COPYING.GPL.txt` goes (owner's decision, 2026-11-21).
 - Linux CI unless Windows is truly needed; Windows-only tests go in `Matinee.Mpv.Tests` (already on the Windows job).
 - `TreatWarningsAsErrors` is on; code style follows the existing build tool (internal static classes, `BuildFailure`).
 - Anything found and not fixed goes in `docs/superpowers/notes/2026-11-20-public-release-prep-deferred.md` (CLAUDE.md).
@@ -179,7 +180,7 @@ Linux) does the logic: resolving pins, applying them, collecting sources, switch
 ### Task 5: The build script and the first (stock) local build
 
 **Files:**
-- Create: `build/libmpv/build.sh`, `build/libmpv/README.md` (one-time WSL setup + usage; moves into CONTRIBUTING in Task 12)
+- Create: `build/libmpv/build.sh`, `build/libmpv/README.md` (one-time WSL setup + usage; moves into CONTRIBUTING in Task 13)
 - Create: `build/libmpv/patches/` (empty now), `build/libmpv/pins.json` (generated)
 
 **Interfaces:**
@@ -344,7 +345,25 @@ Linux) does the logic: resolving pins, applying them, collecting sources, switch
 - [ ] **Step 5:** The approved "fix before public" items get their own plan and PR (separate branch from `main`),
   written then; record that in the deferred note.
 
-### Task 12: README for strangers and CONTRIBUTING
+### Task 12: Relicense Matinee to GPL-3.0-or-later
+
+**Files:**
+- Modify: `LICENSE` (replace the MIT text with the contents of `COPYING.GPL.txt`); Delete: `COPYING.GPL.txt`
+- Modify: `build/Matinee.Build/Publish.cs:60` (shipped files: drop `COPYING.GPL.txt`), `THIRD-PARTY-NOTICES.md:3,8,32,35`,
+  `README.md:122,233`, any test that names `COPYING.GPL.txt` or MIT (`git grep -n "COPYING.GPL\|MIT License" -- tests build src`)
+
+- [ ] **Step 1: Failing test** in `tests/Matinee.Build.Tests` (e.g. `LicenseTests.LicenseIsGpl3`): `LICENSE` starts
+  with `GNU GENERAL PUBLIC LICENSE` / `Version 3, 29 June 2007`, and `COPYING.GPL.txt` doesn't exist. Run → FAIL.
+- [ ] **Step 2: Swap the files** (`git mv COPYING.GPL.txt LICENSE` after removing the old `LICENSE`). Run → PASS.
+- [ ] **Step 3: Update** Publish.cs's list, the notices (own code GPL-3.0-or-later; libmpv row's licence text is
+  `LICENSE`; drop the "stays MIT" lines), README lines 122 and 233 (GPL-3.0-or-later, copyright line for the owner).
+- [ ] **Step 4: Run** `git grep -nE "COPYING\.GPL|own (source )?code stays|MIT License\]"` → only the old plans/specs
+  (history, left as is). Run Build tests; on Windows run `publish` → package has `LICENSE`, no `COPYING.GPL.txt`.
+- [ ] **Step 5 (optional, builder's call): SPDX headers** `// SPDX-License-Identifier: GPL-3.0-or-later` on every
+  `src/**/*.cs`, in one separate commit.
+- [ ] **Step 6: Commit** — `chore: relicense Matinee under GPL-3.0-or-later`.
+
+### Task 13: README for strangers and CONTRIBUTING
 
 **Files:**
 - Modify: `README.md`; Create: `CONTRIBUTING.md`, `docs/screenshots/` (placeholder list only)
@@ -355,7 +374,7 @@ Linux) does the logic: resolving pins, applying them, collecting sources, switch
   seek-bar preview, settings); features; requirements (Windows 10/11 x64, Jellyfin 10.10+); install (setup or zip)
   with SmartScreen's "More info → Run anyway" and why (unsigned hobby project); updates (as today); uninstall;
   privacy; log location and what to check before attaching it; known limits (Windows only; Linux later; no macOS
-  planned); licence. Keep the current install/update text where it's still right.
+  planned); licence (GPL-3.0-or-later, Task 12). Keep the current install/update text where it's still right.
 - [ ] **Step 2: CONTRIBUTING.md**: the PR policy first ("open an issue and agree the change before a pull request");
   then build and run, packaging, measuring, libmpv (from `build/libmpv/README.md`, which then links here), CI and
   releases, project layout — moved from the README.
@@ -363,7 +382,7 @@ Linux) does the logic: resolving pins, applying them, collecting sources, switch
   build/Matinee.Build -- publish` → package still has `README.md`.
 - [ ] **Step 4: Commit** — `docs: README for users, CONTRIBUTING for builders`.
 
-### Task 13: Channels
+### Task 14: Channels
 
 **Files:**
 - Create: `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, `config.yml`, `.github/pull_request_template.md`, `SECURITY.md`
@@ -377,7 +396,7 @@ Linux) does the logic: resolving pins, applying them, collecting sources, switch
   supported versions: the latest release.
 - [ ] **Step 4: actionlint/CI green**; commit — `docs: issue forms, PR template and security policy`.
 
-### Task 14: Deferred note and the owner's go-public checklist
+### Task 15: Deferred note and the owner's go-public checklist
 
 **Files:**
 - Create/complete: `docs/superpowers/notes/2026-11-20-public-release-prep-deferred.md`
