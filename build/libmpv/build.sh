@@ -105,9 +105,9 @@ case $mode in
 
         start=$(date +%s)
         log "toolchain"
-        ninja -C "$WORK/build" gcc
+        retry ninja -C "$WORK/build" gcc # resumes where it stopped; the clones inside it can drop a connection
         log "mpv"
-        ninja -C "$WORK/build" mpv
+        retry ninja -C "$WORK/build" mpv
         log "built in $(( ($(date +%s) - start) / 60 )) minutes"
 
         dev=$(find "$WORK/build" -maxdepth 1 -type d -name "mpv-dev-*" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
