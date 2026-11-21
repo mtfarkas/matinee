@@ -14,7 +14,7 @@
           <KeyBinding Gesture="Enter" Command="{Binding ConnectCommand}" />
         </StackPanel.KeyBindings>
         <TextBlock Classes="muted" Text="Your Jellyfin server" />
-        <TextBox x:Name="ServerBox" Text="{Binding ServerAddress}" PlaceholderText="pi.tailnet.ts.net:8096" />
+        <TextBox x:Name="ServerBox" Text="{Binding ServerAddress}" PlaceholderText="jellyfin.example.com:8096" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
                    IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"

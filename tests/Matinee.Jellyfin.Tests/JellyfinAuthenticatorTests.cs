@@ -6,10 +6,10 @@ namespace Matinee.Jellyfin.Tests;
 public class JellyfinAuthenticatorTests
 {
     private static readonly JellyfinClientInfo Client = new("Living Room PC", "device-123", "0.1.0");
-    private static readonly Uri Server = new("http://pi.local:8096/");
+    private static readonly Uri Server = new("http://jellyfin.example.com:8096/");
     private const string NoTokenHeader =
         "MediaBrowser Client=\"Matinee\", Device=\"Living Room PC\", DeviceId=\"device-123\", Version=\"0.1.0\"";
-    private const string AuthResult = """{"User":{"Id":"user-1","Name":"mate"},"AccessToken":"tok-abc","ServerId":"srv"}""";
+    private const string AuthResult = """{"User":{"Id":"user-1","Name":"alex"},"AccessToken":"tok-abc","ServerId":"srv"}""";
 
     private static (JellyfinAuthenticator, StubHttpHandler) Create()
     {
@@ -23,16 +23,16 @@ public class JellyfinAuthenticatorTests
         var (auth, stub) = Create();
         stub.EnqueueOk(AuthResult);
 
-        var session = await auth.LoginAsync(Server, "mate", "s3cret", CancellationToken.None);
+        var session = await auth.LoginAsync(Server, "alex", "s3cret", CancellationToken.None);
 
         var request = Assert.Single(stub.Requests);
         Assert.Equal(HttpMethod.Post, request.Message.Method);
         Assert.Equal("/Users/AuthenticateByName", request.Path);
         using var body = JsonDocument.Parse(request.Body!);
-        Assert.Equal("mate", body.RootElement.GetProperty("Username").GetString());
+        Assert.Equal("alex", body.RootElement.GetProperty("Username").GetString());
         Assert.Equal("s3cret", body.RootElement.GetProperty("Pw").GetString());
         Assert.Equal(NoTokenHeader, request.Authorization);
-        Assert.Equal(new JellyfinSession(Server, "user-1", "tok-abc", "mate"), session);
+        Assert.Equal(new JellyfinSession(Server, "user-1", "tok-abc", "alex"), session);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class JellyfinAuthenticatorTests
         var (auth, stub) = Create();
         stub.EnqueueOk(AuthResult);
 
-        await auth.LoginAsync(new Uri("https://x/jellyfin/"), "mate", "pw", CancellationToken.None);
+        await auth.LoginAsync(new Uri("https://x/jellyfin/"), "alex", "pw", CancellationToken.None);
 
         Assert.Equal("/jellyfin/Users/AuthenticateByName", stub.Requests[0].Path);
     }
@@ -52,7 +52,7 @@ public class JellyfinAuthenticatorTests
         var (auth, stub) = Create();
         stub.Enqueue(HttpStatusCode.Unauthorized);
 
-        await Assert.ThrowsAsync<AuthExpiredException>(() => auth.LoginAsync(Server, "mate", "wrong", CancellationToken.None));
+        await Assert.ThrowsAsync<AuthExpiredException>(() => auth.LoginAsync(Server, "alex", "wrong", CancellationToken.None));
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class JellyfinAuthenticatorTests
         Assert.Equal(new QuickConnectCode("sec-1", "123456"), code);
         Assert.False(first);
         Assert.True(second);
-        Assert.Equal(new JellyfinSession(Server, "user-1", "tok-abc", "mate"), session);
+        Assert.Equal(new JellyfinSession(Server, "user-1", "tok-abc", "alex"), session);
 
         Assert.Equal((HttpMethod.Post, "/QuickConnect/Initiate"), (stub.Requests[0].Message.Method, stub.Requests[0].Path));
         Assert.Equal((HttpMethod.Get, "/QuickConnect/Connect", "?secret=sec-1"),
@@ -89,7 +89,7 @@ public class JellyfinAuthenticatorTests
         var (auth, stub) = Create();
         stub.Enqueue(HttpStatusCode.InternalServerError);
 
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => auth.LoginAsync(Server, "mate", "pw", CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => auth.LoginAsync(Server, "alex", "pw", CancellationToken.None));
         Assert.Equal(HttpStatusCode.InternalServerError, ex.StatusCode);
     }
 
@@ -100,7 +100,7 @@ public class JellyfinAuthenticatorTests
         var stub = new StubHttpHandler().EnqueueOk(AuthResult);
         var auth = new JellyfinAuthenticator(new HttpClient(stub), new JellyfinClientInfo("Máté-PC ősz 电脑", "device-123", "0.1.0"));
 
-        await auth.LoginAsync(Server, "mate", "pw", CancellationToken.None);
+        await auth.LoginAsync(Server, "alex", "pw", CancellationToken.None);
 
         var header = stub.Requests[0].Authorization!;
         Assert.Contains("Device=\"Mate-PC osz ??\"", header);
@@ -124,15 +124,15 @@ public class JellyfinAuthenticatorTests
         var (auth, stub) = Create();
         stub.EnqueueOk(AuthResult);
 
-        var session = await auth.LoginAsync(Server, "mate", "pw", CancellationToken.None);
+        var session = await auth.LoginAsync(Server, "alex", "pw", CancellationToken.None);
 
-        Assert.Equal("mate", session.UserName);
+        Assert.Equal("alex", session.UserName);
     }
 
     [Fact]
     public void SessionToStringRedactsToken()
     {
-        var text = new JellyfinSession(Server, "user-1", "tok-abc", "mate").ToString();
+        var text = new JellyfinSession(Server, "user-1", "tok-abc", "alex").ToString();
 
         Assert.DoesNotContain("tok-abc", text);
         Assert.Contains("user-1", text);
@@ -163,7 +163,7 @@ public class JellyfinAuthenticatorTests
     public async Task LogoutPostsWithTokenAndSwallowsErrors()
     {
         var (auth, stub) = Create();
-        var session = new JellyfinSession(Server, "user-1", "tok-abc", "mate");
+        var session = new JellyfinSession(Server, "user-1", "tok-abc", "alex");
         stub.Enqueue(HttpStatusCode.NoContent)
             .Enqueue(HttpStatusCode.InternalServerError)
             .Enqueue(HttpStatusCode.Unauthorized)
@@ -181,7 +181,7 @@ public class JellyfinAuthenticatorTests
         var (auth, stub) = Create();
         stub.EnqueueOk(AuthResult);
 
-        await auth.LoginAsync(new Uri("https://x/jellyfin"), "mate", "pw", CancellationToken.None);
+        await auth.LoginAsync(new Uri("https://x/jellyfin"), "alex", "pw", CancellationToken.None);
 
         Assert.Equal("/jellyfin/Users/AuthenticateByName", stub.Requests[0].Path);
     }

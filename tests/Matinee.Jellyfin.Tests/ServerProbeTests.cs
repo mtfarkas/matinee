@@ -5,7 +5,7 @@ namespace Matinee.Jellyfin.Tests;
 public class ServerProbeTests
 {
     private static readonly JellyfinClientInfo Client = new("PC", "device-1", "0.1.0");
-    private const string Info = """{"LocalAddress":"http://192.168.1.10:8096","ServerName":"Pi","Version":"10.10.3","ProductName":"Jellyfin Server","Id":"srv","StartupWizardCompleted":true}""";
+    private const string Info = """{"LocalAddress":"http://192.0.2.10:8096","ServerName":"Pi","Version":"10.10.3","ProductName":"Jellyfin Server","Id":"srv","StartupWizardCompleted":true}""";
 
     private static (ServerProbe, StubHttpHandler) Create()
     {
@@ -35,10 +35,10 @@ public class ServerProbeTests
         var (probe, stub) = Create();
         stub.EnqueueException(new HttpRequestException("refused")).EnqueueOk(Info).EnqueueOk("false");
 
-        var info = await probe.ProbeAsync("pi.local", CancellationToken.None);
+        var info = await probe.ProbeAsync("jellyfin.example.com", CancellationToken.None);
 
-        Assert.Equal("http://pi.local:8096/", info.ServerUri.ToString());
-        Assert.Equal(["http://pi.local/System/Info/Public", "http://pi.local:8096/System/Info/Public"],
+        Assert.Equal("http://jellyfin.example.com:8096/", info.ServerUri.ToString());
+        Assert.Equal(["http://jellyfin.example.com/System/Info/Public", "http://jellyfin.example.com:8096/System/Info/Public"],
             stub.Requests.Take(2).Select(r => r.Message.RequestUri!.ToString()));
     }
 
@@ -49,14 +49,14 @@ public class ServerProbeTests
         var (probe, stub) = Create();
         stub.Enqueue(HttpStatusCode.NotFound, "<html/>").EnqueueOk(Info).EnqueueOk("true");
 
-        var info = await probe.ProbeAsync("pi.local", CancellationToken.None);
+        var info = await probe.ProbeAsync("jellyfin.example.com", CancellationToken.None);
 
-        Assert.Equal("http://pi.local:8096/", info.ServerUri.ToString());
+        Assert.Equal("http://jellyfin.example.com:8096/", info.ServerUri.ToString());
     }
 
     [Theory]
-    [InlineData("pi.local:8096")]
-    [InlineData("http://pi.local")]
+    [InlineData("jellyfin.example.com:8096")]
+    [InlineData("http://jellyfin.example.com")]
     public async Task DoesNotTryFallbackWhenPortOrSchemeTyped(string input)
     {
         var (probe, stub) = Create();
@@ -74,7 +74,7 @@ public class ServerProbeTests
         var (probe, stub) = Create();
         stub.EnqueueOk(Info.Replace("10.10.3", "10.9.11"));
 
-        var ex = await Fails(probe, "pi.local:8096");
+        var ex = await Fails(probe, "jellyfin.example.com:8096");
 
         Assert.Equal(ProbeFailure.UnsupportedVersion, ex.Reason);
         Assert.Equal("This server runs Jellyfin 10.9.11. Matinee needs 10.10 or newer.", ex.Message);
@@ -86,7 +86,7 @@ public class ServerProbeTests
         var (probe, stub) = Create();
         stub.EnqueueOk("""{"hello":1}""");
 
-        Assert.Equal(ProbeFailure.NotJellyfin, (await Fails(probe, "pi.local:8096")).Reason);
+        Assert.Equal(ProbeFailure.NotJellyfin, (await Fails(probe, "jellyfin.example.com:8096")).Reason);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class ServerProbeTests
         var (probe, stub) = Create();
         stub.EnqueueException(new HttpRequestException("refused")).EnqueueException(new TaskCanceledException("timeout"));
 
-        Assert.Equal(ProbeFailure.Unreachable, (await Fails(probe, "pi.local")).Reason);
+        Assert.Equal(ProbeFailure.Unreachable, (await Fails(probe, "jellyfin.example.com")).Reason);
         Assert.Equal(2, stub.Requests.Count);
     }
 
@@ -116,7 +116,7 @@ public class ServerProbeTests
         var (probe, stub) = Create();
         stub.EnqueueOk(Info).EnqueueOk("false");
 
-        Assert.False((await probe.ProbeAsync("pi.local:8096", CancellationToken.None)).QuickConnectEnabled);
+        Assert.False((await probe.ProbeAsync("jellyfin.example.com:8096", CancellationToken.None)).QuickConnectEnabled);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class ServerProbeTests
         var (probe, stub) = Create();
         stub.EnqueueOk(Info).Enqueue(HttpStatusCode.InternalServerError);
 
-        Assert.False((await probe.ProbeAsync("pi.local:8096", CancellationToken.None)).QuickConnectEnabled);
+        Assert.False((await probe.ProbeAsync("jellyfin.example.com:8096", CancellationToken.None)).QuickConnectEnabled);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class ServerProbeTests
         var (probe, stub) = Create();
         stub.EnqueueOk("""{"Version":"10.10.0"}""").EnqueueOk("true");
 
-        Assert.Equal("pi.local", (await probe.ProbeAsync("pi.local:8096", CancellationToken.None)).ServerName);
+        Assert.Equal("jellyfin.example.com", (await probe.ProbeAsync("jellyfin.example.com:8096", CancellationToken.None)).ServerName);
     }
 
     [Fact]
@@ -145,6 +145,6 @@ public class ServerProbeTests
         cts.Cancel();
         stub.EnqueueException(new TaskCanceledException());
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => probe.ProbeAsync("pi.local", cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => probe.ProbeAsync("jellyfin.example.com", cts.Token));
     }
 }

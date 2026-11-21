@@ -28,7 +28,7 @@
 ## Review Focus
 
 1. **Odd language tags.** Inputs like `en` vs `eng`, `ger` vs `deu`, null or `und`, or mixed case must select the same track and never throw. Pinned in Task 2 (`LanguageCodes`) and Task 3.
-2. **Messy server URLs.** Inputs like `jellyfin.tailnet.ts.net:8096`, a trailing slash, or a path base like `/jellyfin` must all normalize to a working base URI. Pinned in Task 7.
+2. **Messy server URLs.** Inputs like `jellyfin.example.com:8096`, a trailing slash, or a path base like `/jellyfin` must all normalize to a working base URI. Pinned in Task 7.
 3. **A corrupt or missing track-memory file** must start empty and must not crash. Pinned in Task 6.
 4. **Bad chapter data.** Unnamed chapters, zero-length chapters, chapters past the end of the runtime, and server segments with end before start must be clamped or dropped. Pinned in Task 4.
 5. **An expired or revoked token (HTTP 401)** must surface as `AuthExpiredException`, so the UI can send the user back to login rather than show a generic error. Pinned in Task 7.
@@ -307,10 +307,10 @@ internal static class JellyfinHttp {
 `StubHttpHandler` (test helper) records each `HttpRequestMessage` with its body as a string, and returns queued `(HttpStatusCode, string json)` responses.
 
 - [ ] **Step 1: Write failing `ServerAddressTests`** (Review Focus 2) as a theory of input → expected `Uri.ToString()`:
-  - `"192.168.1.10:8096"` → `"http://192.168.1.10:8096/"`
-  - `"http://pi.local:8096/"` → `"http://pi.local:8096/"`
+  - `"192.0.2.10:8096"` → `"http://192.0.2.10:8096/"`
+  - `"http://jellyfin.example.com:8096/"` → `"http://jellyfin.example.com:8096/"`
   - `"https://media.example.com/jellyfin"` → `"https://media.example.com/jellyfin/"`
-  - `"  pi.tailnet.ts.net:8096  "` → `"http://pi.tailnet.ts.net:8096/"`
+  - `"  jellyfin.example.com:8096  "` → `"http://jellyfin.example.com:8096/"`
   - `"https://x/jellyfin/web/index.html"` → `"https://x/jellyfin/"` (strips `/web...`)
   - `""` and `"ht!tp://"` throw `FormatException`.
 - [ ] **Step 2: Write failing `JellyfinAuthenticatorTests`:**

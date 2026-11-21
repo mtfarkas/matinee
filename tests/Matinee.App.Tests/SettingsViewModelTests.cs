@@ -23,7 +23,7 @@ public sealed class SettingsViewModelTests : IDisposable
     private async Task<(AppServices Services, SettingsViewModel Account)> SignedIn()
     {
         await new AccountStore(_dir.Path).SaveAsync(
-            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+            new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), CancellationToken.None);
         var services = AppServices.Create(new AppEnvironment(_dir.Path, _secrets, _http, _http, TimeProvider.System));
         var shell = Assert.IsType<ShellViewModel>(services.Root.Current);
         return (services, Assert.IsType<SettingsViewModel>(shell.SettingsItem.Create()));
@@ -34,7 +34,7 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         var (_, account) = await SignedIn();
 
-        Assert.Equal(("Pi", "mate", "http://pi.local:8096/"), (account.ServerName, account.UserName, account.ServerAddress));
+        Assert.Equal(("Pi", "alex", "http://jellyfin.example.com:8096/"), (account.ServerName, account.UserName, account.ServerAddress));
     }
 
     [AvaloniaFact]
@@ -70,10 +70,10 @@ public sealed class SettingsViewModelTests : IDisposable
 
         var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
         _http.EnqueueOk("""{"ServerName":"Pi","Version":"10.10.3"}""").EnqueueOk("false")
-            .EnqueueOk("""{"User":{"Id":"user-1","Name":"mate"},"AccessToken":"tok-new"}""");
-        login.ServerAddress = "pi.local:8096";
+            .EnqueueOk("""{"User":{"Id":"user-1","Name":"alex"},"AccessToken":"tok-new"}""");
+        login.ServerAddress = "jellyfin.example.com:8096";
         await login.ConnectCommand.ExecuteAsync(null);
-        login.Username = "mate";
+        login.Username = "alex";
         await login.SignInCommand.ExecuteAsync(null);
         Assert.Equal(RootScreen.Shell, services.Root.Screen);
 

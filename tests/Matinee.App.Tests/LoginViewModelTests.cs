@@ -9,7 +9,7 @@ namespace Matinee.App.Tests;
 public class LoginViewModelTests
 {
     private const string Info = """{"ServerName":"Pi","Version":"10.10.3"}""";
-    private const string AuthResult = """{"User":{"Id":"user-1","Name":"mate"},"AccessToken":"tok-abc"}""";
+    private const string AuthResult = """{"User":{"Id":"user-1","Name":"alex"},"AccessToken":"tok-abc"}""";
     private static readonly JellyfinClientInfo Client = new("PC", "device-1", "0.1.0");
 
     private readonly StubHttpHandler _http = new();
@@ -28,7 +28,7 @@ public class LoginViewModelTests
     {
         var vm = Create();
         _http.EnqueueOk(Info).EnqueueOk(quickConnect ? "true" : "false");
-        vm.ServerAddress = "pi.local:8096";
+        vm.ServerAddress = "jellyfin.example.com:8096";
         await vm.ConnectCommand.ExecuteAsync(null);
         return vm;
     }
@@ -45,7 +45,7 @@ public class LoginViewModelTests
 
     [Theory]
     [InlineData("", "That doesn't look like a server address.")]
-    [InlineData("pi.local:8096", "Can't reach that server. Check the address and that it's running.")]
+    [InlineData("jellyfin.example.com:8096", "Can't reach that server. Check the address and that it's running.")]
     public async Task ProbeFailuresShowTheirMessage(string address, string message)
     {
         var vm = Create();
@@ -63,7 +63,7 @@ public class LoginViewModelTests
     {
         var vm = Create();
         _http.EnqueueOk("""{"hello":1}""");
-        vm.ServerAddress = "pi.local:8096";
+        vm.ServerAddress = "jellyfin.example.com:8096";
 
         await vm.ConnectCommand.ExecuteAsync(null);
 
@@ -75,7 +75,7 @@ public class LoginViewModelTests
     {
         var vm = Create();
         _http.EnqueueOk("""{"ServerName":"Pi","Version":"10.9.11"}""");
-        vm.ServerAddress = "pi.local:8096";
+        vm.ServerAddress = "jellyfin.example.com:8096";
 
         await vm.ConnectCommand.ExecuteAsync(null);
 
@@ -87,7 +87,7 @@ public class LoginViewModelTests
     {
         var vm = await AtCredentials();
         _http.Enqueue(HttpStatusCode.Unauthorized);
-        vm.Username = "mate";
+        vm.Username = "alex";
         vm.Password = "wrong";
 
         await vm.SignInCommand.ExecuteAsync(null);
@@ -102,7 +102,7 @@ public class LoginViewModelTests
     {
         var vm = await AtCredentials();
         _http.EnqueueException(new TaskCanceledException("HttpClient.Timeout of 15 seconds elapsed"));
-        vm.Username = "mate";
+        vm.Username = "alex";
 
         await vm.SignInCommand.ExecuteAsync(null);
 
@@ -115,7 +115,7 @@ public class LoginViewModelTests
     {
         var vm = await AtCredentials();
         _http.EnqueueOk("<html>proxy login page</html>");
-        vm.Username = "mate";
+        vm.Username = "alex";
 
         await vm.SignInCommand.ExecuteAsync(null);
 
@@ -139,13 +139,13 @@ public class LoginViewModelTests
     {
         var vm = await AtCredentials();
         _http.EnqueueOk(AuthResult);
-        vm.Username = "mate";
+        vm.Username = "alex";
         vm.Password = "pw";
 
         await vm.SignInCommand.ExecuteAsync(null);
 
         var (session, server) = Assert.Single(_signedIn);
-        Assert.Equal(("user-1", "tok-abc", "mate"), (session.UserId, session.AccessToken, session.UserName));
+        Assert.Equal(("user-1", "tok-abc", "alex"), (session.UserId, session.AccessToken, session.UserName));
         Assert.Equal("Pi", server.ServerName);
     }
 
@@ -242,7 +242,7 @@ public class LoginViewModelTests
         var gate = new GatedHandler(_http);
         var vm = Create(handler: gate);
         _http.EnqueueOk(Info).EnqueueOk("true");
-        vm.ServerAddress = "pi.local:8096";
+        vm.ServerAddress = "jellyfin.example.com:8096";
 
         var first = vm.ConnectCommand.ExecuteAsync(null);
         Assert.True(vm.IsBusy);
@@ -257,10 +257,10 @@ public class LoginViewModelTests
     [Fact]
     public void ExpiryMessageAndLastServerArePrefilled()
     {
-        var vm = Create("Your session expired. Sign in again.", "http://pi.local:8096/");
+        var vm = Create("Your session expired. Sign in again.", "http://jellyfin.example.com:8096/");
 
         Assert.Equal("Your session expired. Sign in again.", vm.ErrorMessage);
-        Assert.Equal("http://pi.local:8096/", vm.ServerAddress);
+        Assert.Equal("http://jellyfin.example.com:8096/", vm.ServerAddress);
         Assert.Equal(LoginStep.Server, vm.Step);
     }
 
