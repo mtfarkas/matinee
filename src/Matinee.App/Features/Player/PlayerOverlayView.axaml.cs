@@ -25,7 +25,8 @@ public partial class PlayerOverlayView : UserControl
             _vm?.ToggleFullscreenCommand.Execute(null);
             e.Handled = true;
         };
-        foreach (var bar in new Control[] { TopBar, BottomBar })
+        // The content only: the bars' faded strips cover much of a windowed video and must not hold the controls up.
+        foreach (var bar in new Control[] { TitleArea, TopButtons, BottomContent })
         {
             bar.PointerEntered += (_, _) => SetOverControls(true);
             bar.PointerExited += (_, _) => SetOverControls(false);

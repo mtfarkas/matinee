@@ -117,6 +117,11 @@ position didn't change before telling the view model.
 
 ### Task 4: Idle hide in a normal window
 
+> **Revised during execution (owner-approved):** the trace showed no synthetic moves, and the controls did hide in a
+> normal window. The likely cause of "never hides" is the bars' faded strips counting as "over the controls". Done
+> instead: only the title, the top buttons and the bottom content (seek bar + buttons) hold the controls up
+> (`TitleArea`, `TopButtons`, `BottomContent`); test `OnlyTheBarsContentKeepsTheControlsUp`. The filter below was not built.
+
 **Files:**
 - Create: `src/Matinee.App/Features/Player/PointerMotionFilter.cs`
 - Modify: `PlayerOverlayView.axaml.cs`, `PlayerOverlayWindow.cs`

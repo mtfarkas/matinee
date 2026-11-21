@@ -80,11 +80,13 @@
           <GradientStop Offset="1" Color="#00000000" />
         </LinearGradientBrush>
       </Grid.Background>
-      <StackPanel Grid.Column="0" Margin="28,18,16,32" Spacing="2">
+      <!-- Only the bars' content (here, the buttons and the seek bar) holds the controls up, not the faded strips around it. -->
+      <StackPanel x:Name="TitleArea" Grid.Column="0" Margin="28,18,16,32" Spacing="2" Background="Transparent" HorizontalAlignment="Left">
         <TextBlock Classes="title onVideo" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
         <TextBlock Classes="caption" Text="{Binding Subtitle}" IsVisible="{Binding Subtitle, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,14" Spacing="4" VerticalAlignment="Top">
+      <StackPanel x:Name="TopButtons" Grid.Column="1" Orientation="Horizontal" Margin="16,14" Spacing="4" VerticalAlignment="Top"
+                  Background="Transparent">
         <Button Classes="player" Classes.pinned="{Binding IsPinned}" Command="{Binding TogglePinCommand}"
                 ToolTip.Tip="Keep on top" IsVisible="{Binding !IsFullscreen}">
           <Path Classes="icon" Data="{StaticResource IconPin}" />
@@ -176,7 +178,7 @@
           <GradientStop Offset="1" Color="#99000000" />
         </LinearGradientBrush>
       </Border.Background>
-      <StackPanel Spacing="6">
+      <StackPanel x:Name="BottomContent" Spacing="6" Background="Transparent">
         <p:SeekBar Value="{Binding Progress}" Buffered="{Binding BufferedUntil}" Marks="{Binding Marks}"
                    x:Name="SeekBarControl" HoverCommand="{Binding SeekHoverCommand}"
                    DurationSeconds="{Binding DurationSeconds}" SeekCommand="{Binding SeekToCommand}" />
