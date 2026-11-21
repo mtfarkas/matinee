@@ -1,7 +1,8 @@
 {
   "recipe": {
     "repository": "https://github.com/shinchiro/mpv-winbuild-cmake",
-    "commit": "7e36e1eab5094a642c5a3c1771551f06b5ec3224"
+    "commit": "7e36e1eab5094a642c5a3c1771551f06b5ec3224",
+    "asOf": "2026-11-11T00:00:00\u002B00:00"
   },
   "packages": {
     "amf-headers": {
@@ -16,7 +17,7 @@
       "type": "git",
       "url": "https://github.com/google/angle.git",
       "tag": "main",
-      "commit": "b7a90a6cc08e52857a6addc2bc2e569b7b01e9df",
+      "commit": "b4e3e8b5216fc18e0d2c76701660715892e1b4ea",
       "submodules": false
     },
     "aom": {
@@ -24,21 +25,21 @@
       "type": "git",
       "url": "https://aomedia.googlesource.com/aom",
       "tag": "main",
-      "commit": "3f0c514fda966875ed3f72b20a92f1332c94742f",
+      "commit": "e72b85589b0117347dcf52915646209a4d1dc418",
       "submodules": false
     },
     "avisynth-headers": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/AviSynth/AviSynthPlus.git",
-      "commit": "5da089a5889a69ebacc25139c7718b4ab12f3cfb",
+      "commit": "24d7f6fe649d15913d8905a4f4a1ea3bede45040",
       "submodules": false
     },
     "brotli": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/google/brotli.git",
-      "commit": "fed075f48eaffa447243a8e0452a88b103506118",
+      "commit": "d89c4b1c52e25ddafe047bc78bbee5c1e24b1809",
       "submodules": false
     },
     "bzip2": {
@@ -67,14 +68,14 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/curl/curl.git",
-      "commit": "cb870c11c9a71b62780aeb41d9add1a1b34045ea",
+      "commit": "97cef84f54f848b84afc3dabb6b8eaba5abc11cd",
       "submodules": false
     },
     "dav1d": {
       "group": "library",
       "type": "git",
       "url": "https://code.videolan.org/videolan/dav1d.git",
-      "commit": "2a0775ca5ea055450bdfbfe81758a3c9e001f58a",
+      "commit": "662868772f73be8c055a6aa7e30f222be13a5f65",
       "submodules": false
     },
     "davs2": {
@@ -88,7 +89,7 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/libexpat/libexpat.git",
-      "commit": "ab0ae35e7f1994411904a7b67009b9b171fc97d7",
+      "commit": "477c766b6f708c1dfe3d12377092e53c232ded3b",
       "submodules": false
     },
     "fast_float": {
@@ -103,7 +104,7 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/FFmpeg/FFmpeg.git",
-      "commit": "76fa18983e3849595fdc332bf9fa583d5fe7a147",
+      "commit": "afa6f9089798fde73dbcabfd26d700a38188505a",
       "submodules": false
     },
     "flac": {
@@ -118,14 +119,14 @@
       "type": "git",
       "url": "https://gitlab.freedesktop.org/fontconfig/fontconfig.git",
       "tag": "main",
-      "commit": "3e9035e505c675dcbfcf2e4bdaae69b1313b1d5b",
+      "commit": "548591665a8e0dcf5c49cc34fb59ad34c503fa1a",
       "submodules": false
     },
     "freetype2": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/freetype/freetype.git",
-      "commit": "4fc22c56fca863d74aba9208c31e15aac4299d1d",
+      "commit": "6065d6a40effdef3d5756642378c2b683dfc51d5",
       "submodules": false
     },
     "fribidi": {
@@ -169,7 +170,7 @@
       "type": "git",
       "url": "https://github.com/KhronosGroup/glslang.git",
       "tag": "main",
-      "commit": "6334e1549a49989e04b5329a6a39a328247fd6ed",
+      "commit": "b2e081c8eb3ee90415908b7637c1ae429994bddc",
       "submodules": false
     },
     "gmp": {
@@ -183,7 +184,7 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/sekrit-twc/graphengine.git",
-      "commit": "e9b10267f052cb34b749b36de863ed9a5bbd614d",
+      "commit": "91c6af4c795c5396d8b974f24b4d2e2ecca04e2d",
       "submodules": false
     },
     "harfbuzz": {
@@ -191,14 +192,14 @@
       "type": "git",
       "url": "https://github.com/harfbuzz/harfbuzz.git",
       "tag": "main",
-      "commit": "0880a1146098d5fa3f07bde886707bb32478e120",
+      "commit": "edca03eadb7aca72b847d80220d7c4466a66508c",
       "submodules": false
     },
     "highway": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/google/highway.git",
-      "commit": "ae905575f879c6b3b4955320b5cd81f21fedaf88",
+      "commit": "a385a8a7c7eef6af4e19014ab4cdaaaed7758271",
       "submodules": false
     },
     "lame": {
@@ -212,35 +213,35 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/mm2/Little-CMS.git",
-      "commit": "914ab50e951debe896bd43510515cbd9be6bfff9",
+      "commit": "780da288c125aab1550619b82d8f869e5b48ecfb",
       "submodules": false
     },
     "libarchive": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/libarchive/libarchive.git",
-      "commit": "432ab464725aa99c53de7572979bd9bbbf382ed1",
+      "commit": "d0bf2da07ebaa3964090ee936edea538d1602449",
       "submodules": false
     },
     "libaribcaption": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/xqq/libaribcaption.git",
-      "commit": "be48ca7041df8d3831640976fdfa8e51777c6791",
+      "commit": "c4a0fd12bc37278073478ca14aabe45fc5a1296b",
       "submodules": false
     },
     "libass": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/libass/libass.git",
-      "commit": "a6613d2554daff9e1b5ddf2dbfb3fc31b61b9448",
+      "commit": "21b5a54fceff49c126c201d4b51c6445287a5072",
       "submodules": false
     },
     "libbluray": {
       "group": "library",
       "type": "git",
       "url": "https://code.videolan.org/videolan/libbluray.git",
-      "commit": "4613535451af402c6d72665e8cd88be1b29c9158",
+      "commit": "532769db19a96a5e1da5046240cd62df7cbdb66c",
       "submodules": false
     },
     "libbs2b": {
@@ -283,7 +284,7 @@
       "type": "git",
       "url": "https://github.com/libjpeg-turbo/libjpeg-turbo.git",
       "tag": "main",
-      "commit": "093bc6c4757b3aa07cfed309e2aa03a5e3016a48",
+      "commit": "3ef3367eb68aabbc25ce91bf2136c87ed4ec7218",
       "submodules": false
     },
     "libjxl": {
@@ -291,7 +292,7 @@
       "type": "git",
       "url": "https://github.com/libjxl/libjxl.git",
       "tag": "main",
-      "commit": "12e4bf4087bcfc2a936596cade001f6a1f30b9ef",
+      "commit": "153aa4adf1f25a3373aa9324885c777aca8f0904",
       "submodules": false
     },
     "libmfx": {
@@ -305,7 +306,7 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/Konstanty/libmodplug.git",
-      "commit": "a52647673746f5ba944bf3cc09be8ccb51cc9db5",
+      "commit": "6b3937da975eff2627fa8f73fa093b7769c1bff5",
       "submodules": false
     },
     "libmysofa": {
@@ -334,14 +335,14 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/haasn/libplacebo.git",
-      "commit": "89b04663135b7ee309ef58d1f8997550e98fd9bf",
+      "commit": "d9ab3a48a55a283b90f6491dff0b0319257ac21c",
       "submodules": false
     },
     "libpng": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/glennrp/libpng.git",
-      "commit": "73a6865278d33ebfb4fe957718d2eaf8316c4ec7",
+      "commit": "b47027503c4b20ce8b6751fbcb9ed23e664718ab",
       "submodules": false
     },
     "libpsl": {
@@ -370,14 +371,14 @@
       "type": "git",
       "url": "https://github.com/libsdl-org/SDL.git",
       "tag": "SDL2",
-      "commit": "fe30456e94e89ef2cab50172121bffb7f7f50830",
+      "commit": "cee83f2d9a916e9de30c5712e798541fdc134b06",
       "submodules": false
     },
     "libsixel": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/saitoha/libsixel.git",
-      "commit": "72ed7d6b4a2252a6245567908c32c4e8e8c226ea",
+      "commit": "3c9fd6a294b2d0338482f9a5d5772827d82cfa9d",
       "submodules": false
     },
     "libsodium": {
@@ -398,14 +399,14 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/Haivision/srt.git",
-      "commit": "98ac9998f9ba8db41e7118fa867180c1536d1b74",
+      "commit": "80e0bc48adb8dbc0d4d4635a65a08f31ebd20022",
       "submodules": true
     },
     "libssh": {
       "group": "library",
       "type": "git",
       "url": "https://gitlab.com/libssh/libssh-mirror.git",
-      "commit": "ae59cf0785d38132cef8937e2329bdf3b69e05eb",
+      "commit": "904cbd21a53928f8f687092c77de59f45410dcce",
       "submodules": false
     },
     "libudfread": {
@@ -419,7 +420,7 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/adah1972/libunibreak.git",
-      "commit": "ff24f284a567a006c183b3507b6c650d6ec68b94",
+      "commit": "32555542453f59101356ecbb8686f5e198f92b62",
       "submodules": false
     },
     "libuv": {
@@ -441,7 +442,7 @@
       "type": "git",
       "url": "https://github.com/intel/libvpl.git",
       "tag": "main",
-      "commit": "ec718e8ede859f16d29c3cdeba3a3025031bc83d",
+      "commit": "412c5cffe3022d5ebb8a955c3b30afe7bd2e3929",
       "submodules": false
     },
     "libvpx": {
@@ -449,7 +450,7 @@
       "type": "git",
       "url": "https://chromium.googlesource.com/webm/libvpx.git",
       "tag": "main",
-      "commit": "29b28a3eb546cbd98eedb3204f8e3fbe0675159c",
+      "commit": "d3335af9e8ec27395f66206be08e786e3de05e60",
       "submodules": false
     },
     "libwebp": {
@@ -457,21 +458,21 @@
       "type": "git",
       "url": "https://chromium.googlesource.com/webm/libwebp.git",
       "tag": "main",
-      "commit": "129bfbabbeabd361b7dc88cafaa73660c05d847a",
+      "commit": "e2299572fc50dfbb705ba376cdcdc019871568b6",
       "submodules": false
     },
     "libxml2": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/GNOME/libxml2.git",
-      "commit": "21c8223ac091b81d5914c52eb20b1b063e29cb92",
+      "commit": "febeb5c91fffeca92b84162d57a1832fe5a60b09",
       "submodules": false
     },
     "libzimg": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/sekrit-twc/zimg.git",
-      "commit": "e2e43d09afa50d1fbad391a7a61e789b1f036854",
+      "commit": "67e0603271c080e22c8429856dd4a8a56587e61e",
       "submodules": false
     },
     "libzvbi": {
@@ -487,7 +488,7 @@
       "type": "git",
       "url": "https://github.com/llvm/llvm-project.git",
       "tag": "release/23.x",
-      "commit": "f51e6963e4edfefbc23dad9b81e5c762f01de4b8",
+      "commit": "c47d7823685a0e7048795e0cd2d58ad35e454ee9",
       "submodules": false
     },
     "luajit": {
@@ -495,7 +496,7 @@
       "type": "git",
       "url": "https://github.com/openresty/luajit2.git",
       "tag": "v2.1-agentzh",
-      "commit": "2769af8852a4b32687dfdfc55040c4cb4e6a8417",
+      "commit": "a9381a0912c2423a51fb1986d2d6f19ca9e8daed",
       "submodules": false
     },
     "lzo": {
@@ -524,14 +525,14 @@
       "group": "toolchain",
       "type": "git",
       "url": "https://github.com/mingw-w64/mingw-w64.git",
-      "commit": "c44e6c37798cd20cdeccc508646dcf09ce5cd047",
+      "commit": "0022ef53eac33437b59605a5ddac00b7ea2becc2",
       "submodules": false
     },
     "mpv": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/mpv-player/mpv.git",
-      "commit": "d11ffba253def00b5172c4b8b47e6b2eb765cae1",
+      "commit": "bcde6b93cca4d128d84e1a60d1a6db2cd81c889e",
       "submodules": false
     },
     "mpv-packaging": {
@@ -545,21 +546,21 @@
       "group": "library",
       "type": "git",
       "url": "https://codeberg.org/ccxvii/mujs.git",
-      "commit": "e9090f1829b31d4d89ea2536a67ac39cf31dba68",
+      "commit": "21768ba7c0b7d82633c987a3f02c7e97eeec7919",
       "submodules": false
     },
     "nettle": {
       "group": "library",
       "type": "git",
       "url": "https://gitlab.com/shinchiro/nettle.git",
-      "commit": "970f99b8063351eaad2109ebc6b2a1829347241b",
+      "commit": "099374b3fd32a37285f2562c86ff97e1a7454397",
       "submodules": false
     },
     "nghttp2": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/nghttp2/nghttp2.git",
-      "commit": "7262774042b8f2cebfa2c80784e87f9d2d66e02a",
+      "commit": "d4f22e4bbc168b0aec60e948bb8690e6036ddbb2",
       "submodules": false
     },
     "nghttp3": {
@@ -567,7 +568,7 @@
       "type": "git",
       "url": "https://github.com/ngtcp2/nghttp3.git",
       "tag": "main",
-      "commit": "82ae0d1e74ff37b7f05a9e7bddcf954425a67a13",
+      "commit": "a1a435bf85dc1cf1f18d799ca81d1e75ac27b7a1",
       "submodules": true
     },
     "ngtcp2": {
@@ -575,7 +576,7 @@
       "type": "git",
       "url": "https://github.com/ngtcp2/ngtcp2.git",
       "tag": "main",
-      "commit": "9595a0dda7990b95cc2ff728d2524d7db0a8b7f3",
+      "commit": "e82176c8105490eeedb1ee1c805578d9ea867672",
       "submodules": false
     },
     "nvcodec-headers": {
@@ -596,14 +597,14 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/kcat/openal-soft.git",
-      "commit": "2a6c1a6a7fad78c0266cda5a4f1207f8f208bab7",
+      "commit": "cf441a6996e54f314db113fa46055ceb943326bd",
       "submodules": false
     },
     "openssl": {
       "group": "library",
       "type": "git",
       "url": "https://github.com/openssl/openssl.git",
-      "commit": "d59ec01038482b4b21f31e1658bbba31bfc851c4",
+      "commit": "2ae78da5c0ed3fc0c4d7d3f5231a1dba40744db3",
       "submodules": false
     },
     "opus": {
@@ -611,7 +612,7 @@
       "type": "git",
       "url": "https://github.com/xiph/opus.git",
       "tag": "main",
-      "commit": "316c675fa1c9982d76e9cdcba7231076f75047da",
+      "commit": "0145a6248c2171bb6c4e03fb54fe016b5123e37e",
       "submodules": true
     },
     "opus-dnn": {
@@ -655,7 +656,7 @@
       "type": "git",
       "url": "https://github.com/google/shaderc.git",
       "tag": "main",
-      "commit": "05814952134d09f8b54ae925afe578fc341cf6c1",
+      "commit": "4f0683ab2419ecbb9e18c9edfd4ffd70c2ba8cc6",
       "submodules": false
     },
     "speex": {
@@ -679,7 +680,7 @@
       "type": "git",
       "url": "https://github.com/KhronosGroup/SPIRV-Headers.git",
       "tag": "main",
-      "commit": "fb1379425b16e58dcbdda7be0f8604a7f5cdce78",
+      "commit": "6efe5ae6b7c6ad29da3f2cc3f164b9c3d72b78b1",
       "submodules": false
     },
     "spirv-tools": {
@@ -687,7 +688,7 @@
       "type": "git",
       "url": "https://github.com/KhronosGroup/SPIRV-Tools.git",
       "tag": "main",
-      "commit": "3c8fd35297315682906894621677f1b7003461ef",
+      "commit": "251c437ef506157c139f77f5525c02223bc78868",
       "submodules": false
     },
     "sqlite": {
@@ -702,7 +703,7 @@
       "type": "git",
       "url": "https://github.com/AOMediaCodec/SVT-AV1.git",
       "tag": "main",
-      "commit": "462771f87694e959cc1d3f9addde23d7015662e3",
+      "commit": "a41c5f28e2ddffefa438f233441d06dd4dcbbe0a",
       "submodules": false
     },
     "termcap": {
@@ -731,7 +732,7 @@
       "type": "git",
       "url": "https://github.com/vapoursynth/vapoursynth.git",
       "tag": "master",
-      "commit": "3b2c049876f6bebbcff7fd6f5256e9c912d75789",
+      "commit": "dfe97e09ee0dd76ba495635dbd776361ed66c273",
       "submodules": false
     },
     "vorbis": {
@@ -746,7 +747,7 @@
       "type": "git",
       "url": "https://github.com/KhronosGroup/Vulkan-Loader.git",
       "tag": "main",
-      "commit": "7acda38054d8f1d7cfb056d0acb77c41955e5ae7",
+      "commit": "41fb81bcf0e98a74100be22dbdcf1ca6063a3ec1",
       "submodules": false
     },
     "vulkan-header": {
@@ -754,7 +755,7 @@
       "type": "git",
       "url": "https://github.com/KhronosGroup/Vulkan-Headers.git",
       "tag": "main",
-      "commit": "d277a0a3cda9c682708c93279f0c72cd6b0ae3f3",
+      "commit": "88487f687f3100ebe1d3559a8a34d971ee85b977",
       "submodules": false
     },
     "x264": {
@@ -768,7 +769,7 @@
       "group": "library",
       "type": "git",
       "url": "https://github.com/Multicorewareinc/x265.git",
-      "commit": "a979800799e34ee400ef24fbb0a185d729f61c3f",
+      "commit": "9bb47b765b438f136364848fd4592fc692a8cf77",
       "submodules": false
     },
     "xvidcore": {
@@ -798,7 +799,7 @@
       "type": "git",
       "url": "https://github.com/zlib-ng/zlib-ng.git",
       "tag": "develop",
-      "commit": "6143f54aa1217432ab05108890a53f3c8fc73650",
+      "commit": "50e8935e9b85acbb394d8b33bae3b9ae5ea09535",
       "submodules": false
     },
     "zstd": {
@@ -806,7 +807,7 @@
       "type": "git",
       "url": "https://github.com/facebook/zstd.git",
       "tag": "dev",
-      "commit": "18e2fe4d13642bc7980e2dbf6242103e9eeee5f7",
+      "commit": "4dde8bf8c4461ca8fbfb734992b09fac8da43139",
       "submodules": false
     }
   }
