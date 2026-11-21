@@ -5,8 +5,9 @@ internal sealed class RecipeFixture : IDisposable
 {
     public string Dir { get; } = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "matinee recipe " + Guid.NewGuid().ToString("N"))).FullName;
 
-    public RecipeFixture()
+    public RecipeFixture(bool withDefaults = true)
     {
+        if (!withDefaults) return;
         Write("packages/libass.cmake", """
             ExternalProject_Add(libass
                 DEPENDS harfbuzz
