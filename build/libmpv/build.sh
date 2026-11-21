@@ -47,6 +47,27 @@ log() { printf '\n== %s ==\n' "$*"; }
 # Network steps get three tries: one dropped connection should not end a multi-hour run.
 retry() { local i; for i in 1 2 3; do "$@" && return 0; sleep $((i * 10)); done; return 1; }
 
+# Puts every fetched git source whose recipe patch step isn't done (an interrupted or failed run) back on exactly its
+# pinned commit, so the patch step applies the recipe's patches once, to the pin. Its HEAD stamp is set to the pin too,
+# which is what the recipe's reset_head.sh compares against.
+settle_sources() {
+    local dir name commit stamps
+    [ -d "$WORK/src" ] || return 0
+    for dir in "$WORK"/src/*/; do
+        name=$(basename "$dir")
+        [ -d "$dir/.git" ] || continue
+        commit=$(jq -r --arg n "$name" '.packages[$n].commit // empty' "$PINS")
+        stamps=$WORK/build/packages/$name-prefix/src/$name-stamp
+        [ -n "$commit" ] && [ -d "$stamps" ] || continue
+        [ -f "$stamps/$name-patch" ] && continue
+        git -C "$dir" am --abort 2> /dev/null || true
+        git -C "$dir" reset -q --hard "$commit"
+        git -C "$dir" clean -q -fdx
+        echo "$commit" > "$stamps/HEAD"
+        echo "reset $name to its pin"
+    done
+}
+
 # The build tool runs from a copy, so its obj/ and bin/ never mix with a Windows checkout's (the repo may be /mnt/d/...).
 tool() {
     local copy=$WORK/tool
@@ -105,8 +126,10 @@ case $mode in
 
         start=$(date +%s)
         log "toolchain"
+        settle_sources
         retry ninja -C "$WORK/build" gcc # resumes where it stopped; the clones inside it can drop a connection
         log "mpv"
+        settle_sources
         retry ninja -C "$WORK/build" mpv
         log "built in $(( ($(date +%s) - start) / 60 )) minutes"
 
