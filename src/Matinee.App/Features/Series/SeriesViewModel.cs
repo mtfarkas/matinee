@@ -12,6 +12,7 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
     : ServerPageViewModel(context), ICardActions
 {
     private Task<IReadOnlyList<MediaItem>>? _episodes;
+    private IReadOnlyList<MediaItem> _seasons = [];
 
     public MediaItem Series { get; } = series;
 
@@ -65,6 +66,7 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
         OnPropertyChanged(nameof(Backdrop));
         Meta = string.Join(" · ", new[] { Details.Year?.ToString(), string.Join(", ", Details.Genres) }.Where(p => !string.IsNullOrEmpty(p)));
 
+        _seasons = seasons;
         Seasons.Clear();
         foreach (var season in seasons) Seasons.Add(new MediaCardViewModel(season, CardShape.Poster, this));
         SeasonCount = seasons.Count == 1 ? "1 season" : $"{seasons.Count} seasons";
@@ -82,7 +84,8 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
 
     void ICardActions.Open(MediaItem item)
     {
-        if (item.Kind == MediaItemKind.Season) shell.Pages.Push(new SeasonViewModel(item, Context, shell, GetEpisodesAsync, Series));
+        if (item.Kind == MediaItemKind.Season) shell.Pages.Push(new SeasonViewModel(item, Context, shell, GetEpisodesAsync, Series,
+                _ => Task.FromResult<IReadOnlyList<MediaItem>>(_seasons)));
         else shell.Open(item);
     }
 

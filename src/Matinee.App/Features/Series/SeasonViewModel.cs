@@ -14,7 +14,8 @@ public sealed partial class SeasonViewModel(
     ShellContext context,
     ShellViewModel shell,
     Func<CancellationToken, Task<IReadOnlyList<MediaItem>>> seriesEpisodes,
-    MediaItem? series = null) : ServerPageViewModel(context)
+    MediaItem? series = null,
+    Func<CancellationToken, Task<IReadOnlyList<MediaItem>>>? seriesSeasons = null) : ServerPageViewModel(context), ICardActions
 {
     public MediaItem Season { get; } = season;
 
@@ -46,7 +47,26 @@ public sealed partial class SeasonViewModel(
 
     public ObservableCollection<MediaCardViewModel> Episodes { get; } = [];
 
-    protected override IEnumerable<MediaCardViewModel> Cards => Episodes;
+    /// <summary>Every season of the show, as a row on the page; the current one is marked and scrolled to.</summary>
+    public ObservableCollection<MediaCardViewModel> SiblingSeasons { get; } = [];
+
+    [ObservableProperty]
+    public partial int? CurrentSeasonIndex { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasSiblingSeasons { get; private set; }
+
+    protected override IEnumerable<MediaCardViewModel> Cards => Episodes.Concat(SiblingSeasons);
+
+    void ICardActions.Open(MediaItem item)
+    {
+        if (item.Kind == MediaItemKind.Season) shell.Pages.Push(new SeasonViewModel(item, Context, shell, seriesEpisodes, series, seriesSeasons));
+        else shell.Open(item);
+    }
+
+    Task ICardActions.PlayAsync(MediaItem item) => shell.PlayAsync(item);
+    Task ICardActions.SetPlayedAsync(MediaItem item, bool played) => shell.SetPlayedAsync(item, played);
+    Task ICardActions.SetFavoriteAsync(MediaItem item, bool favorite) => shell.SetFavoriteAsync(item, favorite);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNextToWatch))]
@@ -60,11 +80,8 @@ public sealed partial class SeasonViewModel(
 
     protected override async Task LoadAsync(CancellationToken ct)
     {
-        var episodes = (await seriesEpisodes(ct))
-            .Where(e => e.SeasonNumber == Season.SeasonNumber)
-            .OrderBy(e => e.EpisodeNumber is null)
-            .ThenBy(e => e.EpisodeNumber)
-            .ToList();
+        var allEpisodes = await seriesEpisodes(ct);
+        var episodes = SeasonEpisodes.Order(allEpisodes.Where(e => e.SeasonNumber == Season.SeasonNumber));
 
         Episodes.Clear();
         foreach (var episode in episodes)
@@ -73,6 +90,43 @@ public sealed partial class SeasonViewModel(
         }
         NextToWatch = episodes.FirstOrDefault(e => !e.Played);
         HasNoEpisodes = episodes.Count == 0;
+
+        await FillSiblingSeasonsAsync(allEpisodes, ct);
+    }
+
+    /// <summary>The seasons row is extra: any failure other than cancelling the page's load just hides it.</summary>
+    private async Task FillSiblingSeasonsAsync(IReadOnlyList<MediaItem> allEpisodes, CancellationToken ct)
+    {
+        SiblingSeasons.Clear();
+        CurrentSeasonIndex = null;
+        HasSiblingSeasons = false;
+        try
+        {
+            IReadOnlyList<MediaItem> seasons;
+            if (seriesSeasons is not null) seasons = await seriesSeasons(ct);
+            else if (Season.SeriesId is { } seriesId) seasons = await Server.GetSeasonsAsync(seriesId, ct);
+            else return;
+
+            foreach (var other in seasons)
+            {
+                var count = allEpisodes.Count(e => e.SeasonNumber == other.SeasonNumber);
+                SiblingSeasons.Add(new MediaCardViewModel(other, CardShape.Poster, this, Labels.EpisodeCount(count),
+                    isCurrent: other.Id == Season.Id));
+            }
+            HasSiblingSeasons = SiblingSeasons.Count >= 2;
+            var current = seasons.ToList().FindIndex(x => x.Id == Season.Id);
+            CurrentSeasonIndex = current >= 0 ? current : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            SiblingSeasons.Clear();
+            CurrentSeasonIndex = null;
+            HasSiblingSeasons = false;
+        }
     }
 
     [RelayCommand(CanExecute = nameof(HasNextToWatch))]
