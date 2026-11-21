@@ -6,13 +6,15 @@ namespace Matinee.Build;
 /// <param name="AssetsDir">Takes the assets from a local folder instead of downloading them.</param>
 /// <param name="DownloadBase">Where release assets are served over HTTPS (tests point it at a local server).</param>
 /// <param name="GhPath">The gh executable; null looks for gh on PATH.</param>
+/// <param name="WithSources">Also fetch the libmpv source archives into lib/mpv/source/ (nothing in the build needs them).</param>
 internal sealed record FetchOptions(
     string Platform,
     string Manifest,
     string Root,
     string? AssetsDir = null,
     string DownloadBase = "https://github.com",
-    string? GhPath = null);
+    string? GhPath = null,
+    bool WithSources = false);
 
 /// <summary>
 /// Fetches the pinned build dependencies (libmpv and its source archives) into lib/. For the chosen platform, every file
@@ -93,12 +95,27 @@ internal static class FetchDeps
             return cached;
         }
 
-        foreach (var file in pin.Files)
+        foreach (var file in options.WithSources ? pin.Files : [])
         {
             var to = Target(file.To);
             if (Files.IsPinned(to, file.Sha256)) continue;
             Files.Install(await GetAsset(file.Name, file.Sha256), to);
             log.WriteLine($"fetched {file.To}");
+        }
+
+        if (options.WithSources && pin.Sources is { } sources)
+        {
+            // The manifest is pinned by hash in deps.json; every archive it lists is checked against it.
+            var manifest = await GetAsset(sources.Manifest, sources.Sha256);
+            foreach (var line in File.ReadAllLines(manifest).Where(l => l.Length > 0))
+            {
+                var parts = line.Split("  ", 2);
+                if (parts.Length != 2 || parts[0].Length != 64) throw new BuildFailure($"{sources.Manifest}: bad line '{line}'");
+                var to = Target($"lib/mpv/source/{parts[1]}");
+                if (Files.IsPinned(to, parts[0])) continue;
+                Files.Install(await GetAsset(parts[1], parts[0]), to);
+                log.WriteLine($"fetched lib/mpv/source/{parts[1]}");
+            }
         }
 
         foreach (var archive in pin.Archives)

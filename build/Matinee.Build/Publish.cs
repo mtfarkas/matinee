@@ -10,8 +10,8 @@ namespace Matinee.Build;
 /// the exe and a matinee-files.txt listing everything) and its zip, whose files sit under a top-level Matinee/ folder. Writes
 /// artifacts/publish/Matinee/ and artifacts/Matinee-&lt;version&gt;-win-x64.zip, then checks the result: the exe and the
 /// pinned libmpv are there, no debug symbols or diagnostics files, the GPL text is included, every shipped third-party
-/// DLL has a notice, and the libmpv source copy for this build is kept (see THIRD-PARTY-NOTICES.md).
-/// The libmpv hash and the source archive names come from build/deps.json, the single pin.
+/// DLL has a notice. The libmpv source isn't needed here: it lives in the deps release the package's libmpv comes from.
+/// The libmpv hash comes from build/deps.json, the single pin.
 /// </summary>
 internal static class Publish
 {
@@ -39,7 +39,6 @@ internal static class Publish
         var pin = DepsManifest.Load(manifestPath).Pin(platform, manifestPath);
         var pinnedLibmpvSha256 = pin.Archives.SelectMany(a => a.Extract)
             .Single(e => e.To.EndsWith("/libmpv-2.dll", StringComparison.Ordinal)).Sha256;
-        var sourceArchives = pin.Files.Where(f => f.To.StartsWith("lib/mpv/source/", StringComparison.Ordinal)).Select(f => f.Name).ToList();
 
         var appProject = Path.Combine(repo, "src", "Matinee.App", "Matinee.App.csproj");
         var version = XDocument.Load(appProject).Descendants("Version").Select(v => v.Value.Trim()).FirstOrDefault(v => v.Length > 0)
@@ -98,15 +97,6 @@ internal static class Publish
         }
         if (!Directory.Exists(Path.Combine(output, "licenses"))) throw new BuildFailure("the licenses folder is missing from the package");
 
-        var mpvDir = Capture("dotnet", ["msbuild", Path.Combine(repo, "src", "Matinee.Mpv", "Matinee.Mpv.csproj"), "-getProperty:MpvDir"]);
-        if (mpvDir.Length == 0) throw new BuildFailure("could not read MpvDir from src/Matinee.Mpv");
-        var sourceDir = Path.Combine(mpvDir, "source");
-        foreach (var archive in sourceArchives)
-        {
-            if (!File.Exists(Path.Combine(sourceDir, archive)))
-                throw new BuildFailure($"Keep the libmpv source for this build next to the release: {archive} is missing from {sourceDir} (see THIRD-PARTY-NOTICES.md)");
-        }
-
         var zip = Path.Combine(repo, "artifacts", $"Matinee-{version}-{platform}.zip");
         if (File.Exists(zip)) File.Delete(zip);
         // Last of all, after every copy, so the list names everything that ships.
@@ -127,16 +117,6 @@ internal static class Publish
         using var process = Process.Start(Start(file, args, redirect: false))!;
         process.WaitForExit();
         if (process.ExitCode != 0) throw new BuildFailure($"{file} {args[0]} exited with {process.ExitCode}");
-    }
-
-    private static string Capture(string file, string[] args)
-    {
-        using var process = Process.Start(Start(file, args, redirect: true))!;
-        var stderr = process.StandardError.ReadToEndAsync();
-        var stdout = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode != 0) throw new BuildFailure($"{file} {args[0]} exited with {process.ExitCode}: {stderr.Result}");
-        return stdout.Trim();
     }
 
     private static ProcessStartInfo Start(string file, string[] args, bool redirect)
