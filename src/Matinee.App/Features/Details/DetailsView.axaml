@@ -3,6 +3,7 @@
              xmlns:vm="using:Matinee.App.Features.Details"
              xmlns:img="using:Matinee.App.Images"
              xmlns:shell="using:Matinee.App.Features.Shell"
+             xmlns:cards="using:Matinee.App.Features.Cards"
              xmlns:core="using:Matinee.Core"
              x:Class="Matinee.App.Features.Details.DetailsView"
              x:DataType="vm:DetailsViewModel">
@@ -92,6 +93,17 @@
           </Grid>
 
           <TextBlock Text="{Binding Details.Overview}" TextWrapping="Wrap" Classes="muted" />
+        </StackPanel>
+
+        <!-- Episodes: the rest of the season, opened scrolled to this one. -->
+        <StackPanel Margin="40,0,0,40" Spacing="12" IsVisible="{Binding HasSeasonEpisodes}">
+          <TextBlock Classes="title" Text="{Binding SeasonRowTitle}" />
+          <cards:CardRow ItemsSource="{Binding SeasonEpisodes}" ItemWidth="320" ImageHeight="180"
+                         FocusIndex="{Binding CurrentEpisodeIndex}">
+            <cards:CardRow.ItemTemplate>
+              <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:EpisodeRowCard /></DataTemplate>
+            </cards:CardRow.ItemTemplate>
+          </cards:CardRow>
         </StackPanel>
       </StackPanel>
     </ScrollViewer>

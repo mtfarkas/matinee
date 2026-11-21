@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.Input;
 using Matinee.App.Features.Shell;
 using Matinee.App.Formatting;
 using Matinee.Core;
+using Matinee.App.Features.Cards;
+using Matinee.App.Features.Series;
 using Matinee.Core.Playback;
 
 namespace Matinee.App.Features.Details;
@@ -17,10 +19,10 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 {
     private PlaybackSource? _source;
 
-    private readonly Cards.ICardActions? _actions;
+    private readonly ICardActions? _actions;
     private readonly ShellViewModel? _shell;
 
-    public DetailsViewModel(MediaItem item, ShellContext context, Cards.ICardActions? actions = null, ShellViewModel? shell = null)
+    public DetailsViewModel(MediaItem item, ShellContext context, ICardActions? actions = null, ShellViewModel? shell = null)
         : base(context)
     {
         Item = item;
@@ -103,6 +105,65 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
     /// <summary>The fill of <see cref="PartOf"/> started by the last load, if any (tests await it).</summary>
     internal Task? PendingPartOf { get; private set; }
 
+    /// <summary>Episodes: every episode of this season in order, as a row; this one is marked and scrolled to.</summary>
+    public ObservableCollection<MediaCardViewModel> SeasonEpisodes { get; } = [];
+
+    [ObservableProperty]
+    public partial int? CurrentEpisodeIndex { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasSeasonEpisodes { get; private set; }
+
+    public string SeasonRowTitle => SeasonLabel ?? "Episodes";
+
+    protected override IEnumerable<MediaCardViewModel> Cards => SeasonEpisodes;
+
+    /// <summary>The fill of <see cref="SeasonEpisodes"/> started by the last load, if any (tests await it).</summary>
+    internal Task? PendingSiblings { get; private set; }
+
+    /// <summary>Opening this page's own card does nothing; everything else goes to the page's actions.</summary>
+    private sealed class SiblingActions(DetailsViewModel page, ICardActions inner) : ICardActions
+    {
+        public void Open(MediaItem item)
+        {
+            if (item.Id != page.Item.Id) inner.Open(item);
+        }
+
+        public Task PlayAsync(MediaItem item) => inner.PlayAsync(item);
+        public Task SetPlayedAsync(MediaItem item, bool played) => inner.SetPlayedAsync(item, played);
+        public Task SetFavoriteAsync(MediaItem item, bool favorite) => inner.SetFavoriteAsync(item, favorite);
+    }
+
+    /// <summary>The row is extra: a failure other than cancelling the load just hides it. An expired login still
+    /// reaches the session guard (the fill runs outside the page's own guarded load).</summary>
+    private async Task FillSiblingsAsync(ICardActions actions, string seriesId, CancellationToken ct)
+    {
+        try
+        {
+            var all = await Server.GetEpisodesAsync(seriesId, ct);
+            var inSeason = all.Where(e => Item.SeasonId is not null && e.SeasonId is not null
+                ? e.SeasonId == Item.SeasonId
+                : e.SeasonNumber == Item.SeasonNumber);
+            var ordered = Features.Series.SeasonEpisodes.Order(inSeason);
+            SeasonEpisodes.Clear();
+            foreach (var e in ordered)
+                SeasonEpisodes.Add(new MediaCardViewModel(e, CardShape.Landscape, actions, title: Labels.CodeAndName(e), isCurrent: e.Id == Item.Id));
+            var current = ordered.ToList().FindIndex(e => e.Id == Item.Id);
+            HasSeasonEpisodes = SeasonEpisodes.Count >= 2;
+            CurrentEpisodeIndex = current >= 0 ? current : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception e) when (e is not Jellyfin.AuthExpiredException)
+        {
+            SeasonEpisodes.Clear();
+            CurrentEpisodeIndex = null;
+            HasSeasonEpisodes = false;
+        }
+    }
+
     [RelayCommand]
     private void OpenCollection(MediaItem collection) => _actions?.Open(collection);
 
@@ -111,12 +172,16 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 
     protected override async Task LoadAsync(CancellationToken ct)
     {
+        PendingSiblings = null;
+        SeasonEpisodes.Clear();
+        CurrentEpisodeIndex = null;
+        HasSeasonEpisodes = false;
         var details = await Server.GetItemDetailsAsync(Item.Id, ct);
         Details = details;
         Item = details.Item;
         UserState.Reset(Item);
         foreach (var name in new[] { nameof(Title), nameof(Subtitle), nameof(SeriesName), nameof(SeasonLabel), nameof(EpisodeCode),
-                     nameof(HasEpisodeCode), nameof(HasSeriesLink), nameof(HasSeasonLink), nameof(PlainSubtitle) })
+                     nameof(HasEpisodeCode), nameof(SeasonRowTitle), nameof(HasSeriesLink), nameof(HasSeasonLink), nameof(PlainSubtitle) })
             OnPropertyChanged(name);
         _source = details.Source;
         OnPropertyChanged(nameof(Backdrop));
@@ -131,6 +196,8 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 
         if (Item.Kind == MediaItemKind.Movie)
             PendingPartOf = CollectionLinks.FillAsync(Context, Item.Id, PartOf, () => OnPropertyChanged(nameof(HasPartOf)), ct);
+        if (IsEpisode && Item.SeriesId is { } seriesId && _actions is { } actions)
+            PendingSiblings = Context.Guard.RunAsync(() => FillSiblingsAsync(new SiblingActions(this, actions), seriesId, ct));
 
         CanPlay = _source is not null;
         UnplayableMessage = CanPlay ? null : "This item has no playable file.";

@@ -79,4 +79,33 @@ public sealed class DetailsViewTests : IDisposable
         Assert.All(links, l => Assert.True(l.Bounds.Width <= 400, $"link is {l.Bounds.Width} wide"));
         window.Close();
     }
+
+    private sealed class NoActions : Matinee.App.Features.Cards.ICardActions
+    {
+        public void Open(MediaItem item) { }
+        public Task PlayAsync(MediaItem item) => Task.CompletedTask;
+        public Task SetPlayedAsync(MediaItem item, bool played) => Task.CompletedTask;
+        public Task SetFavoriteAsync(MediaItem item, bool favorite) => Task.CompletedTask;
+    }
+
+    [AvaloniaFact]
+    public async Task EpisodeRowStartsAtCurrentEpisode()
+    {
+        MediaItem Ep(int n) => new($"e{n}", $"Episode {n}", MediaItemKind.Episode, "s1", "Show", 1, n, null, null, false,
+            SeasonId: "season-1", SeasonName: "Season 1");
+        _f.Server.Episodes = _ => Enumerable.Range(1, 30).Select(Ep).ToList();
+        var item = Ep(12);
+        _f.Server.Details = _ => new MediaItemDetails(item, null, null, [], null, null);
+        var page = new DetailsViewModel(item, _f.Context, new NoActions());
+        await page.OnNavigatedToAsync(CancellationToken.None);
+        await page.PendingSiblings!;
+
+        var window = new Window { Width = 1200, Height = 900, Content = new DetailsView { DataContext = page } };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var row = window.GetVisualDescendants().OfType<Matinee.App.Features.Cards.CardRow>().Single();
+        Assert.Equal(11 * 336, row.Scroller.Offset.X);
+        window.Close();
+    }
 }

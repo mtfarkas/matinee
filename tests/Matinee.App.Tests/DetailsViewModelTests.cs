@@ -348,4 +348,101 @@ public sealed class DetailsViewModelTests : IDisposable
         Assert.Same(details, shell.Pages.Current);
         Assert.Contains("This season is no longer on the server.", _f.Notices);
     }
+
+    // --- episodes row ---
+
+    private sealed class RecordingActions : Matinee.App.Features.Cards.ICardActions
+    {
+        public List<string> Opened { get; } = [];
+        public void Open(MediaItem item) => Opened.Add(item.Id);
+        public Task PlayAsync(MediaItem item) => Task.CompletedTask;
+        public Task SetPlayedAsync(MediaItem item, bool played) => Task.CompletedTask;
+        public Task SetFavoriteAsync(MediaItem item, bool favorite) => Task.CompletedTask;
+    }
+
+    private static MediaItem Ep(string id, string name, int? season, int? number, string? seasonId = null) =>
+        new(id, name, MediaItemKind.Episode, "s1", "Show", season, number, null, null, false,
+            SeasonId: seasonId, SeasonName: seasonId is null ? null : $"Season {season}");
+
+    private async Task<DetailsViewModel> EpisodePage(MediaItem current, RecordingActions? actions = null)
+    {
+        _f.Server.Details = _ => new MediaItemDetails(current, null, null, [], null, Source(current.Id));
+        var vm = new DetailsViewModel(current, _f.Context, actions ?? new RecordingActions(), new ShellViewModel(_f.Context));
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        if (vm.PendingSiblings is { } p) await p;
+        return vm;
+    }
+
+    [Fact]
+    public async Task EpisodePageListsItsSeasonInOrder()
+    {
+        _f.Server.Episodes = _ =>
+        [
+            Ep("a", "A", 1, 1, "season-1"), Ep("c", "C", 2, 2, "season-2"), Ep("b", "B", 2, 1, "season-2"),
+            Ep("n", "Extra", 2, null, "season-2"), Ep("d", "D", 3, 1, "season-3"),
+        ];
+        var vm = await EpisodePage(Ep("c", "C", 2, 2, "season-2"));
+
+        Assert.Equal(["S2 E1 · B", "S2 E2 · C", "Extra"], vm.SeasonEpisodes.Select(c => c.Title));
+        Assert.Equal(1, vm.CurrentEpisodeIndex);
+        Assert.Equal(["C"], vm.SeasonEpisodes.Where(c => c.IsCurrent).Select(c => c.Item.Name));
+        Assert.True(vm.HasSeasonEpisodes);
+        Assert.Equal(vm.SeasonLabel, vm.SeasonRowTitle);
+    }
+
+    [Fact]
+    public async Task EpisodesWithoutSeasonIdMatchByNumber()
+    {
+        _f.Server.Episodes = _ => [Ep("a", "A", 1, 1), Ep("c", "C", 2, 2), Ep("b", "B", 2, 1), Ep("d", "D", 3, 1)];
+        var vm = await EpisodePage(Ep("c", "C", 2, 2));
+
+        Assert.Equal(["S2 E1 · B", "S2 E2 · C"], vm.SeasonEpisodes.Select(c => c.Title));
+        Assert.Equal(1, vm.CurrentEpisodeIndex);
+        Assert.Equal("Episodes", vm.SeasonRowTitle);
+    }
+
+    [Fact]
+    public async Task EpisodesFetchFailureHidesRowOnly()
+    {
+        _f.Server.Throws["GetEpisodesAsync"] = new HttpRequestException("down");
+        var vm = await EpisodePage(Ep("c", "C", 2, 2, "season-2"));
+
+        Assert.Null(vm.ErrorMessage);
+        Assert.True(vm.CanPlay);
+        Assert.False(vm.HasSeasonEpisodes);
+        Assert.Empty(vm.SeasonEpisodes);
+    }
+
+    [Fact]
+    public async Task EpisodesAuthExpiredGoesToLogin()
+    {
+        _f.Server.Throws["GetEpisodesAsync"] = new Matinee.Jellyfin.AuthExpiredException();
+        await EpisodePage(Ep("c", "C", 2, 2, "season-2"));
+
+        Assert.Equal(1, _f.Root.LoginShown);
+    }
+
+    [Fact]
+    public async Task MoviesHaveNoEpisodeRow()
+    {
+        _f.Server.Details = _ => new MediaItemDetails(Movie(), null, null, [], null, Source("movie-1"));
+        var vm = new DetailsViewModel(Movie(), _f.Context, new RecordingActions(), new ShellViewModel(_f.Context));
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+
+        Assert.Null(vm.PendingSiblings);
+        Assert.DoesNotContain(_f.Server.Calls, c => c.StartsWith("GetEpisodesAsync"));
+    }
+
+    [Fact]
+    public async Task OpeningTheCurrentEpisodeCardDoesNothingElseOpens()
+    {
+        _f.Server.Episodes = _ => [Ep("b", "B", 2, 1), Ep("c", "C", 2, 2)];
+        var actions = new RecordingActions();
+        var vm = await EpisodePage(Ep("c", "C", 2, 2), actions);
+
+        vm.SeasonEpisodes[1].OpenCommand.Execute(null);
+        Assert.Empty(actions.Opened);
+        vm.SeasonEpisodes[0].OpenCommand.Execute(null);
+        Assert.Equal(["b"], actions.Opened);
+    }
 }
