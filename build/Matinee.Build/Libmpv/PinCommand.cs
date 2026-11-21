@@ -98,7 +98,24 @@ internal sealed class GitRemote : IGitRemote
         }
     }
 
+    /// <summary>Runs git, retrying twice: pinning makes a few hundred requests to GitHub, and one dropped connection
+    /// shouldn't fail the whole run.</summary>
     private static string Git(params string[] args)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return GitOnce(args);
+            }
+            catch (BuildFailure) when (attempt < 3)
+            {
+                Thread.Sleep(TimeSpan.FromSeconds(10 * attempt));
+            }
+        }
+    }
+
+    private static string GitOnce(params string[] args)
     {
         var start = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in args) start.ArgumentList.Add(a);
@@ -113,7 +130,34 @@ internal sealed class GitRemote : IGitRemote
 
 internal sealed class HttpDownloader : IDownloader, IDisposable
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(15) };
+    // Some mirrors (ftp.gnu.org) refuse requests without a User-Agent. Addresses are tried IPv4 first, then each in
+    // turn: build machines (WSL, CI) often resolve IPv6 addresses they have no route to.
+    private readonly HttpClient _http = new(new SocketsHttpHandler { ConnectCallback = ConnectAsync })
+    {
+        Timeout = TimeSpan.FromMinutes(15),
+        DefaultRequestHeaders = { { "User-Agent", "matinee-build" } },
+    };
+
+    private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken ct)
+    {
+        var addresses = await System.Net.Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, ct).ConfigureAwait(false);
+        Exception? last = null;
+        foreach (var address in addresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1))
+        {
+            var socket = new System.Net.Sockets.Socket(address.AddressFamily, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await socket.ConnectAsync(address, context.DnsEndPoint.Port, ct).ConfigureAwait(false);
+                return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+            }
+            catch (System.Net.Sockets.SocketException e)
+            {
+                socket.Dispose();
+                last = e;
+            }
+        }
+        throw last ?? new IOException($"no address for {context.DnsEndPoint.Host}");
+    }
 
     public async Task<string> Sha256Async(string url)
     {
