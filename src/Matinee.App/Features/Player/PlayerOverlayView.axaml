@@ -134,7 +134,8 @@
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="episodes">
               <ScrollViewer x:Name="EpisodesScroll" MaxHeight="480" Width="460" HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding EpisodeMenu}">
+                <!-- Right gutter: the scroll bar draws over the content, so keep the rows clear of it. -->
+                <ItemsControl ItemsSource="{Binding EpisodeMenu}" Margin="0,0,14,0">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="p:SeasonGroup">
                       <Expander Classes="season" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
