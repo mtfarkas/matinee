@@ -19,6 +19,9 @@
     <Style Selector="Button.player Path.icon">
       <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
     </Style>
+    <Style Selector="Button.player.pinned Path.icon">
+      <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="Button.accent, Button.plain">
       <Setter Property="Focusable" Value="False" />
     </Style>
@@ -82,6 +85,10 @@
         <TextBlock Classes="caption" Text="{Binding Subtitle}" IsVisible="{Binding Subtitle, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,14" Spacing="4" VerticalAlignment="Top">
+        <Button Classes="player" Classes.pinned="{Binding IsPinned}" Command="{Binding TogglePinCommand}"
+                ToolTip.Tip="Keep on top" IsVisible="{Binding !IsFullscreen}">
+          <Path Classes="icon" Data="{StaticResource IconPin}" />
+        </Button>
         <Button x:Name="EpisodesButton" Classes="player" ToolTip.Tip="Episodes" IsVisible="{Binding IsEpisode}">
           <Path Classes="icon" Data="{StaticResource IconEpisodes}" />
           <Button.Flyout>

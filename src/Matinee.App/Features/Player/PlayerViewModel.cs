@@ -85,6 +85,8 @@ public sealed partial class PlayerViewModel : ObservableObject
     public partial bool HasNextEpisode { get; private set; }
     [ObservableProperty] public partial bool ControlsVisible { get; private set; } = true;
     [ObservableProperty] public partial bool IsFullscreen { get; set; }
+    /// <summary>Keep the window above other windows while this player is open (not remembered).</summary>
+    [ObservableProperty] public partial bool IsPinned { get; set; }
     [ObservableProperty] public partial bool IsMenuOpen { get; set; }
     [ObservableProperty] public partial bool IsPointerOverControls { get; set; }
 
@@ -234,6 +236,9 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     [RelayCommand]
     private void ToggleFullscreen() => IsFullscreen = !IsFullscreen;
+
+    [RelayCommand]
+    private void TogglePin() => IsPinned = !IsPinned;
 
     [RelayCommand]
     private void Skip() => _session?.Skip();
