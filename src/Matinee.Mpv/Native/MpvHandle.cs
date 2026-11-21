@@ -143,6 +143,40 @@ public sealed unsafe class MpvHandle : IDisposable
         }
     }
 
+    /// <summary>Reads a property as a node; null unless it's an array of maps whose values are all strings (such as
+    /// <c>decoder-list</c>).</summary>
+    public IReadOnlyList<IReadOnlyDictionary<string, string>>? GetMapList(string name)
+    {
+        MpvNative.Node node;
+        fixed (byte* n = Utf8(name))
+        {
+            if (MpvNative.mpv_get_property(Ctx, n, MpvFormat.Node, &node) < 0) return null;
+        }
+        try
+        {
+            if (node.Format != MpvNative.FormatNodeArray || node.List is null) return null;
+            var result = new List<IReadOnlyDictionary<string, string>>(node.List->Num);
+            for (var i = 0; i < node.List->Num; i++)
+            {
+                var item = node.List->Values[i];
+                if (item.Format != MpvNative.FormatNodeMap || item.List is null) return null;
+                var map = new Dictionary<string, string>(item.List->Num, StringComparer.Ordinal);
+                for (var j = 0; j < item.List->Num; j++)
+                {
+                    var value = item.List->Values[j];
+                    if (value.Format != MpvFormat.String) return null;
+                    map[Marshal.PtrToStringUTF8((nint)item.List->Keys[j]) ?? ""] = Marshal.PtrToStringUTF8((nint)value.String) ?? "";
+                }
+                result.Add(map);
+            }
+            return result;
+        }
+        finally
+        {
+            MpvNative.mpv_free_node_contents(&node);
+        }
+    }
+
     public void Observe(ulong id, string name, MpvFormat format)
     {
         fixed (byte* n = Utf8(name))

@@ -5,7 +5,7 @@ namespace Matinee.Core.Tests;
 public sealed class AccountStoreTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "matinee-tests", Guid.NewGuid().ToString("N"));
-    private static readonly SavedAccount Account = new(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate");
+    private static readonly SavedAccount Account = new(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex");
 
     public void Dispose()
     {

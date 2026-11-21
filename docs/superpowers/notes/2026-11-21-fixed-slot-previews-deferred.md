@@ -1,5 +1,8 @@
 # Fixed-slot previews (plan 11): deferred findings
 
+**Public-release triage (approved 2026-11-21, `2026-11-20-public-release-prep-deferred.md`):** fix item 6 before going
+public (with the updater fixes, in their own plan and PR); the other six are fine for public.
+
 **Status 2026-11-21:** all seven open. None breaks normal use. The owner's manual checks of the Release build all
 passed on 2026-11-21.
 

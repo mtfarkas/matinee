@@ -1,5 +1,8 @@
 # Self-updater — deferred items
 
+**Public-release triage (approved 2026-11-21, `2026-11-20-public-release-prep-deferred.md`):** fix before going public:
+8, 14, 19 and 53 (their own plan and PR). Every other open item is fine for public, with the reason given there.
+
 **Status:** open: 1, 4, 6–9, 11, 13–22, 24–54, 56–58, 60, 69 and 71 (70 done in `f21c4d6`; 3 and 59's CI first
 runs done on PR #15's CI) (55, 72 and 73 done in `b37d381`; the owner's
 manual run, item 59, passed in full on 2026-11-20, and item 15 has two small checks left; build prerequisites

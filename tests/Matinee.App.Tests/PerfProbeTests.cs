@@ -38,7 +38,7 @@ public sealed class PerfProbeTests : IDisposable
     {
         StartupTrace.Reset(); // not left "already raised" by another test, which would hide a Home marked despite failing
         await new AccountStore(_dir.Path).SaveAsync(
-            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+            new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), CancellationToken.None);
         var http = new DownServer();
         var services = AppServices.Create(new AppEnvironment(_dir.Path, new InMemorySecretStore("tok-abc"), http, http, TimeProvider.System));
         var window = new MainWindow { DataContext = services.Root };

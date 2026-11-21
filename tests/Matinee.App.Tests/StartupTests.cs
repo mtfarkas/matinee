@@ -46,17 +46,17 @@ public sealed class StartupTests : IDisposable
         var services = Create(secrets, http);
         var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
         http.EnqueueOk("""{"ServerName":"Pi","Version":"10.10.3"}""").EnqueueOk("false")
-            .EnqueueOk("""{"User":{"Id":"user-1","Name":"mate"},"AccessToken":"tok-abc"}""");
+            .EnqueueOk("""{"User":{"Id":"user-1","Name":"alex"},"AccessToken":"tok-abc"}""");
 
-        login.ServerAddress = "pi.local:8096";
+        login.ServerAddress = "jellyfin.example.com:8096";
         await login.ConnectCommand.ExecuteAsync(null);
-        login.Username = "mate";
+        login.Username = "alex";
         login.Password = "pw";
         await login.SignInCommand.ExecuteAsync(null);
 
         Assert.Equal(RootScreen.Shell, services.Root.Screen);
         Assert.Equal("tok-abc", secrets.Token);
-        Assert.Equal(new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), new AccountStore(_dir.Path).Load());
+        Assert.Equal(new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), new AccountStore(_dir.Path).Load());
         Assert.NotNull(services.Server);
     }
 
@@ -67,11 +67,11 @@ public sealed class StartupTests : IDisposable
         var services = Create(new FailingSecretStore(), http);
         var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
         http.EnqueueOk("""{"ServerName":"Pi","Version":"10.10.3"}""").EnqueueOk("false")
-            .EnqueueOk("""{"User":{"Id":"user-1","Name":"mate"},"AccessToken":"tok-abc"}""");
+            .EnqueueOk("""{"User":{"Id":"user-1","Name":"alex"},"AccessToken":"tok-abc"}""");
 
-        login.ServerAddress = "pi.local:8096";
+        login.ServerAddress = "jellyfin.example.com:8096";
         await login.ConnectCommand.ExecuteAsync(null);
-        login.Username = "mate";
+        login.Username = "alex";
         await login.SignInCommand.ExecuteAsync(null);
 
         Assert.Equal(RootScreen.Shell, services.Root.Screen);
@@ -82,7 +82,7 @@ public sealed class StartupTests : IDisposable
     public async Task SignOutStillSignsOutWhenTokenDeleteFails()
     {
         await new AccountStore(_dir.Path).SaveAsync(
-            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+            new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), CancellationToken.None);
         var http = new StubHttpHandler().Enqueue(System.Net.HttpStatusCode.NoContent);
         var services = Create(new FailingSecretStore("tok-abc"), http);
 
@@ -107,18 +107,18 @@ public sealed class StartupTests : IDisposable
     public async Task ExpiredSessionPrefillsLastServer()
     {
         await new AccountStore(_dir.Path).SaveAsync(
-            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+            new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), CancellationToken.None);
         var services = Create(new InMemorySecretStore(), new StubHttpHandler()); // account kept, token gone
 
         var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
-        Assert.Equal("http://pi.local:8096/", login.ServerAddress);
+        Assert.Equal("http://jellyfin.example.com:8096/", login.ServerAddress);
     }
 
     [AvaloniaFact]
     public async Task TitleBarBackButtonAppearsOnPushedPages()
     {
         await new AccountStore(_dir.Path).SaveAsync(
-            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+            new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), CancellationToken.None);
         var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
         var window = new MainWindow { DataContext = services.Root };
         window.Show();
@@ -172,7 +172,7 @@ public sealed class StartupTests : IDisposable
     public async Task StartupDefersNetworkUntilAfterTheFirstRenderPass()
     {
         await new AccountStore(_dir.Path).SaveAsync(
-            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+            new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), CancellationToken.None);
         var http = new StubHttpHandler(); // no queued responses: every request is recorded
 
         var services = Create(new InMemorySecretStore("tok-abc"), http);
@@ -194,7 +194,7 @@ public sealed class StartupTests : IDisposable
     public async Task ShellShowsTheSavedServerName()
     {
         await new AccountStore(_dir.Path).SaveAsync(
-            new SavedAccount(new Uri("http://pi.local:8096/"), "Living room", "user-1", "mate"), CancellationToken.None);
+            new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Living room", "user-1", "alex"), CancellationToken.None);
 
         var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
 
@@ -207,7 +207,7 @@ public sealed class StartupTests : IDisposable
     public async Task PlaybackFailureIsLogged()
     {
         await new AccountStore(_dir.Path).SaveAsync(
-            new SavedAccount(new Uri("http://pi.local:8096/"), "Pi", "user-1", "mate"), CancellationToken.None);
+            new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), CancellationToken.None);
         var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
         var request = new Core.Playback.PlayRequest(ShellFixture.Item("movie-1"), ShellFixture.Source("movie-1"),
             new Core.TrackSelection(1, null), TimeSpan.Zero);

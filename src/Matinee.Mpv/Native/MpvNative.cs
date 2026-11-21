@@ -10,6 +10,9 @@ internal static unsafe partial class MpvNative
     /// <summary>MPV_FORMAT_NODE_ARRAY (only ever inside a node).</summary>
     public const MpvFormat FormatNodeArray = (MpvFormat)7;
 
+    /// <summary>MPV_FORMAT_NODE_MAP (only ever inside a node).</summary>
+    public const MpvFormat FormatNodeMap = (MpvFormat)8;
+
     [LibraryImport(Lib)] public static partial nint mpv_create();
     [LibraryImport(Lib)] public static partial int mpv_initialize(nint ctx);
     [LibraryImport(Lib)] public static partial void mpv_terminate_destroy(nint ctx);

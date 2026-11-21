@@ -74,7 +74,7 @@ public sealed class ViewSmokeTests : IDisposable
         var search = new SearchViewModel(_f.Context, shell);
         Render(search);
 
-        Render(new SettingsViewModel(_f.Context with { Account = new AccountInfo("Pi", "mate", "http://pi.local:8096/") }));
+        Render(new SettingsViewModel(_f.Context with { Account = new AccountInfo("Pi", "alex", "http://jellyfin.example.com:8096/") }));
 
         shellWindow.Close();
 }

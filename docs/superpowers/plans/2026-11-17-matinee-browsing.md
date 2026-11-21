@@ -160,7 +160,7 @@ Task LogoutAsync(JellyfinSession session, CancellationToken ct);   // POST /Sess
 
 - [ ] **Step 1: Write failing `ServerProbeTests`** using `StubHttpHandler`. Add an `EnqueueException(Exception)` overload for connection failures.
   - `ProbesTypedAddressFirst`
-  - `FallsBackToPort8096WhenNoPortTyped`: the first candidate throws `HttpRequestException`; the second answers; the result is `http://pi.local:8096/`.
+  - `FallsBackToPort8096WhenNoPortTyped`: the first candidate throws `HttpRequestException`; the second answers; the result is `http://jellyfin.example.com:8096/`.
   - `DoesNotTryFallbackWhenPortTyped`
   - `OldServerIsUnsupported` (`"10.9.11"`)
   - `NonJellyfinResponseIsNotJellyfin` (`{"hello":1}`)

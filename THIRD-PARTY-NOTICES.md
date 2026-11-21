@@ -1,11 +1,11 @@
 # Third-party notices
 
-Matinee's own source code is released under the MIT License (see `LICENSE`). This package also contains the
+Matinee is released under the GNU General Public License, version 3 or later (see `LICENSE`). This package also contains the
 third-party components below. Each one's full licence text is in the `licenses` folder next to this file.
 
 | File in the package | Component | Licence | Licence text |
 |---|---|---|---|
-| `libmpv-2.dll` | libmpv (with FFmpeg and other libraries built in) | GPL-3.0-or-later | `COPYING.GPL.txt` |
+| `libmpv-2.dll` | libmpv (with FFmpeg and other libraries built in) | GPL-3.0-or-later | `LICENSE` |
 | `Avalonia*.dll` | Avalonia | MIT | `licenses/Avalonia-MIT.txt` |
 | `av_libglesv2.dll` | ANGLE | BSD-3-Clause | `licenses/ANGLE.txt` |
 | `CommunityToolkit.Mvvm.dll` | CommunityToolkit.Mvvm | MIT | `licenses/CommunityToolkit.Mvvm-License.md`, `licenses/CommunityToolkit.Mvvm-ThirdPartyNotices.txt` |
@@ -29,16 +29,19 @@ third-party components below. Each one's full licence text is in the `licenses` 
   - mpv is built in its GPL configuration.
   - The FFmpeg inside it is configured with `--enable-gpl --enable-version3`.
 
-  The full text is in `COPYING.GPL.txt`.
+  The full text is in `LICENSE`, the same licence as Matinee's own.
 - **What this means for this package:**
-  - Because it contains libmpv, the package as a whole is distributed under the terms of the GPL version 3.
-  - Matinee's own source code stays available under the MIT License on its own.
+  - Matinee and libmpv are both GPL-3.0-or-later, so the package as a whole is too.
   - You may replace `libmpv-2.dll` with your own build.
 - **Source code:**
   - mpv: <https://github.com/mpv-player/mpv>, commit `bcde6b93cc`.
   - The build recipe: <https://github.com/shinchiro/mpv-winbuild-cmake>, tag `20261111`. It names each bundled library's repository, but several are built from their main branch as of the build date rather than a fixed version.
   - FFmpeg: <https://git.ffmpeg.org/ffmpeg.git>, commit `cd4e96eb3`.
-  - When this package is offered for download, the corresponding source is offered from the same place.
+  - Copies of mpv's source at that commit and of the build recipe are kept next to the DLL in this repository's
+    [`deps-libmpv-20261111`](https://github.com/mtfarkas/matinee/releases/tag/deps-libmpv-20261111) release.
+  - The other bundled libraries come from the repositories the recipe names. Several were built from their main branch
+    as it stood on 2026-11-11, and the build doesn't record those exact revisions, so their source is available from
+    those repositories rather than as an exact copy.
 
 ## Avalonia
 
