@@ -626,7 +626,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         if (!ReferenceEquals(menuInputs.Episodes, _menuBuiltFrom.Episodes) || menuInputs.Id != _menuBuiltFrom.CurrentId)
         {
             _menuBuiltFrom = menuInputs;
-            EpisodeMenu = BuildEpisodeMenu(menuInputs.Episodes, menuInputs.Id);
+            EpisodeMenu = EpisodeMenuBuilder.Build(menuInputs.Episodes, menuInputs.Id);
         }
         HasNextEpisode = _session.NextEpisode is not null;
         var next = _session.Next;
@@ -663,15 +663,4 @@ public sealed partial class PlayerViewModel : ObservableObject
         if (option.Audio is { } audio) _session?.SelectAudio(audio);
         else _session?.SelectSubtitle(option.Subtitle);
     }
-
-    private static IReadOnlyList<SeasonGroup> BuildEpisodeMenu(IReadOnlyList<MediaItem> episodes, string currentId) =>
-        episodes
-            .GroupBy(e => e.SeasonNumber)
-            .OrderBy(g => g.Key is null).ThenBy(g => g.Key)
-            .Select(g => new SeasonGroup(
-                g.Key switch { null => "Other", 0 => "Specials", { } n => $"Season {n}" },
-                g.OrderBy(e => e.EpisodeNumber is null).ThenBy(e => e.EpisodeNumber)
-                    .Select(e => new EpisodeEntry(e, Labels.NumberAndName(e), e.Id == currentId))
-                    .ToList()))
-            .ToList();
 }

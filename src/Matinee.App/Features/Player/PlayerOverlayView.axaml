@@ -109,7 +109,7 @@
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="p:EpisodeEntry">
                               <Button Classes="episode" Classes.current="{Binding IsCurrent}" Click="OnEpisodeClick">
-                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                               </Button>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>

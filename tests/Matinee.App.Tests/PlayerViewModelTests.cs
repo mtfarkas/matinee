@@ -381,7 +381,9 @@ public sealed class PlayerViewModelTests : IDisposable
         var vm = await Started();
 
         Assert.Equal(["Season 1", "Season 2"], vm.EpisodeMenu.Select(g => g.Title));
-        Assert.Equal(["E1 · Episode 1", "E2 · Episode 2"], vm.EpisodeMenu[0].Episodes.Select(e => e.Label));
+        Assert.Equal(["S1 E1", "S1 E2"], vm.EpisodeMenu[0].Episodes.Select(e => e.Code));
+        Assert.Equal(["Episode 1", "Episode 2"], vm.EpisodeMenu[0].Episodes.Select(e => e.Name));
+        Assert.Equal([true, false], vm.EpisodeMenu.Select(g => g.IsExpanded));
         Assert.True(vm.EpisodeMenu[0].Episodes[0].IsCurrent);
         Assert.False(vm.EpisodeMenu[0].Episodes[1].IsCurrent);
     }
