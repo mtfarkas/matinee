@@ -91,6 +91,30 @@ internal static unsafe partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool CloseHandle(nint handle);
 
+    // Files by handle (HandleDelete).
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, uint share, nint security,
+        uint disposition, uint flags, nint template);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", SetLastError = true)]
+    public static partial uint GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, char* path, uint size, uint flags);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetFileInformationByHandleEx(Microsoft.Win32.SafeHandles.SafeFileHandle file, int infoClass, void* info, uint size);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, int infoClass, void* info, uint size);
+
+    /// <summary><c>FILE_BASIC_INFO</c> (40 bytes): zero times leave them as they are.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FILE_BASIC_INFO
+    {
+        public long CreationTime, LastAccessTime, LastWriteTime, ChangeTime;
+        public uint FileAttributes;
+    }
+
     // COM.
     private const uint CLSCTX_INPROC_SERVER = 0x1;
     private static readonly StrategyBasedComWrappers Wrappers = new();

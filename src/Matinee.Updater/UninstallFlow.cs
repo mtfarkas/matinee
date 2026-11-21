@@ -121,21 +121,28 @@ public static class UninstallFlow
     /// <summary>
     /// Deletes every listed file that is inside the folder (never through a linked folder), the list itself last, then
     /// the folders left empty, the install folder included. Null when everything listed is gone, else the text to show.
+    /// On Windows each file is deleted through a handle whose real path was checked (<see cref="Windows.HandleDelete"/>),
+    /// so a subfolder swapped for a junction after the link check can't redirect the delete. <paramref name="afterCheck"/>
+    /// is the tests' way to do that swap: it runs between the check and the delete.
     /// </summary>
-    internal static string? RemoveListed(string install, FileList list)
+    internal static string? RemoveListed(string install, FileList list, Action<string>? afterCheck = null)
     {
         var left = new List<string>();
         var folders = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        foreach (var relative in list.Files)
+        using (var deleter = Deleter.Open(install))
         {
-            var path = Path.GetFullPath(Path.Combine(install, relative));
-            if (!IsInside(path, install) || ThroughLink(install, path)) continue;
-            for (var dir = Path.GetDirectoryName(path); dir is not null && IsInside(dir, install); dir = Path.GetDirectoryName(dir))
-                folders.Add(dir);
-            if (!TryDelete(path)) left.Add(relative);
+            foreach (var relative in list.Files)
+            {
+                var path = Path.GetFullPath(Path.Combine(install, relative));
+                if (!IsInside(path, install) || ThroughLink(install, path)) continue;
+                for (var dir = Path.GetDirectoryName(path); dir is not null && IsInside(dir, install); dir = Path.GetDirectoryName(dir))
+                    folders.Add(dir);
+                afterCheck?.Invoke(path);
+                if (deleter.Delete(path) is false) left.Add(relative);
+            }
+            // The list last, so a run that couldn't finish can be repeated.
+            if (left.Count == 0 && deleter.Delete(Path.Combine(install, FileList.Name)) is false) left.Add(FileList.Name);
         }
-        // The list last, so a run that couldn't finish can be repeated.
-        if (left.Count == 0 && !TryDelete(Path.Combine(install, FileList.Name))) left.Add(FileList.Name);
 
         foreach (var folder in folders.OrderByDescending(f => f.Length).Append(install))
         {
@@ -154,18 +161,56 @@ public static class UninstallFlow
             + "again.\n\n" + string.Join("\n", left.Take(5)) + (left.Count > 5 ? "\n…" : "");
     }
 
-    private static bool TryDelete(string file)
+    /// <summary>
+    /// Deletes files of one folder: through checked handles on Windows (the elevated step runs only there), by path
+    /// elsewhere. <see cref="Delete"/>: true when the file is gone, false when it couldn't be deleted, null when it
+    /// turned out not to be inside the folder (skipped, like a file behind a link).
+    /// </summary>
+    private sealed class Deleter : IDisposable
     {
-        try
+        private readonly Windows.HandleDelete? _handles;
+        private readonly bool _refused;
+
+        private Deleter(Windows.HandleDelete? handles, bool refused)
         {
-            if (!File.Exists(file)) return true;
-            File.SetAttributes(file, FileAttributes.Normal);
-            File.Delete(file);
-            return true;
+            _handles = handles;
+            _refused = refused;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+
+        public static Deleter Open(string install)
         {
-            return false;
+            if (!OperatingSystem.IsWindows()) return new Deleter(null, false);
+            // A folder that can't be held, or is itself a link, gets nothing deleted.
+            var handles = Windows.HandleDelete.Open(install);
+            return new Deleter(handles, handles is null);
+        }
+
+        public bool? Delete(string file)
+        {
+            if (_refused) return false;
+            if (_handles is not null && OperatingSystem.IsWindows())
+                return _handles.Delete(file) switch
+                {
+                    Windows.HandleDelete.Outcome.Deleted or Windows.HandleDelete.Outcome.Gone => true,
+                    Windows.HandleDelete.Outcome.Outside => null,
+                    _ => false,
+                };
+            try
+            {
+                if (!File.Exists(file)) return true;
+                File.SetAttributes(file, FileAttributes.Normal);
+                File.Delete(file);
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (OperatingSystem.IsWindows()) _handles?.Dispose();
         }
     }
 

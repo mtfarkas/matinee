@@ -7,6 +7,7 @@ public sealed class UninstallFlowTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "matinee-un-" + Guid.NewGuid().ToString("N"));
     private readonly FakeHost _fake = new();
     private readonly FakeHost _elevated = new() { IsElevated = true };
+    private readonly List<string> _junctions = [];
 
     private string Apps => Path.Combine(_root, "apps");
     private string Install => Path.Combine(Apps, "Matinee");
@@ -29,7 +30,8 @@ public sealed class UninstallFlowTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, true); } catch (IOException) { }
+        foreach (var link in _junctions) try { Directory.Delete(link); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { Directory.Delete(_root, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     // The temp copy of the updater, as the installed-apps entry's command ends up running it.
@@ -261,6 +263,75 @@ public sealed class UninstallFlowTests : IDisposable
         Assert.Equal(1, code);
         Assert.Single(_fake.Errors);
         Assert.Equal(FolderKind.Matinee, InstallFolder.Inspect(Install));
+    }
+
+    /// <summary>
+    /// Item 14: a subfolder swapped for a junction after the link check (the race a same-user program could win
+    /// against the elevated helper) must not redirect the delete out of the install folder.
+    /// </summary>
+    [Fact]
+    public void ASubfolderSwappedForAJunctionAfterTheCheckDoesNotRedirectTheDelete()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var outside = Path.Combine(_root, "victim");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "a.dll"), "not Matinee's");
+        var list = InstallFolder.ReadList(Install)!;
+        var lib = Path.Combine(Install, "lib");
+
+        var problem = UninstallFlow.RemoveListed(Install, list, afterCheck: path =>
+        {
+            if (!path.EndsWith("a.dll", StringComparison.OrdinalIgnoreCase)) return;
+            Directory.Move(lib, lib + "-moved");
+            MakeJunction(lib, outside);
+        });
+
+        Assert.True(File.Exists(Path.Combine(outside, "a.dll")));
+        Assert.Equal("not Matinee's", File.ReadAllText(Path.Combine(outside, "a.dll")));
+        Assert.Null(problem); // skipped like a file behind a link, not reported as left
+    }
+
+    [Fact]
+    public void ALinkedSubfolderIsNotDeletedThrough()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var outside = Path.Combine(_root, "victim");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "a.dll"), "not Matinee's");
+        var lib = Path.Combine(Install, "lib");
+        Directory.Delete(lib, true);
+        MakeJunction(lib, outside);
+
+        UninstallFlow.RemoveListed(Install, InstallFolder.ReadList(Install)!);
+
+        Assert.True(File.Exists(Path.Combine(outside, "a.dll")));
+    }
+
+    [Fact]
+    public void RemoveListedDeletesReadOnlyFiles()
+    {
+        var dll = Path.Combine(Install, "lib", "a.dll");
+        File.SetAttributes(dll, FileAttributes.ReadOnly);
+
+        Assert.Null(UninstallFlow.RemoveListed(Install, InstallFolder.ReadList(Install)!));
+
+        Assert.False(Directory.Exists(Install));
+    }
+
+    /// <summary>A directory junction (no admin rights or developer mode needed, unlike a symlink).</summary>
+    private void MakeJunction(string link, string target)
+    {
+        using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        {
+            ArgumentList = { "/c", "mklink", "/J", link, target },
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+        })!;
+        mklink.StandardOutput.ReadToEnd();
+        mklink.WaitForExit();
+        Assert.Equal(0, mklink.ExitCode);
+        _junctions.Add(link);
     }
 
     [Fact]
