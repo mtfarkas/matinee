@@ -39,7 +39,12 @@ the window's pixels couldn't be captured (EGL buffer not visible to `xwd`). The 
 
 ## Owner's VM checklist
 
-Setup in the VM (Ubuntu/Fedora desktop): install libmpv (`sudo apt install libmpv2` / `sudo dnf install mpv-libs`),
+VM: Hyper-V Quick Create didn't work properly for the owner (2026-11-21); the owner is setting up **VMware
+Workstation Pro** instead (3D acceleration for Linux guests, normal Wayland session). Use Ubuntu 24.04+ desktop.
+
+Setup in the VM (Ubuntu/Fedora desktop): install libmpv (`sudo apt install libmpv2` / `sudo dnf install mpv-libs`;
+on Ubuntu 22.04 the package is `libmpv1`: install it and run `ln -s /usr/lib/x86_64-linux-gnu/libmpv.so.1 libmpv.so.2`
+inside the spike folder),
 copy `artifacts/LinuxVideoSpike-linux-x64.tar.gz` (git-ignored; rebuild with
 `dotnet publish spikes/LinuxVideoSpike -c Release -r linux-x64 --self-contained -o artifacts/LinuxVideoSpike-linux-x64`),
 then:
