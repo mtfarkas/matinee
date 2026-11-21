@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using Matinee.App.Formatting;
 using Matinee.Core;
 
@@ -5,11 +6,18 @@ namespace Matinee.App.Features.Player;
 
 /// <summary>A season in the episode menu. <see cref="IsExpanded"/> starts true only for the season holding the episode
 /// now playing; the view toggles it, and a rebuild (new episode or refreshed list) resets it.</summary>
-public sealed class SeasonGroup(string title, IReadOnlyList<EpisodeEntry> episodes, bool isExpanded)
+public sealed partial class SeasonGroup(string title, IReadOnlyList<EpisodeEntry> episodes, bool isExpanded) : ObservableObject
 {
     public string Title { get; } = title;
     public IReadOnlyList<EpisodeEntry> Episodes { get; } = episodes;
-    public bool IsExpanded { get; set; } = isExpanded;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Rows))]
+    public partial bool IsExpanded { get; set; } = isExpanded;
+
+    /// <summary>What the view lists: the episodes while expanded, none while collapsed, so a collapsed season builds no
+    /// rows and loads no thumbnails (a long series would otherwise fetch every one on the first open).</summary>
+    public IReadOnlyList<EpisodeEntry> Rows => IsExpanded ? Episodes : [];
 }
 
 /// <summary>An episode row in the episode menu: thumbnail with watched/progress, "S2 E5", name and overview.</summary>
@@ -22,7 +30,8 @@ public sealed record EpisodeEntry(MediaItem Episode, bool IsCurrent)
     public string? Overview => Episode.Overview;
     public bool HasOverview => !string.IsNullOrWhiteSpace(Overview);
     public ImageRef? Image => Episode.Landscape ?? Episode.Backdrop;
-    public double? Progress { get; } = Labels.Progress(Episode);
+    /// <summary>None on the current row: its resume point is from when it started, and the seek bar shows where it is.</summary>
+    public double? Progress { get; } = IsCurrent ? null : Labels.Progress(Episode);
     public bool HasProgress => Progress is not null;
     public bool Played => Episode.Played;
 }

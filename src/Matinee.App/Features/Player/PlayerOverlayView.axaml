@@ -142,7 +142,7 @@
                         <Expander.Header>
                           <TextBlock Classes="seasonTitle" Text="{Binding Title}" />
                         </Expander.Header>
-                        <ItemsControl ItemsSource="{Binding Episodes}" Margin="0,0,0,8">
+                        <ItemsControl ItemsSource="{Binding Rows}" Margin="0,0,0,8">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="p:EpisodeEntry">
                               <Button Classes="episode" Classes.current="{Binding IsCurrent}" Click="OnEpisodeClick">

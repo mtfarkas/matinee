@@ -42,7 +42,7 @@ public sealed class EpisodeMenuBuilderTests
             ResumePosition = TimeSpan.FromMinutes(12),
         };
 
-        var entries = EpisodeMenuBuilder.Build([episode, Ep("f", 2, 6)], "e")[0].Episodes;
+        var entries = EpisodeMenuBuilder.Build([episode, Ep("f", 2, 6)], "f")[0].Episodes;
 
         var e = entries[0];
         Assert.Equal("S2 E5", e.Code);
@@ -54,7 +54,7 @@ public sealed class EpisodeMenuBuilderTests
         Assert.True(e.Played);
         Assert.Equal(0.5, e.Progress);
         Assert.True(e.HasProgress);
-        Assert.Equal([true, false], entries.Select(x => x.IsCurrent));
+        Assert.Equal([false, true], entries.Select(x => x.IsCurrent));
     }
 
     [Fact]
@@ -78,5 +78,39 @@ public sealed class EpisodeMenuBuilderTests
         var menu = EpisodeMenuBuilder.Build([Ep("n", 1, null), Ep("b", 1, 2), Ep("a", 1, 1)], "a");
 
         Assert.Equal(["a", "b", "n"], menu[0].Episodes.Select(e => e.Episode.Id));
+    }
+
+    [Fact]
+    public void CollapsedSeasonBuildsNoRows()
+    {
+        // The view binds Rows, so a collapsed season creates no rows and loads no thumbnails.
+        var menu = EpisodeMenuBuilder.Build([Ep("a", 1, 1), Ep("b", 2, 1)], "b");
+
+        Assert.Empty(menu[0].Rows);
+        Assert.Equal(["b"], menu[1].Rows.Select(e => e.Episode.Id));
+    }
+
+    [Fact]
+    public void ExpandingFillsRowsAndNotifies()
+    {
+        var season = EpisodeMenuBuilder.Build([Ep("a", 1, 1), Ep("b", 2, 1)], "b")[0];
+        var changed = new List<string?>();
+        season.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        season.IsExpanded = true;
+
+        Assert.Equal(["a"], season.Rows.Select(e => e.Episode.Id));
+        Assert.Contains(nameof(SeasonGroup.Rows), changed);
+    }
+
+    [Fact]
+    public void CurrentRowShowsNoProgress()
+    {
+        // Its resume point is from when it started; the seek bar shows where it really is.
+        var current = Ep("e", 1, 1) with { ResumePosition = TimeSpan.FromMinutes(12) };
+
+        var e = EpisodeMenuBuilder.Build([current], "e")[0].Episodes[0];
+
+        Assert.False(e.HasProgress);
     }
 }
