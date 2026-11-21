@@ -40,16 +40,26 @@ public sealed record EpisodeEntry(MediaItem Episode, bool IsCurrent)
 public static class EpisodeMenuBuilder
 {
     /// <summary>Seasons in order (Specials first, numbered seasons ascending, "Other" for no season last), each by
-    /// episode number with unnumbered episodes last.</summary>
-    public static IReadOnlyList<SeasonGroup> Build(IReadOnlyList<MediaItem> episodes, string currentId) =>
-        episodes
+    /// episode number with unnumbered episodes last. Only the current episode's season starts expanded, except that a
+    /// season found in <paramref name="keepExpansionFrom"/> (the menu this one replaces, after a list refresh for the
+    /// same episode) keeps whatever the user left it at.</summary>
+    public static IReadOnlyList<SeasonGroup> Build(IReadOnlyList<MediaItem> episodes, string currentId,
+        IReadOnlyList<SeasonGroup>? keepExpansionFrom = null)
+    {
+        var kept = keepExpansionFrom?.ToDictionary(g => g.Title, g => g.IsExpanded) ?? [];
+        return episodes
             .GroupBy(e => e.SeasonNumber)
             .OrderBy(g => g.Key is null).ThenBy(g => g.Key)
-            .Select(g => new SeasonGroup(
-                g.Key switch { null => "Other", 0 => "Specials", { } n => $"Season {n}" },
-                g.OrderBy(e => e.EpisodeNumber is null).ThenBy(e => e.EpisodeNumber)
-                    .Select(e => new EpisodeEntry(e, e.Id == currentId))
-                    .ToList(),
-                g.Any(e => e.Id == currentId)))
+            .Select(g =>
+            {
+                var title = g.Key switch { null => "Other", 0 => "Specials", { } n => $"Season {n}" };
+                return new SeasonGroup(
+                    title,
+                    g.OrderBy(e => e.EpisodeNumber is null).ThenBy(e => e.EpisodeNumber)
+                        .Select(e => new EpisodeEntry(e, e.Id == currentId))
+                        .ToList(),
+                    kept.TryGetValue(title, out var expanded) ? expanded : g.Any(e => e.Id == currentId));
+            })
             .ToList();
+    }
 }

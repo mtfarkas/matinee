@@ -122,4 +122,16 @@ public sealed class EpisodeMenuBuilderTests
         Assert.Equal("E5", e.Code);
         Assert.True(e.HasCode);
     }
+
+    [Fact]
+    public void RebuildKeepsWhatTheUserOpenedOrClosed()
+    {
+        var first = EpisodeMenuBuilder.Build([Ep("a", 1, 1), Ep("b", 2, 1)], "b");
+        first[0].IsExpanded = true;
+        first[1].IsExpanded = false;
+
+        var refreshed = EpisodeMenuBuilder.Build([Ep("a", 1, 1), Ep("b", 2, 1), Ep("c", 3, 1)], "b", keepExpansionFrom: first);
+
+        Assert.Equal([true, false, false], refreshed.Select(g => g.IsExpanded)); // a new season starts by the usual rule
+    }
 }

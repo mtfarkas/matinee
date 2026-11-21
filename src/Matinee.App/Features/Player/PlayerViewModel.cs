@@ -625,8 +625,10 @@ public sealed partial class PlayerViewModel : ObservableObject
         var menuInputs = (_session.Episodes, _session.Current.Item.Id);
         if (!ReferenceEquals(menuInputs.Episodes, _menuBuiltFrom.Episodes) || menuInputs.Id != _menuBuiltFrom.CurrentId)
         {
+            // A refreshed list for the same episode keeps the seasons the user opened or closed; a new episode starts over.
+            var keep = menuInputs.Id == _menuBuiltFrom.CurrentId ? EpisodeMenu : null;
             _menuBuiltFrom = menuInputs;
-            EpisodeMenu = EpisodeMenuBuilder.Build(menuInputs.Episodes, menuInputs.Id);
+            EpisodeMenu = EpisodeMenuBuilder.Build(menuInputs.Episodes, menuInputs.Id, keep);
         }
         HasNextEpisode = _session.NextEpisode is not null;
         var next = _session.Next;

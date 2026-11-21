@@ -1,6 +1,6 @@
 # Episode menu redesign — deferred items
 
-**Status:** 4 minor review findings open, 1 open owner check (live app). Plan:
+**Status:** all 4 minor review findings done (see each item); 1 open owner check (live app). Plan:
 `docs/superpowers/plans/2026-11-21-episode-menu.md`; spec: `docs/superpowers/specs/2026-11-21-episode-menu-design.md`.
 
 Fixed in the final review's fix pass (kept here for the record):
@@ -25,13 +25,15 @@ The menu was checked only by headless Skia renders of the real overlay with fake
 
 ## Minor findings (from the final review)
 
-1. **No scroll when the user collapsed the current season.**
+1. **Done (`PlayerEpisodeMenuViewTests.CollapsedCurrentSeasonOpensScrolledToItsHeader`):** No scroll when the user collapsed the current season.
    - Where: `src/Matinee.App/Features/Player/PlayerOverlayView.axaml.cs:51`.
    - What's wrong: `IsExpanded` persists on the `SeasonGroup` until the next rebuild. If you collapse the current
      season and reopen the menu, the current row isn't built, so `ScrollToCurrentEpisode` finds nothing.
    - What you'd notice: the menu opens at the top, or wherever it last was, instead of at that season.
    - Fix idea: when there's no current row, scroll to the `Expander` whose group holds the current episode.
-2. **The menu rebuilds while the flyout is open.**
+2. **Done (`EpisodeMenuBuilderTests.RebuildKeepsWhatTheUserOpenedOrClosed`, `PlayerEpisodeMenuViewTests.ListRefreshWhileOpenKeepsOpenSeasonsAndScroll`, `NewEpisodeWhileOpenIsScrolledTo`):** The menu rebuilds while the flyout is open.
+   - Fixed by: a refresh for the same episode keeps each season open or closed as the user left it (the scroll offset then still fits);
+     a new episode while the menu is open (autoplay, Next) scrolls to it.
    - Where: `src/Matinee.App/Features/Player/PlayerViewModel.cs:629`, together with the refetch's `Changed` in
      `src/Matinee.Core/Playback/PlaybackSession.cs:167`.
    - What's wrong: an episode change rebuilds the menu twice, once for the new current id and once when the refetch
@@ -40,14 +42,14 @@ The menu was checked only by headless Skia renders of the real overlay with fake
      shut and the scroll position jumps.
    - Fix idea: re-run `ScrollToCurrentEpisode` after a rebuild while `IsMenuOpen`, or hold refetch-only rebuilds
      until the menu closes.
-3. **`FetchEpisodesAsync` relies on the captured UI context.**
+3. **Done (commit 9684734, `PlaybackSessionEpisodeTests.EpisodeListAppliedOnTheSessionThread`):** `FetchEpisodesAsync` relied on the captured UI context.
    - Where: `src/Matinee.Core/Playback/PlaybackSession.cs:167`.
    - What's wrong: it sets `Episodes` and raises `Changed` after an await without going through `Post`. The segments
      fetch does go through `Post`. It's correct today because every caller of `StartAsync` runs on the UI thread.
    - What you'd notice: nothing now. A future `ConfigureAwait(false)` up the chain would raise `Changed` off the UI
      thread on every episode.
    - Fix idea: apply the result through `Post`, as `ResolveWhenFetchedAsync` does.
-4. **A row with only an episode number loses it.**
+4. **Done (`EpisodeMenuBuilderTests.EpisodeNumberWithoutSeasonShowsJustTheNumber`):** A row with only an episode number lost it.
    - Where: `src/Matinee.App/Features/Player/EpisodeMenu.cs:27`.
    - What's wrong: `Labels.EpisodeCode` needs both the season and episode numbers.
    - What you'd notice: in the "Other" group, an episode with a number but no season shows only its name. The old
