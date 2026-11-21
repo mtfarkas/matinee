@@ -20,7 +20,8 @@ public sealed record MediaItem(
     ImageRef? Backdrop = null,
     bool IsFavorite = false,
     string? SeasonId = null,
-    string? SeasonName = null);
+    string? SeasonName = null,
+    string? Overview = null);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount);
 
