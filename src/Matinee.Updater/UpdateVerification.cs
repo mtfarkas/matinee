@@ -3,8 +3,15 @@ using Matinee.Update;
 
 namespace Matinee.Updater;
 
-/// <summary>A release that passed <see cref="UpdateVerification"/>: its manifest, its package, and the version it replaces (null for an empty folder).</summary>
-internal sealed record VerifiedUpdate(ReleaseManifest Manifest, ManifestPackage Package, AppVersion? Installed);
+/// <summary>
+/// A release that passed <see cref="UpdateVerification"/>: its manifest, its package, the version it replaces (null for
+/// an empty folder), and the package's zip, still open as it was checked (<see cref="PackageCheck.OpenVerified"/>), so
+/// what is extracted is what was checked. Copies made with <c>with</c> share the zip; disposing one closes it.
+/// </summary>
+internal sealed record VerifiedUpdate(ReleaseManifest Manifest, ManifestPackage Package, AppVersion? Installed, Stream Zip) : IDisposable
+{
+    public void Dispose() => Zip.Dispose();
+}
 
 /// <summary>
 /// The check every mode that puts files in place runs on its own, trusting nothing it was handed: the manifest's
@@ -35,18 +42,21 @@ internal static class UpdateVerification
         return TryVerify(manifest, signature, package, install, publicKeyPem, out update, out problem);
     }
 
-    /// <summary>False with the text to show if the release can't be installed into <paramref name="install"/>.</summary>
+    /// <summary>False with the text to show if the release can't be installed into <paramref name="install"/>. The caller disposes the result.</summary>
     public static bool TryVerify(byte[] manifestJson, byte[] signature, string package, string install, string publicKeyPem,
         [NotNullWhen(true)] out VerifiedUpdate? update, [NotNullWhen(false)] out string? problem)
     {
         update = null;
-        return TryVerifyRelease(manifestJson, signature, package, publicKeyPem, out var release, out problem)
-            && TryCheckFolder(release, install, out update, out problem);
+        if (!TryVerifyRelease(manifestJson, signature, package, publicKeyPem, out var release, out problem)) return false;
+        if (TryCheckFolder(release, install, out update, out problem)) return true;
+        release.Dispose();
+        return false;
     }
 
     /// <summary>
     /// The release on its own, before any folder is chosen: the manifest's signature and the package against it. The
     /// result's <see cref="VerifiedUpdate.Installed"/> is null until <see cref="TryCheckFolder"/> has looked at a folder.
+    /// The caller disposes the result (it holds the package open).
     /// </summary>
     public static bool TryVerifyRelease(byte[] manifestJson, byte[] signature, string package, string publicKeyPem,
         [NotNullWhen(true)] out VerifiedUpdate? release, [NotNullWhen(false)] out string? problem)
@@ -60,8 +70,7 @@ internal static class UpdateVerification
                 problem = DidNotPass;
                 return false;
             }
-            PackageCheck.Verify(package, expected);
-            release = new VerifiedUpdate(manifest, expected, null);
+            release = new VerifiedUpdate(manifest, expected, null, PackageCheck.OpenVerified(package, expected));
             problem = null;
             return true;
         }
