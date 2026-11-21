@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.9.0](https://github.com/mtfarkas/matinee/compare/v0.8.0...v0.9.0) (2026-11-21)
+
+
+### Features
+
+* **player:** collapsible seasons and rich rows in the episode menu ([1488049](https://github.com/mtfarkas/matinee/commit/1488049023cfcd6c632e6012a3af2c1208aa859a))
+* **player:** collapsible seasons and rich rows in the episode menu ([7f7ae13](https://github.com/mtfarkas/matinee/commit/7f7ae13dce45525b1491dba84698fb530c13a774))
+* **player:** episode menu models carry code, overview, image and watched state ([fa1e732](https://github.com/mtfarkas/matinee/commit/fa1e73292975bf5bcc2ef44613a41826e4d0d654))
+* **player:** refetch the episode list on every episode start ([1c10d08](https://github.com/mtfarkas/matinee/commit/1c10d08904a1e71403223e4f9eacdb9ea875e009))
+
+
+### Bug fixes
+
+* **player:** an episode with a number but no season shows "E5" in the menu ([40aa93f](https://github.com/mtfarkas/matinee/commit/40aa93f0e042257aa7915e594f8831f7a562c363))
+* **player:** apply the refetched episode list through the session's post ([9684734](https://github.com/mtfarkas/matinee/commit/968473459f171c1a6665a8c25e1840ccdf35dd0c))
+* **player:** collapsed seasons build no rows; no stale progress on the current row ([6da566b](https://github.com/mtfarkas/matinee/commit/6da566be8750ea4c5145a934c98290ebb88a7737))
+* **player:** episode menu fits its flyout, flat seasons, current row near the top ([b3a86ed](https://github.com/mtfarkas/matinee/commit/b3a86ed4d5e93a875be3085af55f1198c65d018e))
+* **player:** episode menu keeps its seasons and scroll across a list refresh, follows a new episode while open, and scrolls to a collapsed current season ([42a6db2](https://github.com/mtfarkas/matinee/commit/42a6db2adedb09452bb99911c9e728fb099a2f7e))
+* **player:** keep episode menu rows clear of the scroll bar ([5a02c0f](https://github.com/mtfarkas/matinee/commit/5a02c0f5a8f5ce84a4a8f7acb0acbfb067d6c5c6))
+* **player:** season headers hover with a faint wash, not Fluent's dark fill and chevron box ([24cc89d](https://github.com/mtfarkas/matinee/commit/24cc89dc655b6d8ee5ef01c5b930c92669f46033))
+
 ## [0.8.0](https://github.com/mtfarkas/matinee/compare/v0.7.0...v0.8.0) (2026-11-21)
 
 
