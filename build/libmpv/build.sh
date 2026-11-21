@@ -68,6 +68,20 @@ settle_sources() {
     done
 }
 
+# ninja for one target, up to three times: it resumes where it stopped. Each try first settles the sources, since what
+# fails in practice is a dropped clone or a recipe patch step (git am) on a fresh partial clone, which then works from a
+# clean pin.
+build_target() {
+    local i
+    for i in 1 2 3; do
+        settle_sources
+        ninja -C "$WORK/build" "$1" && return 0
+        echo "build.sh: ninja $1 failed (try $i of 3)"
+        sleep $((i * 10))
+    done
+    return 1
+}
+
 # The build tool runs from a copy, so its obj/ and bin/ never mix with a Windows checkout's (the repo may be /mnt/d/...).
 tool() {
     local copy=$WORK/tool
@@ -126,11 +140,9 @@ case $mode in
 
         start=$(date +%s)
         log "toolchain"
-        settle_sources
-        retry ninja -C "$WORK/build" gcc # resumes where it stopped; the clones inside it can drop a connection
+        build_target gcc
         log "mpv"
-        settle_sources
-        retry ninja -C "$WORK/build" mpv
+        build_target mpv
         log "built in $(( ($(date +%s) - start) / 60 )) minutes"
 
         dev=$(find "$WORK/build" -maxdepth 1 -type d -name "mpv-dev-*" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
