@@ -11,7 +11,7 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="40"
         WindowDecorationsTheme="{StaticResource MatineeWindowDecorations}">
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*">
     <!-- Custom title bar: back button and caption (the app name, or what's playing). Min/max/close come from the
          decorations theme (Theme/WindowDecorations.axaml). The empty area is the window's drag area (double-click
          maximizes). It stays above the video in windowed playback and is hidden in fullscreen playback. -->
@@ -27,23 +27,24 @@
     </Grid>
 
     <!-- The shell (or login) stays in the tree under the player, hidden, so its pages keep their state. -->
-    <ContentControl x:Name="ShellHost" Grid.Row="1" Content="{Binding Current}"
+    <ContentControl x:Name="ShellHost" Grid.Row="2" Content="{Binding Current}"
                     IsVisible="{Binding Player, Converter={x:Static ObjectConverters.IsNull}}" />
 
     <!-- The player: the video window (mpv); its controls are a separate overlay window placed over this area. -->
-    <ContentControl x:Name="PlayerHost" Grid.Row="1" Content="{Binding Player}"
+    <ContentControl x:Name="PlayerHost" Grid.Row="2" Content="{Binding Player}"
                     IsVisible="{Binding Player, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-    <!-- The update banner: top of the content area, never over a video (RootViewModel.ShowsUpdateBanner). -->
+    <!-- The update banner: its own row above the content, so it pushes the page down instead of covering its top; the
+         row takes no room while it is hidden, which it always is over a video (RootViewModel.ShowsUpdateBanner). -->
     <ContentControl x:Name="UpdateHost" Grid.Row="1" Content="{Binding Update}" IsVisible="{Binding ShowsUpdateBanner}"
-                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="16,12,16,0">
+                    HorizontalAlignment="Center" Margin="16,12,16,0">
       <ContentControl.DataTemplates>
         <DataTemplate x:DataType="upd:UpdateBannerViewModel"><upd:UpdateBanner /></DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
 
     <!-- Transient notice line. -->
-    <Border Grid.Row="1" Classes="notice"
+    <Border Grid.Row="2" Classes="notice"
             IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}"
             HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,32">
       <TextBlock Text="{Binding Notice}" />
