@@ -60,6 +60,7 @@ public sealed partial class SeasonViewModel(
 
     void ICardActions.Open(MediaItem item)
     {
+        if (item.Id == Season.Id) return; // already here
         if (item.Kind == MediaItemKind.Season) shell.Pages.Push(new SeasonViewModel(item, Context, shell, seriesEpisodes, series, seriesSeasons));
         else shell.Open(item);
     }
@@ -121,7 +122,7 @@ public sealed partial class SeasonViewModel(
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception e) when (e is not Jellyfin.AuthExpiredException) // an expired login must still reach the session guard
         {
             SiblingSeasons.Clear();
             CurrentSeasonIndex = null;

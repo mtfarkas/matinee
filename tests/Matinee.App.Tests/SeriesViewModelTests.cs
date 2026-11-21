@@ -297,4 +297,35 @@ public sealed class SeriesViewModelTests : IDisposable
         Assert.Null(season.CurrentSeasonIndex);
         Assert.All(season.SiblingSeasons, c => Assert.False(c.IsCurrent));
     }
+
+    [Fact]
+    public async Task SeasonsAuthExpiredGoesToLogin()
+    {
+        _f.Server.Episodes = _ => [Ep("a", 1, 1)];
+        _f.Server.Throws["GetSeasonsAsync"] = new Matinee.Jellyfin.AuthExpiredException();
+        _shell.Open(Season(1));
+        await _shell.Pages.Current!.CurrentLoad!;
+
+        Assert.Equal(1, _f.Root.LoginShown);
+    }
+
+    [Fact]
+    public async Task OpeningTheCurrentSeasonCardStaysPut()
+    {
+        var season = await OpenSeason2FromSeries();
+
+        season.SiblingSeasons[1].OpenCommand.Execute(null);
+
+        Assert.Same(season, _shell.Pages.Current);
+    }
+
+    [Fact]
+    public async Task SeasonWithoutSeriesIdHasNoRow()
+    {
+        var season = new SeasonViewModel(Season(1) with { SeriesId = null }, _f.Context, _shell, _ => Task.FromResult<IReadOnlyList<MediaItem>>([]));
+        await season.OnNavigatedToAsync(CancellationToken.None);
+
+        Assert.False(season.HasSiblingSeasons);
+        Assert.Null(season.ErrorMessage);
+    }
 }
