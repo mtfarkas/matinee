@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Matinee.App.Features.Cards"
+             x:Class="Matinee.App.Features.Cards.CardRow"
+             Classes="cardRow">
+  <!-- A horizontal row of cards. Spacing is a right margin on each container so card i starts at i * (ItemWidth + 16). -->
+  <UserControl.Styles>
+    <Style Selector="ItemsControl.row VirtualizingStackPanel > ContentPresenter">
+      <Setter Property="Margin" Value="0,0,16,0" />
+    </Style>
+  </UserControl.Styles>
+  <Grid>
+    <ScrollViewer x:Name="Scroller"
+                  HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Disabled"
+                  IsScrollChainingEnabled="True"
+                  IsScrollInertiaEnabled="True">
+      <ItemsControl x:Name="Items" Classes="row"
+                    ItemsSource="{Binding ItemsSource, RelativeSource={RelativeSource AncestorType=local:CardRow}}"
+                    ItemTemplate="{Binding ItemTemplate, RelativeSource={RelativeSource AncestorType=local:CardRow}}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+    </ScrollViewer>
+    <Button x:Name="BackArrow" Classes="rowArrow" HorizontalAlignment="Left" VerticalAlignment="Top"
+            IsVisible="False" Click="OnBack">
+      <Path Classes="icon" Data="{StaticResource IconBack}" />
+    </Button>
+    <Button x:Name="ForwardArrow" Classes="rowArrow" HorizontalAlignment="Right" VerticalAlignment="Top"
+            IsVisible="False" Click="OnForward">
+      <Path Classes="icon" Data="{StaticResource IconForward}" />
+    </Button>
+  </Grid>
+</UserControl>
