@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input.GestureRecognizers;
 using Avalonia.Interactivity;
@@ -84,6 +85,22 @@ public sealed class CardRowTests
         items.Add(30);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(0, row.Scroller.Offset.X);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void ArrowsAreClickableOnlyWhileHovered()
+    {
+        var (w, row) = Host(Items(30), null);
+        w.MouseMove(new Point(5000, 5000));
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(row.ForwardArrow.IsHitTestVisible);
+
+        w.MouseMove(new Point(600, 100)); // over the row
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(row.IsPointerOver);
+        Assert.True(row.ForwardArrow.IsHitTestVisible);
+        Assert.True(row.ForwardArrow.IsEffectivelyVisible);
         w.Close();
     }
 

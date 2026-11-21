@@ -266,6 +266,7 @@
     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="Transitions">
       <Transitions>
         <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
@@ -278,7 +279,7 @@
   <Style Selector="Button.rowArrow > Path.icon">
     <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
   </Style>
-  <Style Selector="UserControl.cardRow:pointerover Button.rowArrow">
+  <Style Selector=".cardRow:pointerover Button.rowArrow">
     <Setter Property="Opacity" Value="1" />
     <Setter Property="IsHitTestVisible" Value="True" />
   </Style>

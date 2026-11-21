@@ -26,11 +26,11 @@
       </ItemsControl>
     </ScrollViewer>
     <Button x:Name="BackArrow" Classes="rowArrow" HorizontalAlignment="Left" VerticalAlignment="Top"
-            IsVisible="False" IsHitTestVisible="False" Click="OnBack">
+            IsVisible="False" Click="OnBack">
       <Path Classes="icon" Data="{StaticResource IconBack}" />
     </Button>
     <Button x:Name="ForwardArrow" Classes="rowArrow" HorizontalAlignment="Right" VerticalAlignment="Top"
-            IsVisible="False" IsHitTestVisible="False" Click="OnForward">
+            IsVisible="False" Click="OnForward">
       <Path Classes="icon" Data="{StaticResource IconForward}" />
     </Button>
   </Grid>
