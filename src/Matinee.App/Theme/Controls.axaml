@@ -280,6 +280,7 @@
   </Style>
   <Style Selector="UserControl.cardRow:pointerover Button.rowArrow">
     <Setter Property="Opacity" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="True" />
   </Style>
   <!-- Every scroll bar is thin and never widens (Theme/ScrollBars.axaml). -->
   <Style Selector="ScrollViewer /template/ ScrollBar">

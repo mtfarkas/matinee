@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace Matinee.App.Features.Cards;
 
@@ -29,6 +30,7 @@ public partial class CardRow : UserControl
 
     private INotifyCollectionChanged? _observed;
     private bool _focusPending = true;
+    private bool _attached;
 
     public CardRow()
     {
@@ -46,15 +48,14 @@ public partial class CardRow : UserControl
     /// <summary>Index of the card to show first; null leaves the row at its start.</summary>
     public int? FocusIndex { get => GetValue(FocusIndexProperty); set => SetValue(FocusIndexProperty, value); }
 
-
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property == ItemsSourceProperty)
         {
-            if (_observed != null) _observed.CollectionChanged -= OnItemsChanged;
+            Unobserve();
             _observed = change.NewValue as INotifyCollectionChanged;
-            if (_observed != null) _observed.CollectionChanged += OnItemsChanged;
+            if (_attached) Observe();
             _focusPending = true;
         }
         else if (change.Property == FocusIndexProperty)
@@ -63,7 +64,39 @@ public partial class CardRow : UserControl
             UpdateArrowPosition();
     }
 
-    private void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs e) => _focusPending = true;
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _attached = true;
+        Observe();
+        _focusPending = true;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _attached = false;
+        Unobserve();
+    }
+
+    private void Observe()
+    {
+        if (_observed != null) _observed.CollectionChanged += OnItemsChanged;
+    }
+
+    private void Unobserve()
+    {
+        if (_observed != null) _observed.CollectionChanged -= OnItemsChanged;
+    }
+
+    // Only a reload (Reset, or the first Add into an empty collection) re-arms the focus; edits while the user is
+    // scrolled must not jump the row back.
+    private void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset
+            || (e.Action == NotifyCollectionChangedAction.Add && sender is ICollection c && c.Count == (e.NewItems?.Count ?? 0)))
+            _focusPending = true;
+    }
 
     private void ApplyPendingFocus()
     {

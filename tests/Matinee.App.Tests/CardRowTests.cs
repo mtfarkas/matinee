@@ -7,7 +7,6 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input.GestureRecognizers;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -72,6 +71,19 @@ public sealed class CardRowTests
         foreach (var i in Items(30)) items.Add(i);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(10 * 336, row.Scroller.Offset.X);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void AppendingWhileScrolledKeepsOffset()
+    {
+        var items = new ObservableCollection<int>(Items(30));
+        var (w, row) = Host(items, 10);
+        row.Scroller.Offset = new Vector(0, 0);
+        Dispatcher.UIThread.RunJobs();
+        items.Add(30);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(0, row.Scroller.Offset.X);
         w.Close();
     }
 
