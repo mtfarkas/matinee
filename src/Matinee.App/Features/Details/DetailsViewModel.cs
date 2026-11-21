@@ -1,11 +1,10 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Matinee.App.Features.Cards;
 using Matinee.App.Features.Shell;
 using Matinee.App.Formatting;
 using Matinee.Core;
-using Matinee.App.Features.Cards;
-using Matinee.App.Features.Series;
 using Matinee.Core.Playback;
 
 namespace Matinee.App.Features.Details;
@@ -134,9 +133,12 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         public Task SetFavoriteAsync(MediaItem item, bool favorite) => inner.SetFavoriteAsync(item, favorite);
     }
 
+    private int _generation;
+
     /// <summary>The row is extra: a failure other than cancelling the load just hides it. An expired login still
-    /// reaches the session guard (the fill runs outside the page's own guarded load).</summary>
-    private async Task FillSiblingsAsync(ICardActions actions, string seriesId, CancellationToken ct)
+    /// reaches the session guard (the fill runs outside the page's own guarded load). A reload leaves the row as it is
+    /// and replaces it when the new fetch arrives; a fill that finishes after a newer load started is ignored.</summary>
+    private async Task FillSiblingsAsync(ICardActions actions, string seriesId, int generation, CancellationToken ct)
     {
         try
         {
@@ -145,6 +147,7 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
                 ? e.SeasonId == Item.SeasonId
                 : e.SeasonNumber == Item.SeasonNumber);
             var ordered = Features.Series.SeasonEpisodes.Order(inSeason);
+            if (generation != _generation) return; // a newer load has taken over
             SeasonEpisodes.Clear();
             foreach (var e in ordered)
                 SeasonEpisodes.Add(new MediaCardViewModel(e, CardShape.Landscape, actions, title: Labels.CodeAndName(e), isCurrent: e.Id == Item.Id));
@@ -158,10 +161,15 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         }
         catch (Exception e) when (e is not Jellyfin.AuthExpiredException)
         {
-            SeasonEpisodes.Clear();
-            CurrentEpisodeIndex = null;
-            HasSeasonEpisodes = false;
+            if (generation == _generation) HideSiblings();
         }
+    }
+
+    private void HideSiblings()
+    {
+        SeasonEpisodes.Clear();
+        CurrentEpisodeIndex = null;
+        HasSeasonEpisodes = false;
     }
 
     [RelayCommand]
@@ -172,10 +180,8 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 
     protected override async Task LoadAsync(CancellationToken ct)
     {
+        var generation = ++_generation;
         PendingSiblings = null;
-        SeasonEpisodes.Clear();
-        CurrentEpisodeIndex = null;
-        HasSeasonEpisodes = false;
         var details = await Server.GetItemDetailsAsync(Item.Id, ct);
         Details = details;
         Item = details.Item;
@@ -197,7 +203,9 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         if (Item.Kind == MediaItemKind.Movie)
             PendingPartOf = CollectionLinks.FillAsync(Context, Item.Id, PartOf, () => OnPropertyChanged(nameof(HasPartOf)), ct);
         if (IsEpisode && Item.SeriesId is { } seriesId && _actions is { } actions)
-            PendingSiblings = Context.Guard.RunAsync(() => FillSiblingsAsync(new SiblingActions(this, actions), seriesId, ct));
+            PendingSiblings = Context.Guard.RunAsync(() => FillSiblingsAsync(new SiblingActions(this, actions), seriesId, generation, ct));
+        else
+            HideSiblings();
 
         CanPlay = _source is not null;
         UnplayableMessage = CanPlay ? null : "This item has no playable file.";

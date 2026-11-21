@@ -445,4 +445,69 @@ public sealed class DetailsViewModelTests : IDisposable
         vm.SeasonEpisodes[0].OpenCommand.Execute(null);
         Assert.Equal(["b"], actions.Opened);
     }
+
+    [Fact]
+    public async Task ReloadKeepsTheRowVisibleWhileTheNewFetchIsPending()
+    {
+        var current = Ep("c", "C", 2, 2, "season-2");
+        _f.Server.Episodes = _ => [Ep("b", "B", 2, 1, "season-2"), current];
+        var vm = await EpisodePage(current);
+        var gate = new TaskCompletionSource();
+        var reached = new TaskCompletionSource();
+        _f.Server.BeforeCall = async (member, _) =>
+        {
+            if (member != "GetEpisodesAsync") return;
+            reached.TrySetResult();
+            await gate.Task;
+        };
+        _f.Server.Episodes = _ => [Ep("b", "B", 2, 1, "season-2"), current, Ep("d", "D", 2, 3, "season-2")];
+
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        await reached.Task;
+
+        Assert.True(vm.HasSeasonEpisodes);
+        Assert.Equal(2, vm.SeasonEpisodes.Count);
+        Assert.Equal(1, vm.CurrentEpisodeIndex);
+
+        gate.SetResult();
+        await vm.PendingSiblings!;
+        Assert.True(vm.HasSeasonEpisodes);
+        Assert.Equal(3, vm.SeasonEpisodes.Count);
+    }
+
+    [Fact]
+    public async Task AnOlderFillFinishingAfterANewerOneIsIgnored()
+    {
+        var current = Ep("c", "C", 2, 2, "season-2");
+        var stale = new[] { Ep("x", "X", 2, 1, "season-2"), current };
+        var fresh = new[] { Ep("b", "B", 2, 1, "season-2"), current, Ep("d", "D", 2, 3, "season-2") };
+        _f.Server.Details = _ => new MediaItemDetails(current, null, null, [], null, Source(current.Id));
+        var gates = new[] { new TaskCompletionSource(), new TaskCompletionSource() };
+        var reached = new[] { new TaskCompletionSource(), new TaskCompletionSource() };
+        var calls = 0;
+        _f.Server.BeforeCall = async (member, _) =>
+        {
+            if (member != "GetEpisodesAsync") return;
+            var n = Interlocked.Increment(ref calls) - 1;
+            reached[n].TrySetResult();
+            await gates[n].Task;
+        };
+        var vm = new DetailsViewModel(current, _f.Context, new RecordingActions(), new ShellViewModel(_f.Context));
+
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        var first = vm.PendingSiblings!;
+        await reached[0].Task;
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        var second = vm.PendingSiblings!;
+        await reached[1].Task;
+
+        _f.Server.Episodes = _ => fresh;
+        gates[1].SetResult();
+        await second;
+        _f.Server.Episodes = _ => stale;
+        gates[0].SetResult();
+        await first;
+
+        Assert.Equal(["b", "c", "d"], vm.SeasonEpisodes.Select(c => c.Item.Id));
+    }
 }

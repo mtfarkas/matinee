@@ -89,6 +89,15 @@ public sealed class CardRowTests
     }
 
     [AvaloniaFact]
+    public void ArrowsAreNotKeyboardTabStops()
+    {
+        var (w, row) = Host(Items(30), null);
+        Assert.False(row.BackArrow.Focusable);
+        Assert.False(row.ForwardArrow.Focusable);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public void ArrowsAreClickableOnlyWhileHovered()
     {
         var (w, row) = Host(Items(30), null);

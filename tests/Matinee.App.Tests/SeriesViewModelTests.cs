@@ -328,4 +328,74 @@ public sealed class SeriesViewModelTests : IDisposable
         Assert.False(season.HasSiblingSeasons);
         Assert.Null(season.ErrorMessage);
     }
+
+    private static readonly IReadOnlyList<MediaItem> OneEpisode = [Ep("a", 1, 1)];
+
+    private SeasonViewModel SeasonWith(Func<CancellationToken, Task<IReadOnlyList<MediaItem>>> seasons) =>
+        new(Season(1), _f.Context, _shell, _ => Task.FromResult(OneEpisode), seriesSeasons: seasons);
+
+    [Fact]
+    public async Task ReloadKeepsTheSeasonsRowVisibleWhileTheNewFetchIsPending()
+    {
+        var pending = new TaskCompletionSource<IReadOnlyList<MediaItem>>();
+        var first = true;
+        var season = SeasonWith(_ =>
+        {
+            if (first) { first = false; return Task.FromResult<IReadOnlyList<MediaItem>>([Season(1), Season(2)]); }
+            return pending.Task;
+        });
+        await season.OnNavigatedToAsync(CancellationToken.None);
+
+        var reload = season.OnNavigatedToAsync(CancellationToken.None);
+
+        Assert.False(reload.IsCompleted);
+        Assert.True(season.HasSiblingSeasons);
+        Assert.Equal(2, season.SiblingSeasons.Count);
+        Assert.Equal(0, season.CurrentSeasonIndex);
+
+        pending.SetResult([Season(1), Season(2), Season(3)]);
+        await reload;
+        Assert.True(season.HasSiblingSeasons);
+        Assert.Equal(3, season.SiblingSeasons.Count);
+    }
+
+    [Fact]
+    public async Task AnOlderSeasonsFillFinishingAfterANewerOneIsIgnored()
+    {
+        var gates = new[]
+        {
+            new TaskCompletionSource<IReadOnlyList<MediaItem>>(),
+            new TaskCompletionSource<IReadOnlyList<MediaItem>>(),
+        };
+        var calls = 0;
+        var season = SeasonWith(_ => gates[calls++].Task);
+
+        var older = season.OnNavigatedToAsync(CancellationToken.None);
+        var newer = season.OnNavigatedToAsync(CancellationToken.None);
+        gates[1].SetResult([Season(1), Season(2), Season(3)]);
+        await newer;
+        gates[0].SetResult([Season(1), Season(2)]);
+        await older;
+
+        Assert.Equal(3, season.SiblingSeasons.Count);
+    }
+
+    [Fact]
+    public async Task SeasonHopsFromAShellOpenedPageFetchNothingAgain()
+    {
+        _f.Server.Seasons = _ => [Season(1), Season(2)];
+        _f.Server.Episodes = _ => [Ep("a", 1, 1), Ep("b", 2, 1)];
+        _shell.Open(Season(1));
+        var season = Assert.IsType<SeasonViewModel>(_shell.Pages.Current);
+        await season.CurrentLoad!;
+
+        season.SiblingSeasons[1].OpenCommand.Execute(null);
+        var next = Assert.IsType<SeasonViewModel>(_shell.Pages.Current);
+        await next.CurrentLoad!;
+
+        Assert.Equal("season-2", next.Season.Id);
+        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetEpisodesAsync")));
+        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetSeasonsAsync")));
+        Assert.Equal(2, next.SiblingSeasons.Count);
+    }
 }
