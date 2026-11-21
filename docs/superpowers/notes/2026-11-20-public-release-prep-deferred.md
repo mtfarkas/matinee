@@ -22,8 +22,9 @@ history of `feat/public-release-prep` (`66e1feb`..`5a0f664`, reverted).
 - **The capability check stays** (`LibmpvCapabilityTests`, `build/libmpv/baseline.json`): it's the gate for any future
   libmpv bump.
 - **Old releases need not be deleted** any more (that was only because of this DLL).
-- **WSL Ubuntu** on the owner's PC was set up for the build (packages, .NET SDK, `/bin/sh` → bash) and holds
-  `/root/matinee-libmpv` (~several GB). The owner can keep it or remove it with `wsl --unregister Ubuntu-24.04`.
+- **WSL Ubuntu** on the owner's PC was set up for the build (build packages, .NET SDK, gitleaks, `/bin/sh` → bash).
+  The build's work dir (8.1 GB) was deleted; the distro stays. The owner can keep it or remove it with
+  `wsl --unregister Ubuntu-24.04`.
 
 ## For the owner: personal details in tracked files (Task 10)
 
