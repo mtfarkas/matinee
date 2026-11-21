@@ -47,6 +47,28 @@ public sealed class RootViewModelTests : IDisposable
     }
 
     [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task RootMirrorsPinAndDropsItWhenThePlayerCloses()
+    {
+        using var dir = new TempDir();
+        var item = new Core.MediaItem("movie", "Film", Core.MediaItemKind.Movie, null, null, null, null, TimeSpan.FromMinutes(90), null, false);
+        var source = new Core.PlaybackSource("movie", "ms", new Uri("http://fake/v"), new Dictionary<string, string>(), null,
+            TimeSpan.FromMinutes(90), [], [], []);
+        var player = new Features.Player.PlayerViewModel(
+            new Core.Playback.PlayRequest(item, source, new Core.TrackSelection(null, null), TimeSpan.Zero),
+            _ => throw new InvalidOperationException(), new Core.Settings.SettingsStore(dir.Path), TimeProvider.System, a => a());
+        var root = new RootViewModel(_ => new Login(), () => new Login(), TimeProvider.System);
+        root.ShowPlayer(player);
+
+        player.TogglePinCommand.Execute(null);
+        Assert.True(player.IsPinned);
+        Assert.True(root.IsPinnedPlayback);
+
+        await player.CloseAsync();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(root.IsPinnedPlayback);
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task ShowLoginFromABackgroundThreadBuildsOnTheUiThread()
     {
         // The token expiring while a request runs on a background continuation (SessionGuard).

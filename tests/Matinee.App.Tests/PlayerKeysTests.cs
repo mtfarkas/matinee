@@ -20,6 +20,13 @@ public class PlayerKeysTests
     public void KeysMapToCommands(Key key, PlayerCommand expected) => Assert.Equal(expected, PlayerKeys.Map(key, KeyModifiers.None));
 
     [Fact]
+    public void ShiftNIsNextEpisode()
+    {
+        Assert.Equal(PlayerCommand.NextEpisode, PlayerKeys.Map(Key.N, KeyModifiers.Shift));
+        Assert.Null(PlayerKeys.Map(Key.N, KeyModifiers.None));
+    }
+
+    [Fact]
     public void AltLeftIsBack() => Assert.Equal(PlayerCommand.Back, PlayerKeys.Map(Key.Left, KeyModifiers.Alt));
 
     [Fact]

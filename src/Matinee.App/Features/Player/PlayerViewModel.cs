@@ -78,8 +78,15 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty] public partial string? UpNextTitle { get; private set; }
     [ObservableProperty] public partial string? UpNextLabel { get; private set; }
     [ObservableProperty] public partial bool HasCountdown { get; private set; }
+
+    /// <summary>There's an episode after this one (drives the next-episode button and Shift+N).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(PlayNextEpisodeCommand))]
+    public partial bool HasNextEpisode { get; private set; }
     [ObservableProperty] public partial bool ControlsVisible { get; private set; } = true;
     [ObservableProperty] public partial bool IsFullscreen { get; set; }
+    /// <summary>Keep the window above other windows while this player is open (not remembered).</summary>
+    [ObservableProperty] public partial bool IsPinned { get; set; }
     [ObservableProperty] public partial bool IsMenuOpen { get; set; }
     [ObservableProperty] public partial bool IsPointerOverControls { get; set; }
 
@@ -187,6 +194,9 @@ public sealed partial class PlayerViewModel : ObservableObject
             case PlayerCommand.SubtitleDelayUp: ShiftSubtitleDelay(1); break;
             case PlayerCommand.AudioDelayDown: ShiftAudioDelay(-1); break;
             case PlayerCommand.AudioDelayUp: ShiftAudioDelay(1); break;
+            case PlayerCommand.NextEpisode:
+                if (PlayNextEpisodeCommand.CanExecute(null)) PlayNextEpisodeCommand.Execute(null);
+                break;
             default: return false;
         }
         return true;
@@ -228,6 +238,9 @@ public sealed partial class PlayerViewModel : ObservableObject
     private void ToggleFullscreen() => IsFullscreen = !IsFullscreen;
 
     [RelayCommand]
+    private void TogglePin() => IsPinned = !IsPinned;
+
+    [RelayCommand]
     private void Skip() => _session?.Skip();
 
     [RelayCommand]
@@ -254,6 +267,22 @@ public sealed partial class PlayerViewModel : ObservableObject
         try
         {
             await _session.PlayNextNowAsync();
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    /// <summary>Jumps to the next episode from anywhere in this one (credits that aren't the end of the file).</summary>
+    [RelayCommand(CanExecute = nameof(HasNextEpisode))]
+    private async Task PlayNextEpisodeAsync()
+    {
+        if (_session is null) return;
+        IsLoading = true;
+        try
+        {
+            await _session.PlayNextEpisodeAsync();
         }
         finally
         {
@@ -599,6 +628,7 @@ public sealed partial class PlayerViewModel : ObservableObject
             _menuBuiltFrom = menuInputs;
             EpisodeMenu = BuildEpisodeMenu(menuInputs.Episodes, menuInputs.Id);
         }
+        HasNextEpisode = _session.NextEpisode is not null;
         var next = _session.Next;
         UpNextTitle = next is null ? null : Labels.CodeAndName(next.Episode);
         HasCountdown = next?.CountdownLeft is not null;

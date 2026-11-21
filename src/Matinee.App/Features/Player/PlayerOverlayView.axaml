@@ -19,6 +19,13 @@
     <Style Selector="Button.player Path.icon">
       <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
     </Style>
+    <!-- Fluent doesn't dim a disabled button's content, and the icons set their own stroke (next episode on the last). -->
+    <Style Selector="Button.player:disabled">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector="Button.player.pinned Path.icon">
+      <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="Button.accent, Button.plain">
       <Setter Property="Focusable" Value="False" />
     </Style>
@@ -77,11 +84,17 @@
           <GradientStop Offset="1" Color="#00000000" />
         </LinearGradientBrush>
       </Grid.Background>
-      <StackPanel Grid.Column="0" Margin="28,18,16,32" Spacing="2">
+      <!-- Only the bars' content (here, the buttons and the seek bar) holds the controls up, not the faded strips around it. -->
+      <StackPanel x:Name="TitleArea" Grid.Column="0" Margin="28,18,16,32" Spacing="2" Background="Transparent" HorizontalAlignment="Left">
         <TextBlock Classes="title onVideo" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
         <TextBlock Classes="caption" Text="{Binding Subtitle}" IsVisible="{Binding Subtitle, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,14" Spacing="4" VerticalAlignment="Top">
+      <StackPanel x:Name="TopButtons" Grid.Column="1" Orientation="Horizontal" Margin="16,14" Spacing="4" VerticalAlignment="Top"
+                  Background="Transparent">
+        <Button Classes="player" Classes.pinned="{Binding IsPinned}" Command="{Binding TogglePinCommand}"
+                ToolTip.Tip="Keep on top" IsVisible="{Binding !IsFullscreen}">
+          <Path Classes="icon" Data="{StaticResource IconPin}" />
+        </Button>
         <Button x:Name="EpisodesButton" Classes="player" ToolTip.Tip="Episodes" IsVisible="{Binding IsEpisode}">
           <Path Classes="icon" Data="{StaticResource IconEpisodes}" />
           <Button.Flyout>
@@ -169,11 +182,11 @@
           <GradientStop Offset="1" Color="#99000000" />
         </LinearGradientBrush>
       </Border.Background>
-      <StackPanel Spacing="6">
+      <StackPanel x:Name="BottomContent" Spacing="6" Background="Transparent">
         <p:SeekBar Value="{Binding Progress}" Buffered="{Binding BufferedUntil}" Marks="{Binding Marks}"
                    x:Name="SeekBarControl" HoverCommand="{Binding SeekHoverCommand}"
                    DurationSeconds="{Binding DurationSeconds}" SeekCommand="{Binding SeekToCommand}" />
-        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto">
           <Button Grid.Column="0" Classes="player" Command="{Binding TogglePauseCommand}" ToolTip.Tip="Play/pause (Space)">
             <Panel>
               <Path Classes="icon" Data="{StaticResource IconPlay}" IsVisible="{Binding IsPaused}" />
@@ -192,19 +205,23 @@
               <TextBlock Classes="seekStep" Text="{Binding SeekStepLabel}" />
             </Panel>
           </Button>
-          <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0" Spacing="4">
+          <Button Grid.Column="3" Classes="player" Command="{Binding PlayNextEpisodeCommand}" ToolTip.Tip="Next episode (Shift+N)"
+                  IsVisible="{Binding IsEpisode}">
+            <Path Classes="icon" Data="{StaticResource IconNext}" />
+          </Button>
+          <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0" Spacing="4">
             <!-- One text, so the position and the duration share a baseline; tabular digits keep it from jittering. -->
             <TextBlock Classes="onVideo" FontFeatures="+tnum"><Run Text="{Binding PositionLabel}" /><Run Text=" / " Foreground="{DynamicResource TextMutedBrush}" /><Run Text="{Binding DurationLabel}" Foreground="{DynamicResource TextMutedBrush}" /></TextBlock>
           </StackPanel>
-          <Button Grid.Column="5" Classes="player" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
+          <Button Grid.Column="6" Classes="player" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
             <Panel>
               <Path Classes="icon" Data="{StaticResource IconVolume}" IsVisible="{Binding !IsMuted}" />
               <Path Classes="icon" Data="{StaticResource IconMute}" IsVisible="{Binding IsMuted}" />
             </Panel>
           </Button>
-          <Slider Grid.Column="6" Width="100" Minimum="0" Maximum="100" Focusable="False" VerticalAlignment="Center"
+          <Slider Grid.Column="7" Width="100" Minimum="0" Maximum="100" Focusable="False" VerticalAlignment="Center"
                   Value="{Binding Volume, Mode=TwoWay}" Margin="4,0,12,0" />
-          <Button Grid.Column="7" Classes="player" Command="{Binding ToggleFullscreenCommand}" ToolTip.Tip="Fullscreen (F)">
+          <Button Grid.Column="8" Classes="player" Command="{Binding ToggleFullscreenCommand}" ToolTip.Tip="Fullscreen (F)">
             <Panel>
               <Path Classes="icon" Data="{StaticResource IconFullscreen}" IsVisible="{Binding !IsFullscreen}" />
               <Path Classes="icon" Data="{StaticResource IconExitFullscreen}" IsVisible="{Binding IsFullscreen}" />

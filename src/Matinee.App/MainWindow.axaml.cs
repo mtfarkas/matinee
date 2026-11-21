@@ -121,10 +121,17 @@ public partial class MainWindow : Window
         if (e.GetCurrentPoint(this).Properties.IsXButton1Pressed && Root?.TryGoBack() == true) e.Handled = true;
     }
 
-    /// <summary>Fullscreen playback: remember the window state to restore when leaving it (or the player).</summary>
+    /// <summary>Pinned playback keeps the window on top. Fullscreen playback: remember the window state to restore when
+    /// leaving it (or the player).</summary>
     private void OnRootPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(RootViewModel.IsFullscreenPlayback) || _root is null) return;
+        if (_root is null) return;
+        if (e.PropertyName == nameof(RootViewModel.IsPinnedPlayback))
+        {
+            Topmost = _root.IsPinnedPlayback; // the owned controls overlay rides above it
+            return;
+        }
+        if (e.PropertyName != nameof(RootViewModel.IsFullscreenPlayback)) return;
         if (_root.IsFullscreenPlayback)
         {
             if (WindowState != WindowState.FullScreen) _stateBeforeFullscreen = WindowState;

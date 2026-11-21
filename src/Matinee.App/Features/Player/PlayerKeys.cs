@@ -5,16 +5,17 @@ namespace Matinee.App.Features.Player;
 public enum PlayerCommand
 {
     TogglePause, SeekBack, SeekForward, VolumeUp, VolumeDown, ToggleMute, ToggleFullscreen, Escape, Back,
-    SubtitleDelayDown, SubtitleDelayUp, AudioDelayDown, AudioDelayUp,
+    SubtitleDelayDown, SubtitleDelayUp, AudioDelayDown, AudioDelayUp, NextEpisode,
 }
 
 /// <summary>The player's keyboard map. Keys with modifiers are left alone (Alt+Tab, Ctrl+…), except Alt+Left, which is
-/// "back" everywhere in the app and closes the player, and Ctrl+Z / Ctrl+X, the audio delay.</summary>
+/// "back" everywhere in the app and closes the player, Ctrl+Z / Ctrl+X, the audio delay, and Shift+N, the next episode.</summary>
 public static class PlayerKeys
 {
     public static PlayerCommand? Map(Key key, KeyModifiers modifiers) => modifiers switch
     {
         KeyModifiers.Alt when key == Key.Left => PlayerCommand.Back,
+        KeyModifiers.Shift when key == Key.N => PlayerCommand.NextEpisode,
         KeyModifiers.Control => key switch
         {
             Key.Z => PlayerCommand.AudioDelayDown,

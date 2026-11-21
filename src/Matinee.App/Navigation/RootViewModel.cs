@@ -89,6 +89,10 @@ public sealed partial class RootViewModel(
     [ObservableProperty]
     public partial bool IsFullscreenPlayback { get; private set; }
 
+    /// <summary>The player asked to keep the window on top; off whenever no player is open.</summary>
+    [ObservableProperty]
+    public partial bool IsPinnedPlayback { get; private set; }
+
     /// <summary>Raised after the player layer has gone.</summary>
     public event Action? PlayerClosed;
 
@@ -132,6 +136,7 @@ public sealed partial class RootViewModel(
         if (sender != Player || Player is null) return;
         if (e.PropertyName is nameof(PlayerViewModel.Title) or nameof(PlayerViewModel.Subtitle)) TitleText = Caption(Player);
         else if (e.PropertyName == nameof(PlayerViewModel.IsFullscreen)) IsFullscreenPlayback = Player.IsFullscreen;
+        else if (e.PropertyName == nameof(PlayerViewModel.IsPinned)) IsPinnedPlayback = Player.IsPinned;
     }
 
     /// <summary>"Show · S2 E5 · The Trial" for an episode, the name for a movie.</summary>
@@ -146,6 +151,7 @@ public sealed partial class RootViewModel(
         player.Closed -= OnPlayerClosed;
         Player = null;
         IsFullscreenPlayback = false;
+        IsPinnedPlayback = false;
         TitleText = AppTitle;
         UpdateCanGoBack();
         if (_refreshAfterPlayer) (Current as IRefreshable)?.Refresh();

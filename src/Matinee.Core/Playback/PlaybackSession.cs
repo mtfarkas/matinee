@@ -311,6 +311,15 @@ public sealed class PlaybackSession
         Failed?.Invoke($"Couldn't keep playing {Current.Item.Name}.");
     }
 
+    /// <summary>The episode after the current one, at any point (the one autoplay would pick). Null for movies, the
+    /// last episode, or while the episode list hasn't loaded.</summary>
+    public MediaItem? NextEpisode => NextEpisodeResolver.Next(Episodes, Current.Item.Id);
+
+    /// <summary>Plays <see cref="NextEpisode"/> now, wherever the position is. Nothing without one, or while a switch
+    /// is already running.</summary>
+    public Task PlayNextEpisodeAsync() =>
+        NextEpisode is { } next ? PlayEpisodeAsync(next, CancellationToken.None) : Task.CompletedTask;
+
     /// <summary>Plays <see cref="Next"/> now. Nothing without one, or while a switch is already running.</summary>
     public Task PlayNextNowAsync() => Next is { } next ? PlayEpisodeAsync(next.Episode, CancellationToken.None) : Task.CompletedTask;
 

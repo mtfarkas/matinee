@@ -144,6 +144,41 @@ public sealed class PlayerViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task NextEpisodeButtonPlaysTheNextEpisode()
+    {
+        var vm = await Started();
+        Assert.True(vm.HasNextEpisode);
+
+        await vm.PlayNextEpisodeCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, _player.Loads.Count);
+        Assert.Equal("Show · S1 E2", vm.Title);
+        Assert.False(vm.IsLoading);
+    }
+
+    [Fact]
+    public async Task NoNextEpisodeOnLastOrMovie()
+    {
+        foreach (var item in new[] { S2E1, Movie() })
+        {
+            var vm = await Started(item);
+            Assert.False(vm.HasNextEpisode);
+            Assert.False(vm.PlayNextEpisodeCommand.CanExecute(null));
+        }
+    }
+
+    [Fact]
+    public async Task ShiftNPlaysTheNextEpisode()
+    {
+        var vm = await Started();
+
+        Assert.True(vm.HandleKey(Key.N, KeyModifiers.Shift));
+        await vm.PlayNextEpisodeCommand.ExecutionTask!;
+
+        Assert.Equal("Show · S1 E2", vm.Title);
+    }
+
+    [Fact]
     public async Task ControlsHideAfterThreeSecondsWithoutPointerMovement()
     {
         var vm = await Started();

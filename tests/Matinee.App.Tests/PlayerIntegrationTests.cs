@@ -355,6 +355,35 @@ public sealed class KeyRoutingTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task OnlyTheBarsContentKeepsTheControlsUp()
+    {
+        // The bars' faded strips cover a lot of a windowed video: resting there must not hold the controls up.
+        await _f.OpenDetailsAsync();
+        var player = await _f.PlayAsync();
+        var view = new PlayerOverlayView { DataContext = player };
+        var overlay = new Window { Width = 1280, Height = 720, Content = view };
+        overlay.Show();
+        Dispatcher.UIThread.RunJobs();
+        Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(c => c.Name == name);
+        Avalonia.Point Centre(Control c) => Avalonia.VisualExtensions.TranslatePoint(c, new Avalonia.Point(c.Bounds.Width / 2, c.Bounds.Height / 2), view)!.Value;
+        var top = Named("TopBar");
+        var bottom = Named("BottomBar");
+        var title = view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("title"));
+
+        overlay.MouseMove(new Avalonia.Point(640, bottom.Bounds.Top + 10)); // the bottom strip, above the seek bar
+        Assert.False(player.IsPointerOverControls);
+        overlay.MouseMove(new Avalonia.Point(640, top.Bounds.Bottom - 8)); // the top strip, under the title
+        Assert.False(player.IsPointerOverControls);
+
+        overlay.MouseMove(Centre(Named("SeekBarControl")));
+        Assert.True(player.IsPointerOverControls);
+        overlay.MouseMove(new Avalonia.Point(640, 360));
+        Assert.False(player.IsPointerOverControls);
+        overlay.MouseMove(Centre(title));
+        Assert.True(player.IsPointerOverControls);
+    }
+
+    [AvaloniaFact]
     public async Task AltLeftWhilePlayingClosesPlayer()
     {
         await _f.OpenDetailsAsync();
