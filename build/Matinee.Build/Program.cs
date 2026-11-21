@@ -17,6 +17,9 @@ internal static class Cli
                          Writes SHA256SUMS.txt and release.json for the packages in DIR and signs both (.sig) with the
                          PEM key in the RELEASE_SIGNING_KEY environment variable, checked against FILE
                          (default build/release-signing.pub.pem).
+          libmpv-pin     --recipe DIR --recipe-commit SHA [--out FILE]
+                         Resolves every source the (patched) shinchiro recipe in DIR fetches to an exact commit or
+                         SHA-256 and writes them (default build/libmpv/pins.json).
         """;
 
     public static async Task<int> RunAsync(string[] args)
@@ -57,6 +60,13 @@ internal static class Cli
                     if (!File.Exists(publicKey)) throw new BuildFailure($"no public key at {publicKey}");
                     ReleaseAssets.Run(Require("dir"), Require("version"),
                         Environment.GetEnvironmentVariable("RELEASE_SIGNING_KEY") ?? "", File.ReadAllText(publicKey), Console.Out);
+                    return 0;
+                case "libmpv-pin":
+                    using (var http = new Libmpv.HttpDownloader())
+                    {
+                        Libmpv.PinCommand.Run(Require("recipe"), Require("recipe-commit"),
+                            Get("out", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")), new Libmpv.GitRemote(), http, Console.Out);
+                    }
                     return 0;
                 default:
                     Console.Error.WriteLine($"unknown command '{command}'\n\n{Usage}");
