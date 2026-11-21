@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Matinee.App.Features.Player;
 
@@ -40,6 +42,18 @@ public partial class PlayerOverlayView : UserControl
             flyout.Opened += (_, _) => SetMenuOpen(true);
             flyout.Closed += (_, _) => SetMenuOpen(false);
         }
+        // After layout, so the rows exist and have their places.
+        EpisodesFlyout.Opened += (_, _) => Dispatcher.UIThread.Post(ScrollToCurrentEpisode, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Brings the episode now playing into view, with a little room above it so it isn't flush with the top.</summary>
+    private void ScrollToCurrentEpisode()
+    {
+        var row = EpisodesScroll.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => b.DataContext is EpisodeEntry { IsCurrent: true });
+        if (row is null) return;
+        const double above = 24;
+        row.BringIntoView(new Rect(0, -above, row.Bounds.Width, row.Bounds.Height + above));
     }
 
     private void SetOverControls(bool value)

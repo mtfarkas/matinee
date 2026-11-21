@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:p="using:Matinee.App.Features.Player"
              xmlns:d="using:Matinee.App.Features.Details"
+             xmlns:img="using:Matinee.App.Images"
              x:Class="Matinee.App.Features.Player.PlayerOverlayView"
              x:DataType="p:PlayerViewModel"
              Background="Transparent">
@@ -29,15 +30,39 @@
     <Style Selector="Button.accent, Button.plain">
       <Setter Property="Focusable" Value="False" />
     </Style>
+    <!-- Episode menu: seasons fold flat on the dark flyout; rows are a thumbnail beside code, name and overview. -->
+    <Style Selector="Expander.season">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Expander.season /template/ ToggleButton#ExpanderHeader">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="Expander.season TextBlock.seasonTitle">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
     <Style Selector="Button.episode">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Focusable" Value="False" />
-      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}" />
     </Style>
+    <!-- The current episode: a faint accent tint (Accent #F0B44C at about 15%) as well as its "Now playing" tag. -->
     <Style Selector="Button.episode.current">
-      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Background" Value="#26F0B44C" />
+    </Style>
+    <Style Selector="Button.episode.current:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#33F0B44C" />
     </Style>
     <!-- The step number inside the seek icons, centred on the arrow's circle (12,12 of the 24x24 icon). -->
     <Style Selector="TextBlock.seekStep">
@@ -99,22 +124,48 @@
           <Path Classes="icon" Data="{StaticResource IconEpisodes}" />
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedRight">
-              <ScrollViewer MaxHeight="480" Width="340">
+              <ScrollViewer x:Name="EpisodesScroll" MaxHeight="480" Width="460" HorizontalScrollBarVisibility="Disabled">
                 <ItemsControl ItemsSource="{Binding EpisodeMenu}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="p:SeasonGroup">
-                      <StackPanel Margin="0,0,0,8">
-                        <TextBlock Classes="caption" Text="{Binding Title}" Margin="12,8,12,4" />
-                        <ItemsControl ItemsSource="{Binding Episodes}">
+                      <Expander Classes="season" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+                        <Expander.Header>
+                          <TextBlock Classes="seasonTitle" Text="{Binding Title}" />
+                        </Expander.Header>
+                        <ItemsControl ItemsSource="{Binding Episodes}" Margin="0,0,0,8">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="p:EpisodeEntry">
                               <Button Classes="episode" Classes.current="{Binding IsCurrent}" Click="OnEpisodeClick">
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                  <!-- 16:9 thumbnail with the cards' watched badge and progress bar. -->
+                                  <Border Classes="card" Width="120" Height="68" VerticalAlignment="Top">
+                                    <Grid>
+                                      <Path Classes="icon" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            Data="{StaticResource IconShows}" />
+                                      <Image Classes="remote" img:RemoteImage.Source="{Binding Image}" img:RemoteImage.DecodeWidth="240" />
+                                      <Border Classes="badge watched" IsVisible="{Binding Played}" Margin="4"
+                                              HorizontalAlignment="Right" VerticalAlignment="Top">
+                                        <Path Data="{StaticResource IconWatched}" />
+                                      </Border>
+                                      <Border Classes="nowViewing" IsVisible="{Binding IsCurrent}" Margin="4">
+                                        <TextBlock Text="Now playing" />
+                                      </Border>
+                                      <ProgressBar Classes="thin" VerticalAlignment="Bottom" Minimum="0" Maximum="1"
+                                                   Value="{Binding Progress}" IsVisible="{Binding HasProgress}" />
+                                    </Grid>
+                                  </Border>
+                                  <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Top">
+                                    <TextBlock Classes="caption" Text="{Binding Code}" IsVisible="{Binding HasCode}" />
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Classes="caption" Text="{Binding Overview}" TextWrapping="Wrap" MaxLines="2"
+                                               TextTrimming="CharacterEllipsis" IsVisible="{Binding HasOverview}" />
+                                  </StackPanel>
+                                </Grid>
                               </Button>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                      </StackPanel>
+                      </Expander>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
