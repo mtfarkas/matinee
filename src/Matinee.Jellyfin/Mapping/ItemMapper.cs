@@ -46,7 +46,8 @@ internal static class ItemMapper
             Backdrop(dto),
             dto.UserData?.IsFavorite ?? false,
             kind == MediaItemKind.Episode ? dto.SeasonId : null,
-            kind == MediaItemKind.Episode ? dto.SeasonName : null);
+            kind == MediaItemKind.Episode ? dto.SeasonName : null,
+            dto.Overview);
     }
 
     public static IReadOnlyList<MediaItem> ToItems(IEnumerable<ItemDto>? dtos) => dtos?.Select(ToItem).ToList() ?? [];

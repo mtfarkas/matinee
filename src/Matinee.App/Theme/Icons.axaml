@@ -11,6 +11,7 @@
   <StreamGeometry x:Key="IconSettings">M4,7 H20 M4,17 H20 M9,4 V10 M15,14 V20</StreamGeometry>
   <StreamGeometry x:Key="IconPlay">M8,5 L19,12 L8,19 Z</StreamGeometry>
   <StreamGeometry x:Key="IconBack">M15,5 L8,12 L15,19</StreamGeometry>
+  <StreamGeometry x:Key="IconForward">M9,5 L16,12 L9,19</StreamGeometry>
   <StreamGeometry x:Key="IconCheck">M5,12.5 L10,17.5 L19,7</StreamGeometry>
   <StreamGeometry x:Key="IconSortDown">M12,5 V19 M6.5,13.5 L12,19 L17.5,13.5</StreamGeometry>
   <StreamGeometry x:Key="IconSortUp">M12,19 V5 M6.5,10.5 L12,5 L17.5,10.5</StreamGeometry>

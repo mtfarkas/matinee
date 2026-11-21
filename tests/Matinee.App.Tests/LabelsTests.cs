@@ -97,4 +97,12 @@ public class LabelsTests
         Assert.Equal("Buffering", Labels.Buffering(true, null, null));
         Assert.Null(Labels.Buffering(false, TimeSpan.FromSeconds(12), 3_400_000));
     }
+
+    [Fact]
+    public void EpisodeCountWords()
+    {
+        Assert.Equal("0 episodes", Labels.EpisodeCount(0));
+        Assert.Equal("1 episode", Labels.EpisodeCount(1));
+        Assert.Equal("12 episodes", Labels.EpisodeCount(12));
+    }
 }

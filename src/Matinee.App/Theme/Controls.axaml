@@ -242,6 +242,20 @@
     <Setter Property="StrokeJoin" Value="Round" />
   </Style>
 
+  <!-- "Now viewing" tag on the current card of a sibling row. -->
+  <Style Selector="Border.nowViewing">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="Margin" Value="6" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.nowViewing > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+  </Style>
+
   <Style Selector="ProgressBar.thin">
     <Setter Property="Height" Value="3" />
     <Setter Property="MinHeight" Value="3" />
@@ -250,10 +264,38 @@
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
   </Style>
 
-  <!-- Horizontal card rows: room below the cards for the overlay scroll bar (it widens on hover), so it never
-       covers the titles; a little room above for the hover scale. -->
+  <!-- Horizontal card rows (CardRow): a little room above for the hover scale, and room below so the thin scroll
+       bar never covers the titles. -->
   <Style Selector="ItemsControl.row">
     <Setter Property="Margin" Value="0,4,0,20" />
+  </Style>
+  <!-- CardRow arrows: 40-DIP round buttons over the row, shown while the pointer is over the row. -->
+  <Style Selector="Button.rowArrow">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="20" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.rowArrow:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+  </Style>
+  <Style Selector="Button.rowArrow > Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector=".cardRow:pointerover Button.rowArrow">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="True" />
   </Style>
   <!-- Every scroll bar is thin and never widens (Theme/ScrollBars.axaml). -->
   <Style Selector="ScrollViewer /template/ ScrollBar">

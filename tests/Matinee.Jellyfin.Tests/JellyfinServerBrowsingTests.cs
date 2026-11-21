@@ -183,8 +183,10 @@ public class JellyfinServerBrowsingTests
 
         Assert.Equal([1, 1, 0], items.Select(i => i.SeasonNumber));
         Assert.Null(items[2].Runtime);
+        Assert.Equal("The lights come back over the fjord.", items[0].Overview);
+        Assert.Null(items[1].Overview);
         Assert.Equal("/jellyfin/Shows/series-1/Episodes", stub.Requests[0].Path);
-        Assert.Equal("?userId=user-1&fields=UserData&isMissing=false&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1", stub.Requests[0].Query);
+        Assert.Equal("?userId=user-1&fields=UserData,Overview&isMissing=false&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1", stub.Requests[0].Query);
     }
 
     [Fact]

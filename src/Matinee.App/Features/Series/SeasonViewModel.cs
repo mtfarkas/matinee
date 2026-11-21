@@ -14,7 +14,8 @@ public sealed partial class SeasonViewModel(
     ShellContext context,
     ShellViewModel shell,
     Func<CancellationToken, Task<IReadOnlyList<MediaItem>>> seriesEpisodes,
-    MediaItem? series = null) : ServerPageViewModel(context)
+    MediaItem? series = null,
+    Func<CancellationToken, Task<IReadOnlyList<MediaItem>>>? seriesSeasons = null) : ServerPageViewModel(context), ICardActions
 {
     public MediaItem Season { get; } = season;
 
@@ -46,7 +47,60 @@ public sealed partial class SeasonViewModel(
 
     public ObservableCollection<MediaCardViewModel> Episodes { get; } = [];
 
-    protected override IEnumerable<MediaCardViewModel> Cards => Episodes;
+    /// <summary>Every season of the show, as a row on the page; the current one is marked and scrolled to.</summary>
+    public ObservableCollection<MediaCardViewModel> SiblingSeasons { get; } = [];
+
+    [ObservableProperty]
+    public partial int? CurrentSeasonIndex { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasSiblingSeasons { get; private set; }
+
+    protected override IEnumerable<MediaCardViewModel> Cards => Episodes.Concat(SiblingSeasons);
+
+    private IReadOnlyList<MediaItem>? _loadedEpisodes;
+    private IReadOnlyList<MediaItem>? _loadedSeasons;
+    private int _generation;
+
+    /// <summary>The season list's source: the one this page was given, else the show's seasons from the server.</summary>
+    private Func<CancellationToken, Task<IReadOnlyList<MediaItem>>>? SeasonsSource =>
+        seriesSeasons ?? (Season.SeriesId is { } id ? ct => Server.GetSeasonsAsync(id, ct) : null);
+
+    /// <summary>What this page already loaded, handed to a season page opened from its row so the hop fetches nothing.
+    /// Used once: a later reload of that page (after playback) goes back to the real source. Nothing loaded yet (or the
+    /// load failed) falls back to the source.</summary>
+    private static Func<CancellationToken, Task<IReadOnlyList<MediaItem>>> OnceFrom(
+        Func<IReadOnlyList<MediaItem>?> loaded, Func<CancellationToken, Task<IReadOnlyList<MediaItem>>> source)
+    {
+        var used = false;
+        return ct =>
+        {
+            if (!used && loaded() is { } list)
+            {
+                used = true;
+                return Task.FromResult(list);
+            }
+            used = true;
+            return source(ct);
+        };
+    }
+
+    void ICardActions.Open(MediaItem item)
+    {
+        if (item.Id == Season.Id) return; // already here
+        if (item.Kind != MediaItemKind.Season)
+        {
+            shell.Open(item);
+            return;
+        }
+        var seasons = SeasonsSource;
+        shell.Pages.Push(new SeasonViewModel(item, Context, shell, OnceFrom(() => _loadedEpisodes, seriesEpisodes), series,
+            seasons is null ? null : OnceFrom(() => _loadedSeasons, seasons)));
+    }
+
+    Task ICardActions.PlayAsync(MediaItem item) => shell.PlayAsync(item);
+    Task ICardActions.SetPlayedAsync(MediaItem item, bool played) => shell.SetPlayedAsync(item, played);
+    Task ICardActions.SetFavoriteAsync(MediaItem item, bool favorite) => shell.SetFavoriteAsync(item, favorite);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNextToWatch))]
@@ -60,11 +114,11 @@ public sealed partial class SeasonViewModel(
 
     protected override async Task LoadAsync(CancellationToken ct)
     {
-        var episodes = (await seriesEpisodes(ct))
-            .Where(e => e.SeasonNumber == Season.SeasonNumber)
-            .OrderBy(e => e.EpisodeNumber is null)
-            .ThenBy(e => e.EpisodeNumber)
-            .ToList();
+        var generation = ++_generation;
+        var allEpisodes = await seriesEpisodes(ct);
+        if (generation != _generation) return; // a newer load has taken over
+        _loadedEpisodes = allEpisodes;
+        var episodes = SeasonEpisodes.Order(allEpisodes.Where(e => e.SeasonNumber == Season.SeasonNumber));
 
         Episodes.Clear();
         foreach (var episode in episodes)
@@ -73,6 +127,52 @@ public sealed partial class SeasonViewModel(
         }
         NextToWatch = episodes.FirstOrDefault(e => !e.Played);
         HasNoEpisodes = episodes.Count == 0;
+
+        await FillSiblingSeasonsAsync(allEpisodes, generation, ct);
+    }
+
+    /// <summary>The seasons row is extra: any failure other than cancelling the page's load just hides it. A reload
+    /// leaves the row showing what it had and replaces it in one step when the new list arrives; a fill that finishes
+    /// after a newer load started is ignored.</summary>
+    private async Task FillSiblingSeasonsAsync(IReadOnlyList<MediaItem> allEpisodes, int generation, CancellationToken ct)
+    {
+        try
+        {
+            if (SeasonsSource is not { } source)
+            {
+                HideSiblingSeasons();
+                return;
+            }
+            var seasons = await source(ct);
+            if (generation != _generation) return;
+            _loadedSeasons = seasons;
+
+            SiblingSeasons.Clear();
+            foreach (var other in seasons)
+            {
+                var count = allEpisodes.Count(e => e.SeasonNumber == other.SeasonNumber);
+                SiblingSeasons.Add(new MediaCardViewModel(other, CardShape.Poster, this, Labels.EpisodeCount(count),
+                    isCurrent: other.Id == Season.Id));
+            }
+            HasSiblingSeasons = SiblingSeasons.Count >= 2;
+            var current = seasons.ToList().FindIndex(x => x.Id == Season.Id);
+            CurrentSeasonIndex = current >= 0 ? current : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception e) when (e is not Jellyfin.AuthExpiredException) // an expired login must still reach the session guard
+        {
+            if (generation == _generation) HideSiblingSeasons();
+        }
+    }
+
+    private void HideSiblingSeasons()
+    {
+        SiblingSeasons.Clear();
+        CurrentSeasonIndex = null;
+        HasSiblingSeasons = false;
     }
 
     [RelayCommand(CanExecute = nameof(HasNextToWatch))]
