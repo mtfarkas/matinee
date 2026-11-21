@@ -23,9 +23,9 @@ internal static class Cli
                          SHA-256 and writes them (default build/libmpv/pins.json).
           libmpv-apply-pins --recipe DIR --recipe-commit SHA [--pins FILE]
                          Rewrites the recipe in DIR (at commit SHA) to fetch exactly its pins; fails on anything unpinned.
-          libmpv-sources --sources DIR --recipe DIR --out DIR [--pins FILE] [--patches DIR]
+          libmpv-sources --sources DIR --build DIR --recipe DIR --out DIR [--pins FILE] [--patches DIR]
                          After a build, writes the exact source set of the libmpv it made (sources DIR is the recipe's
-                         SINGLE_SOURCE_LOCATION), with pins.json, our patches (default build/libmpv/patches) and SHA256SUMS.
+                         SINGLE_SOURCE_LOCATION, build DIR its build folder), with pins.json, our patches (default build/libmpv/patches) and SHA256SUMS.
         """;
 
     public static async Task<int> RunAsync(string[] args)
@@ -79,7 +79,7 @@ internal static class Cli
                         Get("pins", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")), Console.Out);
                     return 0;
                 case "libmpv-sources":
-                    CollectSources.Run(Require("sources"), Get("pins", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")),
+                    CollectSources.Run(Require("sources"), Require("build"), Get("pins", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")),
                         Require("recipe"), Get("patches", Path.Combine(Files.RepoRoot, "build", "libmpv", "patches")), Require("out"), Console.Out);
                     return 0;
                 default:

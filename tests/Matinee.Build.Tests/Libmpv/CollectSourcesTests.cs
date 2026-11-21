@@ -16,6 +16,7 @@ public sealed class CollectSourcesTests : IDisposable
     private readonly RecipeFixture _recipe = new(withDefaults: false);
     private readonly string _work = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "matinee sources " + Guid.NewGuid().ToString("N"))).FullName;
     private readonly string _sources;
+    private readonly string _build;
     private readonly string _patches;
     private readonly string _out;
     private readonly string _pinsFile;
@@ -24,6 +25,7 @@ public sealed class CollectSourcesTests : IDisposable
     public CollectSourcesTests()
     {
         _sources = Directory.CreateDirectory(Path.Combine(_work, "src")).FullName;
+        _build = Directory.CreateDirectory(Path.Combine(_work, "build")).FullName;
         _patches = Directory.CreateDirectory(Path.Combine(_work, "patches")).FullName;
         _out = Path.Combine(_work, "out");
         _pinsFile = Path.Combine(_work, "pins.json");
@@ -40,7 +42,14 @@ public sealed class CollectSourcesTests : IDisposable
     private void Collect()
     {
         _pins.Save(_pinsFile);
-        CollectSources.Run(_sources, _pinsFile, _recipe.Dir, _patches, _out, TextWriter.Null);
+        CollectSources.Run(_sources, _build, _pinsFile, _recipe.Dir, _patches, _out, TextWriter.Null);
+    }
+
+    /// <summary>The download stamp the recipe's build leaves for a target it fetched.</summary>
+    private void MarkFetched(string name)
+    {
+        var stamp = Directory.CreateDirectory(Path.Combine(_build, "packages", $"{name}-prefix", "src", $"{name}-stamp")).FullName;
+        File.WriteAllText(Path.Combine(stamp, $"{name}-download"), "");
     }
 
     /// <summary>A git package "foo" whose clone has two commits; returns the first (the pinned one).</summary>
@@ -63,6 +72,7 @@ public sealed class CollectSourcesTests : IDisposable
             Git(repo, "commit", "-q", "-m", "submodule");
         }
         var pinned = Git(repo, "rev-parse", "HEAD").Trim();
+        MarkFetched(name);
         File.WriteAllText(Path.Combine(repo, "file.txt"), "later");
         Git(repo, "commit", "-q", "-am", "two");
         _pins.Packages[name] = new PackagePin
@@ -77,6 +87,7 @@ public sealed class CollectSourcesTests : IDisposable
         _recipe.Write($"packages/{name}.cmake", $"ExternalProject_Add({name}\n    URL https://example.org/dl/{name}-1.0.tar.gz\n    DOWNLOAD_DIR ${{SOURCE_LOCATION}}\n)");
         Directory.CreateDirectory(Path.Combine(_sources, name));
         File.WriteAllBytes(Path.Combine(_sources, name, $"{name}-1.0.tar.gz"), content);
+        MarkFetched(name);
         _pins.Packages[name] = new PackagePin
         {
             Group = "library", Type = PackagePin.Archive, Url = $"https://example.org/dl/{name}-1.0.tar.gz",
@@ -147,6 +158,17 @@ public sealed class CollectSourcesTests : IDisposable
         foreach (var f in Directory.GetFiles(foo, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
         Directory.Delete(foo, recursive: true);
         Assert.Contains("foo", Assert.Throws<BuildFailure>(Collect).Message);
+    }
+
+    [Fact]
+    public void Collect_SkipsLibrariesTheBuildNeverFetched()
+    {
+        AddArchivePackage("baz", Encoding.ASCII.GetBytes("tarball"));
+        _recipe.Write("packages/unused.cmake", "ExternalProject_Add(unused\n    URL https://example.org/dl/unused-1.0.tar.gz\n)");
+        _pins.Packages["unused"] = new PackagePin { Group = "library", Type = PackagePin.Archive, Url = "https://example.org/dl/unused-1.0.tar.gz", Sha256 = new string('f', 64) };
+        Collect();
+        Assert.False(File.Exists(Path.Combine(_out, "unused-1.0.tar.gz")));
+        Assert.True(File.Exists(Path.Combine(_out, "baz-1.0.tar.gz")));
     }
 
     [Fact]

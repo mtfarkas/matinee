@@ -8,7 +8,9 @@ namespace Matinee.Build.Libmpv;
 /// <summary>
 /// The libmpv-sources command: after a build, writes the exact source set of the libmpv it produced into one folder.
 /// Shinchiro's recipe, run with SINGLE_SOURCE_LOCATION, keeps each recipe file's source in its own folder there: a git
-/// clone (SOURCE_DIR) or the downloaded archive (DOWNLOAD_DIR). For every "library" target the recipe fetches:
+/// clone (SOURCE_DIR) or the downloaded archive (DOWNLOAD_DIR). For every "library" target this build fetched (it left a
+/// download stamp under <c>&lt;build&gt;/packages/&lt;name&gt;-prefix/src/&lt;name&gt;-stamp/</c>; the recipe declares more
+/// libraries than mpv needs):
 /// git → <c>&lt;name&gt;-&lt;commit12&gt;.tar.gz</c> of the pinned commit (with each submodule at its recorded commit when the
 /// pin says so); archive → the downloaded file, checked against its pin. Then the recipe as built
 /// (<c>recipe-&lt;commit12&gt;.tar.gz</c>, after our patches and the pins), pins.json, our patches, and SHA256SUMS over all
@@ -16,7 +18,7 @@ namespace Matinee.Build.Libmpv;
 /// </summary>
 internal static class CollectSources
 {
-    public static void Run(string sourcesDir, string pinsFile, string recipeDir, string patchesDir, string outDir, TextWriter log)
+    public static void Run(string sourcesDir, string buildDir, string pinsFile, string recipeDir, string patchesDir, string outDir, TextWriter log)
     {
         var pins = Pins.Load(pinsFile);
         if (Directory.Exists(outDir)) Directory.Delete(outDir, recursive: true);
@@ -24,6 +26,12 @@ internal static class CollectSources
 
         foreach (var package in Recipe.Read(recipeDir).Where(p => p.Group == "library"))
         {
+            var stamp = Path.Combine(buildDir, "packages", $"{package.Name}-prefix", "src", $"{package.Name}-stamp", $"{package.Name}-download");
+            if (!File.Exists(stamp))
+            {
+                log.WriteLine($"skipped {package.Name}: not part of this build");
+                continue;
+            }
             if (!pins.Packages.TryGetValue(package.Name, out var pin)) throw new BuildFailure($"'{package.Name}' has no pin in {pinsFile}");
             var stem = Path.GetFileNameWithoutExtension(package.File);
             var dir = Path.Combine(sourcesDir, stem);
