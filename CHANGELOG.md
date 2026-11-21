@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.7.0](https://github.com/mtfarkas/matinee/compare/v0.6.0...v0.7.0) (2026-11-21)
+
+
+### Features
+
+* **app:** an update service that checks, downloads, verifies and hands off ([3c00996](https://github.com/mtfarkas/matinee/commit/3c009960da14874e7a64036d427429bbba90c079))
+* **app:** the update banner and Check for updates ([156d098](https://github.com/mtfarkas/matinee/commit/156d09854e3fd93805b95916dd3e22973de240ba))
+* **build:** libmpv-apply-pins pins every package in the recipe ([aee34f9](https://github.com/mtfarkas/matinee/commit/aee34f9775f9e151cd3b63b0deba30202ebb7d8c))
+* **build:** libmpv-pin --as-of pins each branch at a date; build.sh pins at the recipe's build date ([dce306d](https://github.com/mtfarkas/matinee/commit/dce306dcd6c3e1a90f5f2feff2a56af12698ce4b))
+* **build:** libmpv-pin resolves the recipe to exact commits and hashes ([66e1feb](https://github.com/mtfarkas/matinee/commit/66e1feb2693467b9c77aa698b7bfc533f26881ed))
+* **build:** libmpv-sources collects the exact source set of a build ([bd53758](https://github.com/mtfarkas/matinee/commit/bd53758f4a9738511ce3df4bb39adf58b4be4b1b))
+* **build:** libmpv-sources skips libraries the build never fetched ([474237c](https://github.com/mtfarkas/matinee/commit/474237cb4834d8d8e3f0bf580d49083fe6a58b7a))
+* **update:** a library that verifies the signed release manifest ([944c061](https://github.com/mtfarkas/matinee/commit/944c061e8bcc62a85fb2671ba065873e7c713e6a))
+* **updater:** setup and uninstall modes ([9f08bf0](https://github.com/mtfarkas/matinee/commit/9f08bf08acc87dce276af62525f6ecba42121fe3))
+* **updater:** the updater exe with its update, swap and rollback modes ([988d9ac](https://github.com/mtfarkas/matinee/commit/988d9ace2863c3bda4730f2dccfb51056d789a84))
+* **updater:** the Windows host (task dialog, folder picker, UAC, shortcuts, installed-apps entry) ([5a42ca2](https://github.com/mtfarkas/matinee/commit/5a42ca2a65d8d43aebaa2c26dd106f33505ef6e4))
+* **update:** staging, the folder swap and rollback ([7cbbf67](https://github.com/mtfarkas/matinee/commit/7cbbf67efa29803040caa88a72af4780df74ebed))
+* **update:** the rules for what counts as a Matinee folder ([97b6f23](https://github.com/mtfarkas/matinee/commit/97b6f2384d220391a37f0e746971012c27a5acf3))
+* **update:** update sources and the update check ([c7e8ad9](https://github.com/mtfarkas/matinee/commit/c7e8ad9f3308d4d687af8640535790d5b17bcf91))
+* **update:** updater arguments and the setup bundle format ([58725c9](https://github.com/mtfarkas/matinee/commit/58725c904d0c8e649aff81a750d1941cbee3ee3f))
+
+
+### Bug fixes
+
+* **app:** a retried download waits for the cancelled one; the update lock never leaks ([ba7cb56](https://github.com/mtfarkas/matinee/commit/ba7cb56e9487954ac45b83fbeaa23fc829778fb8))
+* **app:** Check for updates brings back a banner hidden with Later ([4c2e780](https://github.com/mtfarkas/matinee/commit/4c2e7803dbd131eb1ac10affcc13430db17e497a))
+* **app:** the update banner owns a row and pushes the page down (item 53) ([45b9d2e](https://github.com/mtfarkas/matinee/commit/45b9d2ebbf054f0778159f6d2c9b2ebe0fa01843))
+* **build:** libmpv-pin's CLI wiring compiles ([76c7454](https://github.com/mtfarkas/matinee/commit/76c7454be1aab546bbd4e0625df432b67dea7054))
+* **build:** pinned git targets lose GIT_REMOTE_NAME and GIT_RESET, which reset them to a branch ([d4d9567](https://github.com/mtfarkas/matinee/commit/d4d956796295ec6bc93e2baadff96743ce644184))
+* honest release-body note; subtitle check on a libmpv bump; README and note corrections (final review) ([8880d0e](https://github.com/mtfarkas/matinee/commit/8880d0eda52b4c053389607a810347f4a0e9239c))
+* **mpv:** a new load ignores the previous file's late position and duration events ([9f4a7e7](https://github.com/mtfarkas/matinee/commit/9f4a7e7eb52871d0c048a3b6aa0a1a687601095c))
+* **previews:** server tiles take a hover's neighbour only on the same sheet (item 6) ([c2be38c](https://github.com/mtfarkas/matinee/commit/c2be38cb2480d263949b21c9710b81ef4fc98207))
+* staging, setup and release checks from the final review ([e447b22](https://github.com/mtfarkas/matinee/commit/e447b22d25a170140fa4a88a02a0ae2056935d4a))
+* **updater:** ask about other Matinee windows at once; the banner says when an update is already running ([b37d381](https://github.com/mtfarkas/matinee/commit/b37d381893a813404afd592dab3fd112614e60d9))
+* **updater:** elevate through ShellExecuteEx with SEE_MASK_NOZONECHECKS (item 19) ([925302b](https://github.com/mtfarkas/matinee/commit/925302b9bcb31d0f7a751ddf86baa10cbd0a6270))
+* **updater:** extract the package from the handle it was checked through (item 8) ([7304ee5](https://github.com/mtfarkas/matinee/commit/7304ee5f873f85649e78804fc51d37364fa65db9))
+* **updater:** failed updates restart the current version; test the failure paths ([f5adac9](https://github.com/mtfarkas/matinee/commit/f5adac9bf5b4d9b5c07ae93c703bd050bcc6a6c2))
+* **updater:** no false 'close the other windows' prompt; the rollback message comes before the old version ([5033506](https://github.com/mtfarkas/matinee/commit/5033506a25e87a6e264a4f82152a1d5f106ea325))
+* **updater:** remove-files deletes through checked handles (item 14) ([4f54638](https://github.com/mtfarkas/matinee/commit/4f54638fe9f8023aab09e6d6b34df6021a7ec9d7))
+* **updater:** review fixes — POSIX delete by handle, no Windows error UI on launch; banner spacing ([40976a4](https://github.com/mtfarkas/matinee/commit/40976a410cd0752f8af4b3b6d2e77c17867db5c4))
+* **updater:** setup only ever removes Matinee's own folders, and rolls back like an update ([a77d464](https://github.com/mtfarkas/matinee/commit/a77d46428b6602153f465223563f81f3a9b6e5ee))
+* **updater:** setup takes the update lock, so it never stages over a running banner update ([f21c4d6](https://github.com/mtfarkas/matinee/commit/f21c4d6f97f2edd9575992be5438883fb419bcc0))
+* **updater:** the updater holds the one-update lock for its whole run ([7b22053](https://github.com/mtfarkas/matinee/commit/7b2205364a91c7f323c94b65160704ac72608920))
+* **updater:** uninstall also removes the leftovers of earlier updates ([f9a98bb](https://github.com/mtfarkas/matinee/commit/f9a98bb26d4a6e88f298bf1a23da5d9b1986b6c8))
+* **update:** the swap never moves the install before it can finish ([e56fe01](https://github.com/mtfarkas/matinee/commit/e56fe01e57ca7f09bf294f750e8b6458d42da658))
+
 ## [0.6.0](https://github.com/mtfarkas/matinee/compare/v0.5.0...v0.6.0) (2026-11-20)
 
 
