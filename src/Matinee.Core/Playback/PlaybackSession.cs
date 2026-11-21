@@ -156,22 +156,27 @@ public sealed class PlaybackSession
         }
     }
 
-    /// <summary>A fetch that lands after a newer start has begun is dropped; a failed one keeps the list there was (none
-    /// on the first start: no episode menu and no autoplay, and playback carries on).</summary>
+    /// <summary>The list is applied on the session's thread, like segments. A fetch that lands after a newer start has
+    /// begun is dropped; a failed one keeps the list there was (none on the first start: no episode menu and no
+    /// autoplay, and playback carries on). Returns the freshest usable list, for autoplay.</summary>
     private async Task<IReadOnlyList<MediaItem>> FetchEpisodesAsync(string seriesId, int generation)
     {
+        IReadOnlyList<MediaItem> episodes;
         try
         {
-            var episodes = await _server.GetEpisodesAsync(seriesId, CancellationToken.None);
-            if (Superseded(generation)) return Episodes;
-            Episodes = episodes;
-            Changed?.Invoke();
+            episodes = await _server.GetEpisodesAsync(seriesId, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception)
         {
-            // Keep the previous list.
+            return Episodes; // keep the previous list
         }
-        return Episodes;
+        Post(() =>
+        {
+            if (Superseded(generation)) return;
+            Episodes = episodes;
+            Changed?.Invoke();
+        });
+        return episodes;
     }
 
     private PlaybackReport Snapshot()

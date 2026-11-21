@@ -85,21 +85,38 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
         await session.PlayEpisodeAsync(E2, CancellationToken.None);
 
         Assert.Equal([E3, E1, E2], session.Episodes);
+        // The fetch resumes off this thread (ConfigureAwait(false)); wait for the Changed that applies it.
+        var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Changed += () =>
+        {
+            if (session.Episodes.Count == 1) applied.TrySetResult();
+        };
         hold.SetResult();
+        await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal([E1], session.Episodes);
     }
 
     [Fact]
     public async Task StaleRefetchIsDropped()
     {
-        var session = await Play(E1);
+        // Runs posts inline, and signals once the held fetch has posted its (stale) result.
+        var armed = false;
+        var stalePosted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new PlaybackSession(Player, Server, Planner(), Memory, () => Settings, Time, a =>
+        {
+            a();
+            if (armed) stalePosted.TrySetResult();
+        });
+        await session.StartAsync(Request(E1), CancellationToken.None);
         var hold = HoldEpisodeFetch(2);
         await session.PlayEpisodeAsync(E2, CancellationToken.None); // its fetch is held
         Server.Episodes = _ => [E2, E3];
         await session.PlayEpisodeAsync(E3, CancellationToken.None); // its fetch returns at once
 
         Server.Episodes = _ => [E1]; // what the held, older fetch now returns
+        armed = true;
         hold.SetResult();
+        await stalePosted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal([E2, E3], session.Episodes);
     }
@@ -115,6 +132,24 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
         await EndOfFile(session);
 
         Assert.Equal(x, session.Next!.Episode);
+    }
+
+    [Fact]
+    public async Task EpisodeListAppliedOnTheSessionThread()
+    {
+        // Like segments, the list lands through the session's post, not on whatever thread the fetch finished on.
+        var posted = new Queue<Action>();
+        var session = new PlaybackSession(Player, Server, Planner(), Memory, () => Settings, Time, posted.Enqueue);
+        var changes = 0;
+        session.Changed += () => changes++;
+
+        await session.StartAsync(Request(E1), CancellationToken.None);
+        var before = changes;
+
+        Assert.Empty(session.Episodes);
+        while (posted.TryDequeue(out var action)) action();
+        Assert.Equal([E3, E1, E2], session.Episodes);
+        Assert.True(changes > before);
     }
 
     [Fact]
