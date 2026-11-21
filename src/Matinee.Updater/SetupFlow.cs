@@ -70,6 +70,8 @@ public static class SetupFlow
             h.Ui.Error(UpdateFlow.Title, problem!);
             return UpdateFlow.Failed;
         }
+        // Holds the package open from its check to its extraction (the work folder is deleted after this returns).
+        using var verified = release;
         var version = release.Manifest.Version;
 
         // The installed-apps entry, when its folder is still there with a known version: setup's update page.
@@ -190,7 +192,7 @@ public static class SetupFlow
             using (var progress = h.Ui.Progress(UpdateFlow.Title, "Installing Matinee…"))
             {
                 if (UpdateVerification.TryCheckFolder(release, target, out var update, out problem))
-                    swap = UpdateFlow.SwapHere(files.Package, target, update, progress, out problem);
+                    swap = UpdateFlow.SwapHere(update, target, progress, out problem);
             }
             if (swap is null)
             {

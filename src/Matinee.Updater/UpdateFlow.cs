@@ -50,9 +50,13 @@ public static class UpdateFlow
         {
             if (UpdateVerification.TryVerify(manifest, signature, package, install, h.PublicKeyPem, out update, out problem))
             {
-                problem = null;
-                writable = h.IsWritable(install);
-                if (writable) swap = SwapHere(package, install, update, progress, out problem);
+                // The package is held open from its check to its extraction; the elevated helper opens and checks it on its own.
+                using (update)
+                {
+                    problem = null;
+                    writable = h.IsWritable(install);
+                    if (writable) swap = SwapHere(update, install, progress, out problem);
+                }
             }
             else
             {
@@ -126,9 +130,12 @@ public static class UpdateFlow
         {
             if (UpdateVerification.TryVerify(manifest, signature, package, install, h.PublicKeyPem, out var update, out problem))
             {
-                // The outer updater can't delete the old folder after an elevated swap, so the next one does.
-                FolderSwap.DeleteLeftovers(install);
-                swap = SwapHere(package, install, update, progress, out problem);
+                using (update)
+                {
+                    // The outer updater can't delete the old folder after an elevated swap, so the next one does.
+                    FolderSwap.DeleteLeftovers(install);
+                    swap = SwapHere(update, install, progress, out problem);
+                }
             }
             else
             {
@@ -208,10 +215,10 @@ public static class UpdateFlow
     }
 
     /// <summary>
-    /// Extracts the verified package beside the folder and swaps it in. Null with the text to show on failure: then the
-    /// previous version is in place, or the text says where it is.
+    /// Extracts the verified package (from the zip held open since its check) beside the folder and swaps it in. Null
+    /// with the text to show on failure: then the previous version is in place, or the text says where it is.
     /// </summary>
-    internal static SwapResult? SwapHere(string package, string install, VerifiedUpdate update, IProgressWindow progress, out string? problem)
+    internal static SwapResult? SwapHere(VerifiedUpdate update, string install, IProgressWindow progress, out string? problem)
     {
         var version = update.Manifest.Version;
         // A fresh install (setup into an empty folder) has no previous version to keep.
@@ -219,7 +226,7 @@ public static class UpdateFlow
         string? staging = null;
         try
         {
-            staging = Staging.Extract(package, install, version);
+            staging = Staging.Extract(update.Zip, install, version);
             progress.Report(0.8);
             var swap = FolderSwap.Swap(install, staging, update.Installed ?? version);
             progress.Report(1);

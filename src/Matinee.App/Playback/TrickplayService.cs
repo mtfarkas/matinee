@@ -43,9 +43,11 @@ public sealed class TrickplayService : IAsyncDisposable
     /// ahead); null means never.</param>
     /// <param name="encode">Frame to thumbnail bytes; a JPEG by default.</param>
     /// <param name="fill">False for the server's tiles: only the hovered slot and its neighbours are fetched.</param>
+    /// <param name="neighbour">Whether a hover on the first slot also makes the second, one of its neighbours; null
+    /// makes both (see <see cref="SlotTable"/>). The server's tiles take only one on the same sheet.</param>
     public TrickplayService(IFrameSource source, PreviewSlots slots, IPlayer player, Action<Action> post,
         IPreviewStore? store = null, Func<PlayerState, bool>? cacheFull = null, Action<Exception>? log = null,
-        Func<VideoFrame, byte[]>? encode = null, bool fill = true)
+        Func<VideoFrame, byte[]>? encode = null, bool fill = true, Func<int, int, bool>? neighbour = null)
     {
         _source = source;
         Slots = slots;
@@ -56,7 +58,7 @@ public sealed class TrickplayService : IAsyncDisposable
         _log = log;
         _encode = encode ?? (frame => PreviewJpeg.Encode(frame));
         _fill = fill;
-        _table = new SlotTable(slots);
+        _table = new SlotTable(slots, neighbour);
         player.StateChanged += OnPlayerState;
     }
 

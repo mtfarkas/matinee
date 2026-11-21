@@ -52,7 +52,9 @@ No machine paths (`D:\mt`, `C:\tmp\…`, `C:\Users\…`) or keys are tracked; th
 
 Criteria: **fix before public** when a stranger would run into it, or it's a security or data-loss concern; otherwise
 **fine for public**. The approved "fix" items get their own plan and PR, on a branch from `main` (not done in this
-round; open until that PR merges).
+round; open until that PR merges). **Fixed on `fix/pre-public-updater-preview`** (plan
+`docs/superpowers/plans/2026-11-21-pre-public-fixes.md`); its manual Windows checks are in
+`2026-11-21-pre-public-fixes-deferred.md`.
 
 ### Self-updater note (`2026-11-20-self-updater-deferred.md`)
 

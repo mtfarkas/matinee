@@ -16,4 +16,12 @@ public class TrickplayManifestTests
         Assert.Equal((1, 320, 300 * 0 + 540), Manifest.CellFor(TimeSpan.FromSeconds(5000))); // past the end: the last (n = 131)
         Assert.Equal((0, 0, 0), Manifest.CellFor(TimeSpan.FromSeconds(-5)));
     }
+
+    [Fact]
+    public void SameSheet()
+    {
+        Assert.True(Manifest.SameSheet(TimeSpan.FromSeconds(985), TimeSpan.FromSeconds(995)));   // n = 98, 99
+        Assert.False(Manifest.SameSheet(TimeSpan.FromSeconds(995), TimeSpan.FromSeconds(1005)));  // n = 99, 100
+        Assert.True(Manifest.SameSheet(TimeSpan.FromSeconds(1005), TimeSpan.FromSeconds(5000))); // past the end: the last sheet
+    }
 }

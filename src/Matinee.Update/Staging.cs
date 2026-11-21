@@ -9,18 +9,39 @@ public static class PackageCheck
     /// <summary>Throws <see cref="UpdateCheckException"/> ("package") unless the file has exactly the expected size and SHA-256.</summary>
     public static void Verify(string zipPath, ManifestPackage expected)
     {
+        using var stream = OpenVerified(zipPath, expected);
+    }
+
+    /// <summary>
+    /// Opens the package once and checks it, returning the open stream (at its start) for <see cref="Staging.Extract(Stream, string, AppVersion)"/>,
+    /// so the bytes extracted are the bytes checked. It is opened with <see cref="FileShare.Read"/>: on Windows nobody
+    /// can write, replace, rename or delete it while it is held, and a writer that already has it makes the open fail.
+    /// Throws <see cref="UpdateCheckException"/> ("package") if it can't be opened or doesn't match.
+    /// </summary>
+    public static FileStream OpenVerified(string zipPath, ManifestPackage expected)
+    {
+        FileStream? stream = null;
         try
         {
-            if (new FileInfo(zipPath).Length != expected.Size) throw new UpdateCheckException("package");
-            using var stream = File.OpenRead(zipPath);
-            var actual = Convert.ToHexStringLower(SHA256.HashData(stream));
-            if (!string.Equals(actual, expected.Sha256, StringComparison.OrdinalIgnoreCase))
-                throw new UpdateCheckException("package");
+            stream = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            Verify(stream, expected);
+            stream.Position = 0;
+            return stream;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UpdateCheckException)
         {
-            throw new UpdateCheckException("package");
+            stream?.Dispose();
+            throw e as UpdateCheckException ?? new UpdateCheckException("package");
         }
+    }
+
+    /// <summary>Hashes the stream from its current position to its end.</summary>
+    private static void Verify(Stream stream, ManifestPackage expected)
+    {
+        if (stream.Length - stream.Position != expected.Size) throw new UpdateCheckException("package");
+        var actual = Convert.ToHexStringLower(SHA256.HashData(stream));
+        if (!string.Equals(actual, expected.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new UpdateCheckException("package");
     }
 }
 
@@ -36,10 +57,23 @@ public static class Staging
     /// a file list of another version, or files that don't match the list (one missing, or one not on it). A failed
     /// extraction leaves nothing behind.
     /// </summary>
-    public static string Extract(string zipPath, string installFolder, AppVersion version) =>
-        Extract(zipPath, installFolder, version, folder => Directory.Delete(folder, true));
+    public static string Extract(string zipPath, string installFolder, AppVersion version)
+    {
+        using var package = File.OpenRead(zipPath);
+        return Extract(package, installFolder, version);
+    }
+
+    /// <summary>The same, reading the zip from <paramref name="package"/> (left open): the stream <see cref="PackageCheck.OpenVerified"/> returned.</summary>
+    public static string Extract(Stream package, string installFolder, AppVersion version) =>
+        Extract(package, installFolder, version, folder => Directory.Delete(folder, true));
 
     internal static string Extract(string zipPath, string installFolder, AppVersion version, Action<string> delete)
+    {
+        using var package = File.OpenRead(zipPath);
+        return Extract(package, installFolder, version, delete);
+    }
+
+    internal static string Extract(Stream package, string installFolder, AppVersion version, Action<string> delete)
     {
         var staging = StagingPath(installFolder, version);
         if (Directory.Exists(staging) && !TryDeleteStale(staging, delete))
@@ -51,7 +85,7 @@ public static class Staging
 
         try
         {
-            ExtractInto(zipPath, staging);
+            ExtractInto(package, staging);
             var list = InstallFolder.ReadList(staging);
             if (list is null || list.Version != version) throw new UpdateCheckException("package");
             // Exactly the files on its list, Matinee.exe among them: what Inspect will call a Matinee folder after the swap.
@@ -93,10 +127,11 @@ public static class Staging
         return full + ".new-" + version;
     }
 
-    private static void ExtractInto(string zipPath, string staging)
+    private static void ExtractInto(Stream package, string staging)
     {
         var root = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
-        using var zip = ZipFile.OpenRead(zipPath);
+        package.Position = 0;
+        using var zip = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true);
 
         // Validate every entry before writing anything.
         var plan = new List<(ZipArchiveEntry Entry, string Destination)>();

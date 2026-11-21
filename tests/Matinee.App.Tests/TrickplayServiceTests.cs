@@ -83,10 +83,10 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
     private static byte[] Encode(VideoFrame frame) =>
         [(byte)(Episode.IndexOf(frame.Position) % 256), (byte)(Episode.IndexOf(frame.Position) / 256)];
 
-    private TrickplayService Start(bool fill = true, bool withStore = true)
+    private TrickplayService Start(bool fill = true, bool withStore = true, Func<int, int, bool>? neighbour = null)
     {
         _service = new TrickplayService(_source, Episode, _player, a => a(), withStore ? _store : null,
-            encode: Encode, fill: fill);
+            encode: Encode, fill: fill, neighbour: neighbour);
         _service.SlotReady += _ready.Enqueue;
         _service.Failed += () => Interlocked.Increment(ref _failures);
         _service.Start();
@@ -249,6 +249,22 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         await Eventually(() => _source.Requests.Count == 3, "the hover and its neighbours");
         await Settle();
         Assert.Equal(3, _source.Requests.Count);
+    }
+
+    /// <summary>Previews item 6: on the tile path, a neighbour on another sheet isn't fetched.</summary>
+    [Fact]
+    public async Task ANeighbourTheFilterRefusesIsNotFetched()
+    {
+        _source.Auto = true;
+        _player.Emit(Healthy);
+        var manifest = new TrickplayManifest(320, 180, 10, 10, 144, TimeSpan.FromSeconds(10)); // 100 slots a sheet
+        var service = Start(fill: false, withStore: false, neighbour: AppServices.SameSheet(manifest, Episode));
+
+        service.Hover(At(100)); // the first slot of the second sheet: 99 is on the first
+
+        await Eventually(() => _source.Requests.Count == 2, "the hover and its neighbour on the same sheet");
+        await Settle();
+        Assert.Equal([At(100), At(101)], _source.Requests);
     }
 
     [Fact]

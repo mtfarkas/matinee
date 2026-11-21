@@ -53,6 +53,64 @@ public sealed class StagingTests : IDisposable
     }
 
     [Fact]
+    public void OpenVerifiedRejectsWrongSizeAndWrongHash()
+    {
+        var zip = GoodZip("0.7.0");
+        var bytes = File.ReadAllBytes(zip);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+        Assert.Equal("package", Assert.Throws<UpdateCheckException>(() =>
+            PackageCheck.OpenVerified(zip, new ManifestPackage("p.zip", bytes.Length + 1, hash))).Message);
+        Assert.Equal("package", Assert.Throws<UpdateCheckException>(() =>
+            PackageCheck.OpenVerified(zip, new ManifestPackage("p.zip", bytes.Length, new string('0', 64)))).Message);
+        Assert.Equal("package", Assert.Throws<UpdateCheckException>(() =>
+            PackageCheck.OpenVerified(Path.Combine(_root, "missing.zip"), new ManifestPackage("p.zip", 1, hash))).Message);
+    }
+
+    /// <summary>Item 8: the bytes extracted are the bytes hashed, whatever happens to the path in between.</summary>
+    [Fact]
+    public void ExtractFromAVerifiedPackageUsesTheVerifiedBytes()
+    {
+        var zip = GoodZip("0.7.0");
+        var bytes = File.ReadAllBytes(zip);
+        var expected = new ManifestPackage("p.zip", bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        var evil = MakeZip(
+            ("Matinee/Matinee.exe", "evil"),
+            ("Matinee/lib/a.dll", "dll"),
+            ("Matinee/" + FileList.Name, "version=0.7.0\nMatinee.exe\nlib/a.dll\n"));
+
+        using var package = PackageCheck.OpenVerified(zip, expected);
+        bool swapped;
+        try
+        {
+            File.Move(evil, zip, overwrite: true);
+            swapped = true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            swapped = false; // Windows: nobody can replace the file while it's held
+        }
+        var staging = Staging.Extract(package, InstallPath(), new AppVersion(0, 7, 0));
+
+        Assert.Equal("exe", File.ReadAllText(Path.Combine(staging, "Matinee.exe")));
+        if (OperatingSystem.IsWindows()) Assert.False(swapped);
+    }
+
+    [Fact]
+    public void AVerifiedPackageCantBeWrittenWhileHeldOnWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var zip = GoodZip("0.7.0");
+        var bytes = File.ReadAllBytes(zip);
+        var expected = new ManifestPackage("p.zip", bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+
+        using var package = PackageCheck.OpenVerified(zip, expected);
+
+        Assert.Throws<IOException>(() => File.WriteAllBytes(zip, [1, 2, 3]));
+        Assert.Throws<IOException>(() => File.Delete(zip));
+    }
+
+    [Fact]
     public void ExtractStripsTheTopLevelFolder()
     {
         var staging = Staging.Extract(GoodZip("0.7.0"), InstallPath(), new AppVersion(0, 7, 0));

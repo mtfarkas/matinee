@@ -234,8 +234,8 @@ public sealed class AppServices
         new(source.Duration, source.Trickplay?.Interval ?? PreviewInterval);
 
     /// <summary>The server's trickplay tiles when it has them (no hidden mpv, no disk, no background fill: only the
-    /// hovered slot and its neighbours are fetched). Otherwise a hidden mpv makes the thumbnails, filled in from the
-    /// start of playback and kept on disk within the storage setting.</summary>
+    /// hovered slot and its neighbours on the same sheet are fetched). Otherwise a hidden mpv makes the thumbnails,
+    /// filled in from the start of playback and kept on disk within the storage setting.</summary>
     private Playback.TrickplayService? CreatePreviews(IMediaServer server, PlayRequest request, IPlayer player)
     {
         var source = request.Source;
@@ -260,8 +260,17 @@ public sealed class AppServices
         return new Playback.TrickplayService(frames, slots, player, action => Dispatcher.UIThread.Post(action), store,
             cacheFull: state => cacheSeconds is { } seconds && state.BufferedAhead?.TotalSeconds >= 0.9 * seconds,
             log: e => Log.Write("trickplay", e),
-            fill: source.Trickplay is null);
+            fill: source.Trickplay is null,
+            neighbour: source.Trickplay is { } tiles ? SameSheet(tiles, slots) : null);
     }
+
+    /// <summary>
+    /// The server's tiles: a hover's neighbour is made only when it's on the hovered slot's sheet. The tile source keeps
+    /// one sheet decoded (about 23 MB), so a neighbour on the next sheet would fetch and decode it, and the next hover
+    /// the first one again.
+    /// </summary>
+    internal static Func<int, int, bool> SameSheet(TrickplayManifest tiles, PreviewSlots slots) =>
+        (hovered, other) => tiles.SameSheet(slots.Middle(hovered), slots.Middle(other));
 
     private IPlayer CreateMpvPlayer(nint videoWindow)
     {

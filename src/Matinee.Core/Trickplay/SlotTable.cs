@@ -13,13 +13,18 @@ public sealed class SlotTable
     private readonly State[] _states;
     private readonly IReadOnlyList<int> _fillOrder;
     private readonly List<int> _hover = [];
+    private readonly Func<int, int, bool>? _neighbour;
     private int _fillCursor;
     private int _ready;
 
-    public SlotTable(PreviewSlots slots)
+    /// <param name="neighbour">Whether a hover on the first slot also queues the second, one of its neighbours (the
+    /// server's tiles: only one on the same sheet, so a hover at a sheet's edge doesn't fetch and decode the next
+    /// sheet); null queues both neighbours.</param>
+    public SlotTable(PreviewSlots slots, Func<int, int, bool>? neighbour = null)
     {
         _states = new State[slots.Count];
         _fillOrder = slots.FillOrder();
+        _neighbour = neighbour;
     }
 
     /// <summary>Slots without a thumbnail yet.</summary>
@@ -53,7 +58,9 @@ public sealed class SlotTable
             _hover.Clear();
             if (index is not { } at) return;
             foreach (var slot in new[] { at, at - 1, at + 1 })
-                if (InRange(slot) && _states[slot] is State.Missing or State.FailedOnce) _hover.Add(slot);
+                if (InRange(slot) && _states[slot] is State.Missing or State.FailedOnce
+                    && (slot == at || _neighbour?.Invoke(at, slot) != false))
+                    _hover.Add(slot);
         }
     }
 
