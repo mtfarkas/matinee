@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Matinee.App.Features.Player;
 
@@ -12,6 +14,9 @@ public partial class PlayerOverlayView : UserControl
 {
     private static readonly Cursor Hidden = new(StandardCursorType.None);
     private PlayerViewModel? _vm;
+
+    // The episode the episode menu was last built around, to tell a list refresh from a new episode.
+    private string? _menuCurrentId;
 
     private Flyout EpisodesFlyout => (Flyout)EpisodesButton.Flyout!;
     private Flyout TracksFlyout => (Flyout)TracksButton.Flyout!;
@@ -40,6 +45,30 @@ public partial class PlayerOverlayView : UserControl
             flyout.Opened += (_, _) => SetMenuOpen(true);
             flyout.Closed += (_, _) => SetMenuOpen(false);
         }
+        // After layout, so the rows exist and have their places.
+        EpisodesFlyout.Opened += (_, _) => Dispatcher.UIThread.Post(ScrollToCurrentEpisode, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Scrolls the episode now playing near the top of the menu, with a little room above it (the scroll
+    /// viewer clamps this at the end of the list). When the user collapsed its season, that season's header instead.</summary>
+    private void ScrollToCurrentEpisode()
+    {
+        var all = EpisodesScroll.GetVisualDescendants().ToList();
+        Visual? target = (Visual?)all.OfType<Button>().FirstOrDefault(b => b.DataContext is EpisodeEntry { IsCurrent: true })
+            ?? all.OfType<Expander>().FirstOrDefault(x => x.DataContext is SeasonGroup g && g.Episodes.Any(e => e.IsCurrent));
+        if (target is null || EpisodesScroll.Content is not Visual content || target.TranslatePoint(default, content) is not { } top) return;
+        const double above = 24;
+        EpisodesScroll.Offset = new Vector(0, Math.Max(0, top.Y - above));
+    }
+
+    /// <summary>The menu was rebuilt. While it's open, a new current episode (autoplay, Next) is scrolled to. A refreshed
+    /// list for the same one stays put: the view model keeps its seasons as they were, so the scroll offset still fits.</summary>
+    private void OnEpisodeMenuRebuilt()
+    {
+        var current = _vm?.EpisodeMenu.SelectMany(g => g.Episodes).FirstOrDefault(e => e.IsCurrent)?.Episode.Id;
+        var newEpisode = current != _menuCurrentId;
+        _menuCurrentId = current;
+        if (newEpisode && EpisodesFlyout.IsOpen) Dispatcher.UIThread.Post(ScrollToCurrentEpisode, DispatcherPriority.Loaded);
     }
 
     private void SetOverControls(bool value)
@@ -64,6 +93,9 @@ public partial class PlayerOverlayView : UserControl
     {
         switch (e.PropertyName)
         {
+            case nameof(PlayerViewModel.EpisodeMenu):
+                OnEpisodeMenuRebuilt();
+                break;
             case nameof(PlayerViewModel.IsMenuOpen) when _vm is { IsMenuOpen: false }:
                 // Esc closes the menus through the view model.
                 EpisodesFlyout.Hide();
