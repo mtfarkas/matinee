@@ -318,6 +318,21 @@ public sealed class UninstallFlowTests : IDisposable
         Assert.False(Directory.Exists(Install));
     }
 
+    /// <summary>A file another program holds open (sharing delete, as a scanner does) is gone at once, so its folder goes too.</summary>
+    [Fact]
+    public void AFileHeldOpenWithDeleteSharingDoesNotKeepItsFolder()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var dll = Path.Combine(Install, "lib", "a.dll");
+
+        string? problem;
+        using (new FileStream(dll, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            problem = UninstallFlow.RemoveListed(Install, InstallFolder.ReadList(Install)!);
+
+        Assert.Null(problem);
+        Assert.False(Directory.Exists(Install));
+    }
+
     /// <summary>A directory junction (no admin rights or developer mode needed, unlike a symlink).</summary>
     private void MakeJunction(string link, string target)
     {

@@ -12,9 +12,11 @@ internal sealed unsafe class WindowsElevation(string selfPath) : IElevation
     /// <summary>
     /// Keep the process to wait for it, return only once it has started, and skip the zone check: setup is a
     /// downloaded exe (Mark of the Web), and without this the elevated re-launch can show a security warning before
-    /// the UAC prompt (two prompts). The user already chose to run it; UAC is the one prompt that matters.
+    /// the UAC prompt (two prompts). The user already chose to run it; UAC is the one prompt that matters. No error UI
+    /// from Windows (as <c>Process.Start</c> did): a failed launch is shown once, by the updater.
     /// </summary>
-    internal const uint LaunchMask = Native.SEE_MASK_NOCLOSEPROCESS | Native.SEE_MASK_NOASYNC | Native.SEE_MASK_NOZONECHECKS;
+    internal const uint LaunchMask = Native.SEE_MASK_NOCLOSEPROCESS | Native.SEE_MASK_NOASYNC | Native.SEE_MASK_NOZONECHECKS
+        | Native.SEE_MASK_FLAG_NO_UI;
 
     public bool IsElevated => Environment.IsPrivilegedProcess;
 

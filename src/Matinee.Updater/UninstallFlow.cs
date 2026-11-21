@@ -122,7 +122,8 @@ public static class UninstallFlow
     /// Deletes every listed file that is inside the folder (never through a linked folder), the list itself last, then
     /// the folders left empty, the install folder included. Null when everything listed is gone, else the text to show.
     /// On Windows each file is deleted through a handle whose real path was checked (<see cref="Windows.HandleDelete"/>),
-    /// so a subfolder swapped for a junction after the link check can't redirect the delete. <paramref name="afterCheck"/>
+    /// so a subfolder swapped for a junction after the link check can't redirect a file's delete (the empty folders are
+    /// still removed by path: <c>2026-11-21-pre-public-fixes-deferred.md</c>, R3). <paramref name="afterCheck"/>
     /// is the tests' way to do that swap: it runs between the check and the delete.
     /// </summary>
     internal static string? RemoveListed(string install, FileList list, Action<string>? afterCheck = null)

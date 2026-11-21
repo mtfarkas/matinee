@@ -37,7 +37,7 @@
     <!-- The update banner: its own row above the content, so it pushes the page down instead of covering its top; the
          row takes no room while it is hidden, which it always is over a video (RootViewModel.ShowsUpdateBanner). -->
     <ContentControl x:Name="UpdateHost" Grid.Row="1" Content="{Binding Update}" IsVisible="{Binding ShowsUpdateBanner}"
-                    HorizontalAlignment="Center" Margin="16,12,16,0">
+                    HorizontalAlignment="Center" Margin="16,12,16,12">
       <ContentControl.DataTemplates>
         <DataTemplate x:DataType="upd:UpdateBannerViewModel"><upd:UpdateBanner /></DataTemplate>
       </ContentControl.DataTemplates>

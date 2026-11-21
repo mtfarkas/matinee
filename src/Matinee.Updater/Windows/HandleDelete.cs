@@ -21,8 +21,10 @@ internal sealed unsafe class HandleDelete : IDisposable
     private const uint OPEN_EXISTING = 3;
     private const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000, FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
     private const uint FILE_ATTRIBUTE_READONLY = 0x1, FILE_ATTRIBUTE_NORMAL = 0x80, FILE_ATTRIBUTE_REPARSE_POINT = 0x400;
-    private const int FileBasicInfo = 0, FileDispositionInfo = 4;
-    private const int ERROR_FILE_NOT_FOUND = 2, ERROR_PATH_NOT_FOUND = 3;
+    private const int FileBasicInfo = 0, FileDispositionInfo = 4, FileDispositionInfoEx = 21;
+    private const uint FILE_DISPOSITION_FLAG_DELETE = 0x1, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS = 0x2,
+        FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE = 0x10;
+    private const int ERROR_FILE_NOT_FOUND = 2, ERROR_PATH_NOT_FOUND = 3, ERROR_NOT_SUPPORTED = 50, ERROR_INVALID_PARAMETER = 87;
 
     private readonly SafeFileHandle _folder;
     private readonly string _inside;
@@ -57,7 +59,14 @@ internal sealed unsafe class HandleDelete : IDisposable
 
         if (RealPath(handle) is not { } real || !real.StartsWith(_inside, StringComparison.OrdinalIgnoreCase)) return Outcome.Outside;
 
-        // A read-only file can't be deleted: clear the attribute through the same handle first.
+        // POSIX semantics, as DeleteFile uses: the name goes at once even if another program (a scanner) holds the
+        // file open, so its folder can be removed after. Read-only is ignored, so no attribute is ever changed (a
+        // hard link's attributes are those of a file that may be outside the folder).
+        var flags = FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE;
+        if (Native.SetFileInformationByHandle(handle, FileDispositionInfoEx, &flags, sizeof(uint))) return Outcome.Deleted;
+        if (Marshal.GetLastPInvokeError() is not (ERROR_INVALID_PARAMETER or ERROR_NOT_SUPPORTED)) return Outcome.Failed;
+
+        // Older Windows or a file system without it: the classic delete. A read-only file can't be deleted: clear the attribute through the same handle first.
         if (!TryAttributes(handle, out var info)) return Outcome.Failed;
         if ((info.FileAttributes & FILE_ATTRIBUTE_READONLY) != 0)
         {

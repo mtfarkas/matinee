@@ -103,6 +103,7 @@ public sealed class WindowsElevationTests
 
         Assert.NotEqual(0u, WindowsElevation.LaunchMask & Native.SEE_MASK_NOZONECHECKS);
         Assert.NotEqual(0u, WindowsElevation.LaunchMask & Native.SEE_MASK_NOCLOSEPROCESS);
+        Assert.NotEqual(0u, WindowsElevation.LaunchMask & Native.SEE_MASK_FLAG_NO_UI); // the updater shows the error, once
     }
 
     [Fact]
