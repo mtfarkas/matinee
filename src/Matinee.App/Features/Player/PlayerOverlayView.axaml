@@ -45,6 +45,25 @@
       <Setter Property="Padding" Value="12,0" />
       <Setter Property="Focusable" Value="False" />
     </Style>
+    <!-- Fluent fills the header near-black on hover and boxes the chevron; here a faint wash, no box. -->
+    <Style Selector="Expander.season /template/ ToggleButton#ExpanderHeader /template/ Border#ToggleButtonBackground">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}" />
+    </Style>
+    <Style Selector="Expander.season /template/ ToggleButton#ExpanderHeader:pointerover /template/ Border#ToggleButtonBackground">
+      <Setter Property="Background" Value="#14FFFFFF" />
+    </Style>
+    <Style Selector="Expander.season /template/ ToggleButton#ExpanderHeader:pressed /template/ Border#ToggleButtonBackground">
+      <Setter Property="Background" Value="#1FFFFFFF" />
+    </Style>
+    <Style Selector="Expander.season /template/ ToggleButton#ExpanderHeader /template/ Border#ExpandCollapseChevronBorder">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Expander.season /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
+      <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+    </Style>
     <Style Selector="Expander.season /template/ Border#ExpanderContent">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
