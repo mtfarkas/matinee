@@ -39,6 +39,9 @@ internal sealed class RecipePin
 {
     public string Repository { get; init; } = "";
     public string Commit { get; init; } = "";
+    /// <summary>When set, every git ref was resolved to its commit as of this time (ISO 8601), not to today's head:
+    /// the recipe's own build date gives a set of revisions that is known to build together.</summary>
+    public string? AsOf { get; init; }
 }
 
 internal sealed class PackagePin

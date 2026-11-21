@@ -30,11 +30,30 @@ public sealed class PinCommandTests : IDisposable
 
     public void Dispose() => _recipe.Dispose();
 
-    private Pins Run()
+    private Pins Run(DateTimeOffset? asOf = null)
     {
-        PinCommand.Run(_recipe.Dir, RecipeCommit, _out, _git, _http, TextWriter.Null);
+        PinCommand.Run(_recipe.Dir, RecipeCommit, _out, _git, _http, TextWriter.Null, asOf);
         return Pins.Load(_out);
     }
+
+    [Fact]
+    public void Pins_AsOfResolvesEachRefAtThatDate()
+    {
+        var date = new DateTimeOffset(2026, 11, 11, 0, 0, 0, TimeSpan.Zero);
+        const string OldMain = "1234567890123456789012345678901234567890";
+        _git.AsOf[("https://github.com/libass/libass.git", "main", date)] = OldMain;
+        _git.AsOf[("https://github.com/haasn/libplacebo.git", "HEAD", date)] = Head;
+        _git.AsOf[("https://github.com/zlib-ng/zlib-ng.git", "2.2.4", date)] = Tag;
+
+        var pins = Run(date);
+
+        Assert.Equal(OldMain, pins.Packages["libass"].Commit);
+        Assert.Equal("main", pins.Packages["libass"].Tag);
+        Assert.Equal("2026-11-11T00:00:00+00:00", pins.Recipe.AsOf);
+    }
+
+    [Fact]
+    public void Pins_WithoutAsOfRecordNone() => Assert.Null(Run().Recipe.AsOf);
 
     [Fact]
     public void Pins_BranchResolvedToCommit()
@@ -90,7 +109,7 @@ public sealed class PinCommandTests : IDisposable
     public void Pins_UnresolvableRefFails()
     {
         _git.Refs.Remove(("https://github.com/libass/libass.git", "main"));
-        var failure = Assert.Throws<BuildFailure>(Run);
+        var failure = Assert.Throws<BuildFailure>(() => Run());
         Assert.Contains("libass", failure.Message);
     }
 
@@ -98,14 +117,16 @@ public sealed class PinCommandTests : IDisposable
     public void Pins_DuplicateTargetNameFails()
     {
         _recipe.Write("packages/libass2.cmake", "ExternalProject_Add(libass\n    URL https://example.org/x265.tar.gz\n)");
-        Assert.Contains("libass", Assert.Throws<BuildFailure>(Run).Message);
+        Assert.Contains("libass", Assert.Throws<BuildFailure>(() => Run()).Message);
     }
 
     private sealed class FakeGit : IGitRemote
     {
         public Dictionary<(string Repo, string Ref), string> Refs { get; } = [];
         public HashSet<(string Repo, string Commit)> WithSubmodules { get; } = [];
+        public Dictionary<(string Repo, string Ref, DateTimeOffset AsOf), string> AsOf { get; } = [];
         public string? ResolveCommit(string repo, string gitRef) => Refs.GetValueOrDefault((repo, gitRef));
+        public string? ResolveCommitAsOf(string repo, string gitRef, DateTimeOffset asOf) => AsOf.GetValueOrDefault((repo, gitRef, asOf));
         public bool HasSubmodules(string repo, string commit) => WithSubmodules.Contains((repo, commit));
     }
 

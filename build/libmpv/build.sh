@@ -14,6 +14,9 @@ set -euo pipefail
 
 # The recipe commit `pin` uses (shinchiro master, 2026-11-09). `build` uses the commit recorded in pins.json.
 RECIPE_COMMIT=7e36e1eab5094a642c5a3c1771551f06b5ec3224
+# Every branch the recipe follows is pinned to its commit at this time, not to today's head: shinchiro built (and we
+# tested) the 20261111 release from this recipe on that day, so those revisions are known to build together.
+RECIPE_AS_OF=2026-11-11T00:00:00+00:00
 RECIPE_REPO=https://github.com/shinchiro/mpv-winbuild-cmake
 TARGET_ARCH=x86_64-w64-mingw32
 GCC_ARCH=x86-64 # baseline x86-64, like the shinchiro build we replace (no AVX2 requirement)
@@ -115,7 +118,7 @@ case $mode in
         log "recipe $RECIPE_COMMIT"
         recipe "$RECIPE_COMMIT"
         log "pin"
-        tool libmpv-pin --recipe "$WORK/recipe" --recipe-commit "$RECIPE_COMMIT" --out "$PINS"
+        tool libmpv-pin --recipe "$WORK/recipe" --recipe-commit "$RECIPE_COMMIT" --as-of "$RECIPE_AS_OF" --out "$PINS"
         ;;
     build)
         [ -n "$OUT" ] || usage

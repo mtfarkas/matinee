@@ -20,9 +20,10 @@ internal static class Cli
                          Writes SHA256SUMS.txt and release.json for the packages in DIR and signs both (.sig) with the
                          PEM key in the RELEASE_SIGNING_KEY environment variable, checked against FILE
                          (default build/release-signing.pub.pem).
-          libmpv-pin     --recipe DIR --recipe-commit SHA [--out FILE]
+          libmpv-pin     --recipe DIR --recipe-commit SHA [--out FILE] [--as-of DATE]
                          Resolves every source the (patched) shinchiro recipe in DIR fetches to an exact commit or
-                         SHA-256 and writes them (default build/libmpv/pins.json).
+                         SHA-256 and writes them (default build/libmpv/pins.json). --as-of resolves each git ref to
+                         its commit at that date instead of today's head.
           libmpv-apply-pins --recipe DIR --recipe-commit SHA [--pins FILE]
                          Rewrites the recipe in DIR (at commit SHA) to fetch exactly its pins; fails on anything unpinned.
           libmpv-switch  --release TAG --archive FILE --sums FILE [--manifest FILE] [--csproj FILE]
@@ -76,7 +77,8 @@ internal static class Cli
                     using (var http = new HttpDownloader())
                     {
                         PinCommand.Run(Require("recipe"), Require("recipe-commit"),
-                            Get("out", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")), new GitRemote(), http, Console.Out);
+                            Get("out", Path.Combine(Files.RepoRoot, "build", "libmpv", "pins.json")), new GitRemote(), http, Console.Out,
+                            options.TryGetValue("as-of", out var asOf) ? DateTimeOffset.Parse(asOf, System.Globalization.CultureInfo.InvariantCulture) : null);
                     }
                     return 0;
                 case "libmpv-apply-pins":
