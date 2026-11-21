@@ -99,8 +99,14 @@ A reusable control (e.g. `Features/Cards/CardRow.axaml`) that replaces the `Scro
 - **Arrows:** a round chevron button over each end of the row, vertically centered on the card images.
   - Shown only while the pointer is over the row (fade in/out). Touch users swipe instead.
   - The left arrow is hidden at offset 0, the right one at the end of the extent. Both are hidden when everything fits.
-  - A click scrolls by the number of whole cards that fit in the viewport (at least 1), snapped so a card edge lands at
-    the left edge.
+  - A click pages by whole cards and **always lands with a card's start at the left edge**, even when the current
+    offset is between card edges (e.g. after a touch pan or scroll-bar drag). It **never skips a card**: no card that
+    was hidden or only partly visible is scrolled past without being shown in full. (Owner's requirement.)
+    - Right: the first card that is not fully visible on the right becomes the first card at the left edge. If that
+      would not move the row (a card wider than the viewport), go to the next card's start instead.
+    - Left: the last card that is hidden or cut on the left becomes the last fully visible card. The offset is the
+      smallest card start that keeps it fully in view (and at least 0).
+    - The end of the extent clamps as usual; at the clamp the last card is fully visible.
 - **Touch:** rely on Avalonia's built-in ScrollViewer touch panning and scroll chaining. Builder must verify in code
   (and say so in the plan) that a press on a card (the cards are `Button`s) still lets a horizontal pan start, and that
   a vertical swipe on a row scrolls the page. If either needs a setting (e.g. `IsScrollChainingEnabled`, gesture
