@@ -36,7 +36,9 @@ public sealed class SecretServiceFactAttribute : FactAttribute
 
     private static readonly Lazy<bool> Probe = new(() =>
     {
-        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") is null) return false;
+        // Only inside build/ci/linux-test-session.sh (private bus, throwaway keyring): never the user's real keyring, where
+        // even a probe can start GNOME Keyring and put an unlock prompt on their screen.
+        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("MATINEE_TEST_KEYRING_PASSWORD") is null) return false;
         try
         {
             var probe = Task.Run(async () =>
