@@ -1,6 +1,6 @@
 # Linux support — design
 
-Date: 2026-11-22. Status: draft for the owner's approval.
+Date: 2026-11-22. Status: ready for the owner's approval (builder check done).
 
 Background, findings and the decisions' history: `docs/superpowers/notes/2026-11-21-linux-support-planning.md`.
 Spike and its verdict: `docs/superpowers/spikes/2026-11-21-linux-video.md` (code in `spikes/LinuxVideoSpike/`).
@@ -76,6 +76,14 @@ construction, portals for keyring/inhibit, Flathub for updates; every surveyed A
   later (follow-up in the planning note) — so the "no custom title bar" layout should be one switch, not Linux-only
   code scattered around.
 - Three PRs, in order. CI change (tests to Ubuntu) goes in PR 1.
+- After the builder check (owner, 2026-11-22, "yes, all three"):
+  - **Leaving the player without a title bar:** a back arrow at the top left of the player's top bar, shown only when
+    `UseSystemTitleBar` is on, in windowed and fullscreen playback. Windows unchanged until its switch flips.
+  - **Updates for the GitHub `.flatpak` before Flathub:** none; the README says a bundle installed from a release
+    doesn't update itself and to install the new release (or use Flathub once it's there). A check-only notice is a
+    possible later addition if the gap to Flathub turns out long.
+  - **No keyring:** the token isn't stored; the user signs in again on every start, and the login screen says why.
+    No plain-text or opt-in file store.
 
 ## Design
 
@@ -119,16 +127,20 @@ the owner's later Windows change flips it). When on:
   hidden;
 - the window title carries what the custom caption shows today (`RootViewModel.TitleText`, e.g. "Matinee" or what's
   playing);
-- the back button moves to the top of the rail, in the 72-DIP column it already lines up with; during playback the
-  player's own controls close it (Esc / back / mouse back, as today);
+- the back button moves to the top of the rail, in the 72-DIP column it already lines up with;
+- during playback (the rail is hidden then), a back arrow at the top left of the player's top bar
+  (`PlayerOverlayView`, before the existing pin / Episodes buttons) closes the player through the same command the
+  title bar's back button uses (`RootViewModel.GoBackCommand`); shown in windowed and fullscreen playback, only when
+  the switch is on. Esc / mouse back keep working as today;
 - the player's top inset (`PlayerView.TitleBarHeight`, used for the overlay link) is 0.
 
 **5. Platform services.** `AppEnvironment.ForCurrentUser()` picks per OS instead of throwing:
 - **Token: Secret Service** over D-Bus (`org.freedesktop.secrets`, the GNOME Keyring / KWallet API), using
   `Tmds.DBus.Protocol` (already in the app through Avalonia.FreeDesktop; add a direct reference). One secret item,
   attributes `application=matinee`, `kind=access-token`. If no Secret Service answers (minimal desktop, no keyring),
-  the token isn't stored: the user stays signed in for this run and signs in again next start; this is logged once.
-  Never a plain-text file. (Claude's call; see "Open for the owner".)
+  the token isn't stored: the user stays signed in for this run and signs in again next start; this is logged once,
+  and the next start's login screen says why ("No keyring found, so Matinee can't remember your sign-in"). Never a
+  plain-text file (owner).
 - **Keep-awake:** the `org.freedesktop.portal.Inhibit` portal (works inside and outside Flatpak on GNOME/KDE, idle
   inhibit flag), falling back to `org.freedesktop.ScreenSaver.Inhibit`; a failure is logged and playback goes on.
 - **Data folder:** unchanged code (`LocalApplicationData/Matinee` → `~/.local/share/Matinee`, or
@@ -185,8 +197,9 @@ Windows regression pass limited to: the app starts, plays, title bar unchanged (
   libplacebo, libass, …) as one tarball, plus the manifest; FFmpeg and the rest come from the Freedesktop runtime,
   whose sources the runtime project publishes. `THIRD-PARTY-NOTICES.md` and `ReleaseNotes.cs` say so.
 - **Updater data:** `release.json` gets no Linux entry (nothing reads it on Linux).
-- **README:** a Linux install section (`flatpak install ./Matinee-….flatpak`, Flathub once live), known limits (no HDR,
-  XWayland, GPU decoding depends on VA-API drivers).
+- **README:** a Linux install section (`flatpak install ./Matinee-….flatpak`, Flathub once live), that a bundle from a
+  release doesn't update itself (install the next release the same way), known limits (no HDR, XWayland, GPU decoding
+  depends on VA-API drivers, sign-in not remembered without a keyring).
 - **Manual checks:** install the bundle in the VM, run the PR 1 list inside the sandbox (keyring through the sandbox,
   inhibit portal, network, GPU), uninstall leaves nothing but `~/.var/app/<id>`.
 
@@ -207,6 +220,18 @@ Windows regression pass limited to: the app starts, plays, title bar unchanged (
 - Flatpak runtime branch and module list, from what the runtime actually ships at build time.
 - Bundled font for Linux, only if the VM shows a problem.
 
+## Calls Claude made (owner to check while reading)
+
+- App id `io.github.mtfarkas.Matinee`.
+- Secret Service through `Tmds.DBus.Protocol`; keep-awake through the Inhibit portal with the ScreenSaver fallback.
+- Avalonia pinned to EGL first on X11.
+- The Windows CI job keeps running on PRs, slimmed to Windows-only tests plus one smoke playback test.
+- Linux CI uses Ubuntu's `libmpv2`, a different mpv version from the Flatpak's pinned one.
+- The Flatpak package is built only for releases (and by hand), not on PRs.
+- GPL sources for the Flatpak: a tarball of the modules Matinee builds, per release; the runtime's own sources are
+  the runtime project's.
+- Images and previews stay under the data folder on Linux, as on Windows (not moved to `~/.cache`).
+
 ## Open for the owner
 
-(Filled in after the builder check.)
+Nothing. The builder check's three questions were answered (see "Decided by the owner").
