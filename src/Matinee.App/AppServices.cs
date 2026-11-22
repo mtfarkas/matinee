@@ -34,10 +34,15 @@ public sealed record AppEnvironment(
 {
     public static AppEnvironment ForCurrentUser()
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Matinee v1 runs on Windows.");
+        // ~/.local/share/Matinee on Linux (~/.var/app/<id>/data/Matinee inside the Flatpak).
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Matinee");
-        return new AppEnvironment(data, new DpapiSecretStore(data), CreateHandler(), CreateHandler(), TimeProvider.System,
-            log => UpdateServiceFactory.CreateForCurrentUser(data, TimeProvider.System, log));
+        if (OperatingSystem.IsWindows())
+            return new AppEnvironment(data, new DpapiSecretStore(data), CreateHandler(), CreateHandler(), TimeProvider.System,
+                log => UpdateServiceFactory.CreateForCurrentUser(data, TimeProvider.System, log));
+        if (OperatingSystem.IsLinux())
+            return new AppEnvironment(data, new Platform.Linux.SecretServiceStore(), CreateHandler(), CreateHandler(),
+                TimeProvider.System); // no in-app updater: Flatpak / Flathub update the app
+        throw new PlatformNotSupportedException("Matinee runs on Windows and Linux.");
     }
 
     private static SocketsHttpHandler CreateHandler() => new()
@@ -67,6 +72,7 @@ public sealed class AppServices
         TrackMemory = new TrackMemoryStore(env.DataDirectory);
         UiState = new UiStateStore(env.DataDirectory);
         Secrets = env.Secrets;
+        if (Secrets is Platform.Linux.SecretServiceStore keyring) keyring.Log = line => Log.Write("secrets", line);
         Api = new HttpClient(env.ApiHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
         Images = new HttpClient(env.ImageHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
         Client = new JellyfinClientInfo(System.Environment.MachineName, Accounts.DeviceId, AppVersion);
@@ -153,7 +159,7 @@ public sealed class AppServices
         }
         else
         {
-            Root.ShowLogin(null);
+            Root.ShowLogin(token is null ? Secrets.UnavailableNotice : null);
         }
     }
 

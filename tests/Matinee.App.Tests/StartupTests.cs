@@ -31,6 +31,15 @@ public sealed class StartupTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void UnavailableSecretStoreShowsNoticeOnLogin()
+    {
+        var services = Create(new UnavailableSecretStore("No keyring found, so Matinee can't remember your sign-in."), new StubHttpHandler());
+
+        var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
+        Assert.Equal("No keyring found, so Matinee can't remember your sign-in.", login.ErrorMessage);
+    }
+
+    [AvaloniaFact]
     public void TokenWithoutAccountShowsLogin()
     {
         var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
