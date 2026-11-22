@@ -1,6 +1,6 @@
 # Linux support PR 1 ("Matinee runs on Linux"): checks and deferred items
 
-**Status (2026-11-22):** open — 1 owner check (short Windows pass), CI not yet run on GitHub (item 7), 13 items below.
+**Status (2026-11-22):** open — CI not yet run on GitHub (item 7) and the deferred items below; all owner checks done.
 Plan: `docs/superpowers/plans/2026-11-22-linux-runs.md`, design `docs/superpowers/specs/2026-11-22-linux-support-design.md`.
 Final review (Opus, 2026-11-22): 4 findings fixed before the PR (the keyring test session isolated from the real
 keyring; closing while the player is being created; the Windows title-bar test back in the Windows CI job;
@@ -18,7 +18,7 @@ Found and fixed during the check: card rows had no spacing (also on Windows, sin
 
 ## Open
 
-1. **Short Windows pass (owner).** Where: the Windows build of this branch. What to check: the app starts, signs in,
+1. **Done (owner, 2026-11-22): Windows looks good.** Short Windows pass: Where: the Windows build of this branch. What to check: the app starts, signs in,
    plays; the custom title bar and window title ("Matinee") are unchanged; card rows now have 16 px gaps (37dc8b1
    changes Windows too). Nothing else on Windows should look different.
 2. **Hardware decoding and high frame rates on Linux are untested.** Where: `Features/Player/MpvGlView.cs`,
