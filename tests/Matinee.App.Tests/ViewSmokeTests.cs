@@ -80,6 +80,28 @@ public sealed class ViewSmokeTests : IDisposable
 }
 
     [AvaloniaFact]
+    public async Task HomeRowCardsAreSpaced()
+    {
+        _f.Server.Libraries = [new MediaLibrary("lib", "Movies", LibraryKind.Movies)];
+        _f.Server.Latest = _ => [Movie("m1"), Movie("m2"), Movie("m3")];
+        var shell = new ShellViewModel(_f.Context);
+        var window = Render(shell);
+        await shell.StartAsync();
+        await shell.Pages.Current!.CurrentLoad!;
+        Dispatcher.UIThread.RunJobs();
+
+        static List<Avalonia.Controls.Presenters.ContentPresenter> Cards(Features.Cards.CardRow row) =>
+            row.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>()
+                .Where(c => c.GetVisualParent() is Avalonia.Controls.VirtualizingStackPanel).OrderBy(c => c.Bounds.X).ToList();
+        var row = window.GetVisualDescendants().OfType<Features.Cards.CardRow>().First(r => Cards(r).Count >= 3);
+        var cards = Cards(row);
+
+        Assert.True(cards.Count >= 2);
+        Assert.Equal(row.ItemWidth + Features.Cards.CardRow.Spacing, cards[1].Bounds.X - cards[0].Bounds.X);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task PlayerOverlayViewBuilds()
     {
         using var f = new PlayerFixture();
