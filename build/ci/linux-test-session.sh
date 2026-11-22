@@ -4,4 +4,6 @@
 # a test that locks the keyring can unlock it again.
 set -euo pipefail
 export MATINEE_TEST_KEYRING_PASSWORD=matinee
+# No display: keyring prompts must never reach a desktop (WSLg would show them on Windows); headless, they fail fast.
+unset DISPLAY WAYLAND_DISPLAY
 exec dbus-run-session -- bash -c 'printf %s "$MATINEE_TEST_KEYRING_PASSWORD" | gnome-keyring-daemon --unlock --components=secrets >/dev/null; exec "$@"' _ "$@"
