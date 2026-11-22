@@ -135,7 +135,10 @@ public sealed class MpvPlayerTests : IDisposable
         player.Ended += () => Interlocked.Increment(ref ended);
         player.Failed += m => failure = m;
 
-        await player.LoadAsync(Media(stream: _server.Url("/Videos/v2/stream?static=true")), CancellationToken.None).WaitAsync(Timeout);
+        // Older FFmpeg (Ubuntu 24.04's, used by the Linux CI job) retries the dropped connection for ~10 s before the load
+        // completes; the shipped libmpv builds are newer. The outcome checked below is the same either way.
+        await player.LoadAsync(Media(stream: _server.Url("/Videos/v2/stream?static=true")), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(30));
 
         await Eventually(() => failure is not null || Volatile.Read(ref ended) > 0, "Failed or Ended");
         Assert.Equal(0, Volatile.Read(ref ended));

@@ -214,7 +214,7 @@ public sealed class PlayerIntegrationTests : IDisposable
         await _f.PlayAsync();
 
         Assert.Null(_f.Root.Player);
-        Assert.Equal("Can't play: libmpv-2.dll is missing or broken.", _f.Root.Notice);
+        Assert.Equal("Can't play: libmpv is missing or broken.", _f.Root.Notice);
     }
 
     [AvaloniaFact]

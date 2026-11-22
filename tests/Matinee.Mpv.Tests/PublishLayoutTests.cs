@@ -1,14 +1,17 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 
+using Matinee.Core.Tests;
+
 namespace Matinee.Mpv.Tests;
 
 public class PublishLayoutTests
 {
     private const string PinnedSha256 = "88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b";
 
-    [Fact]
+    [WindowsFact("checks the shipped win-x64 libmpv")]
     [Trait("Category", "Publish")]
+    [Trait("Job", "Windows")]
     public void PublishOutputCarriesPinnedLibmpv()
     {
         // A library publish is enough to show the DLL flows into publish output (the app's publish uses the same item).

@@ -7,6 +7,10 @@
     <MpvDir Condition="'$(MpvDir)' == '' and '$(MATINEE_MPV_DIR)' != ''">$(MATINEE_MPV_DIR)</MpvDir>
     <MpvDir Condition="'$(MpvDir)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'lib\mpv\libmpv-2.dll'))\lib\mpv</MpvDir>
     <MpvDll>$([System.IO.Path]::Combine($(MpvDir), 'libmpv-2.dll'))</MpvDll>
+    <!-- The pinned DLL is bundled (and hash-checked) for Windows targets only; Linux uses the system's libmpv.so.2
+         (or the Flatpak's). See Native/LibmpvResolver.cs. -->
+    <MpvBundled Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">true</MpvBundled>
+    <MpvBundled Condition="$(RuntimeIdentifier.StartsWith('win'))">true</MpvBundled>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,10 +23,10 @@
 
   <!-- Copied to every project that references this one (the app and the tests). -->
   <ItemGroup>
-    <None Include="$(MpvDll)" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="Exists('$(MpvDll)')" />
+    <None Include="$(MpvDll)" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="'$(MpvBundled)' == 'true' and Exists('$(MpvDll)')" />
   </ItemGroup>
 
-  <Target Name="CheckLibMpv" BeforeTargets="BeforeBuild">
+  <Target Name="CheckLibMpv" BeforeTargets="BeforeBuild" Condition="'$(MpvBundled)' == 'true'">
     <Error Condition="!Exists('$(MpvDll)')"
            Text="libmpv-2.dll not found. Put the pinned build (shinchiro mpv-winbuild-cmake 20261111, mpv-dev-x86_64) in lib\mpv\ or set MATINEE_MPV_DIR. See README." />
     <GetFileHash Files="$(MpvDll)" Algorithm="SHA256">

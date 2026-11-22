@@ -117,7 +117,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     private void UpdateKeepAwake() =>
         KeepAwake?.Set(_player is not null && !IsLoading && _close is null && !_player.State.IsPaused);
 
-    public const string MissingPlayerMessage = "Can't play: libmpv-2.dll is missing or broken.";
+    public const string MissingPlayerMessage = "Can't play: libmpv is missing or broken.";
 
     /// <summary>The view calls this once the video window exists: creates the player through
     /// <see cref="PlayerFactory"/> and starts. A missing or broken libmpv closes the player with a message.</summary>
