@@ -11,7 +11,9 @@ the VM runs a GUI app in the logged-in session. No passwordless sudo in the VM.
 
 ## Follow-ups (not part of the Linux work)
 
-- **Drop the custom title bar on Windows too?** Owner (2026-11-22): "I might circle back and do the same on Windows."
+- **Drop the custom title bar on Windows too.** Owner (2026-11-22): "I might circle back and do the same on Windows";
+  later the same day: "I think I will want to remove the custom title bar in the future." The Linux design keeps the
+  no-custom-title-bar layout behind one switch (`UseSystemTitleBar`) so this becomes flipping it on Windows.
   Where: `src/Matinee.App/MainWindow.axaml` (extended client area, `TitleBar` grid), `Theme/WindowDecorations.axaml`,
   the caption-button styles in `Theme/Controls.axaml`. What the user would notice: the standard Windows title bar
   instead of Matinee's dark one; the back button and caption move into the page. Fix idea: once the Linux layout
