@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.10.0](https://github.com/mtfarkas/matinee/compare/v0.9.0...v0.10.0) (2026-11-22)
+
+
+### Features
+
+* **linux:** keep the screen awake during playback through the Inhibit portal ([88e29d1](https://github.com/mtfarkas/matinee/commit/88e29d180b76aea4656e745e8e3abd74c42adc21))
+* **linux:** keep the sign-in token in the Secret Service keyring; Linux app environment ([f710b26](https://github.com/mtfarkas/matinee/commit/f710b268a6234b8ffaac454598e5e24e122e5da6))
+* **linux:** play video through mpv's render API in the main window ([f73349a](https://github.com/mtfarkas/matinee/commit/f73349a6ecffc88d8308434e18b3b4e7d7a65315))
+* **linux:** system title bar layout with the back button in the rail and the player ([c9c97fa](https://github.com/mtfarkas/matinee/commit/c9c97fa0ed5710cccb863f6b64c2cef16f4667ba))
+* Matinee runs on Linux (linux-x64, render-API video, system title bar, keyring) ([89a96cd](https://github.com/mtfarkas/matinee/commit/89a96cd5590b827064bc1caa64125146502c665e))
+* **mpv:** load libmpv.so.2 on Linux; bundle and pin the DLL only for Windows ([150409e](https://github.com/mtfarkas/matinee/commit/150409e979f891e33bc1a5d810b6a2cbeea76393))
+* **mpv:** OpenGL render-API surface and render context ([c472e4e](https://github.com/mtfarkas/matinee/commit/c472e4e0e4e1e19c69908f6467cf6a76efda7e98))
+
+
+### Bug fixes
+
+* **cards:** row cards get their 16 px spacing again ([37dc8b1](https://github.com/mtfarkas/matinee/commit/37dc8b18e780e5f07aad798b7e381e6ef0955697))
+* final review fixes for Linux PR 1 ([9354d54](https://github.com/mtfarkas/matinee/commit/9354d54badb77f3b608a1d174f70a6ab559aba9e))
+
 ## [0.9.0](https://github.com/mtfarkas/matinee/compare/v0.8.0...v0.9.0) (2026-11-21)
 
 
