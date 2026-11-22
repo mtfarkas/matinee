@@ -5,6 +5,7 @@ namespace Matinee.App.Tests;
 public class ProcessMemoryTests
 {
     [Fact]
+    [Trait("Job", "Windows")]
     public void PrivateWorkingSetIsBetweenZeroAndTheWholeWorkingSet()
     {
         if (!OperatingSystem.IsWindows()) return;

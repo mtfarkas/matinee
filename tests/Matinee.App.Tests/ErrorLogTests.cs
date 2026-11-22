@@ -148,7 +148,8 @@ public sealed class ErrorLogTests : IDisposable
         Assert.Contains(lines, l => l.Contains("[mpv] later"));
     }
 
-    [Fact]
+    [WindowsFact("relies on mandatory file locking: Linux lets the rename onto an open file succeed")]
+    [Trait("Job", "Windows")]
     public void FailedRolloverStillWritesTheEntry()
     {
         var log = Log(capacity: 200);

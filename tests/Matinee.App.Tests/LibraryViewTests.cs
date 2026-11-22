@@ -106,7 +106,8 @@ public sealed class LibraryViewTests : IDisposable
     [Fact]
     public void LibraryViewHasNoReflectionBindings()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        // From this source file, not the build output: an --artifacts-path build lives outside the repo.
+        var dir = new DirectoryInfo(Path.GetDirectoryName(SourcePath())!);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Matinee.slnx"))) dir = dir.Parent;
         Assert.NotNull(dir);
 
@@ -160,4 +161,6 @@ public sealed class LibraryViewTests : IDisposable
         Assert.Equal(3000, scroller.Offset.Y, 1);
         window.Close();
     }
+
+    private static string SourcePath([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
 }

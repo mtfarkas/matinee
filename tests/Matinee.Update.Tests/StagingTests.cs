@@ -68,6 +68,7 @@ public sealed class StagingTests : IDisposable
     }
 
     /// <summary>Item 8: the bytes extracted are the bytes hashed, whatever happens to the path in between.</summary>
+    [Trait("Job", "Windows")]
     [Fact]
     public void ExtractFromAVerifiedPackageUsesTheVerifiedBytes()
     {
@@ -96,6 +97,7 @@ public sealed class StagingTests : IDisposable
         if (OperatingSystem.IsWindows()) Assert.False(swapped);
     }
 
+    [Trait("Job", "Windows")]
     [Fact]
     public void AVerifiedPackageCantBeWrittenWhileHeldOnWindows()
     {

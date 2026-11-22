@@ -3,6 +3,7 @@ using Matinee.Updater.Windows;
 
 namespace Matinee.Updater.Tests;
 
+[Trait("Job", "Windows")]
 public sealed class NativeLayoutTests
 {
     /// <summary>commctrl.h byte-packs these; a wrong size makes TaskDialogIndirect fail with E_INVALIDARG.</summary>

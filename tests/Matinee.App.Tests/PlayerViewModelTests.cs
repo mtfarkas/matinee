@@ -908,7 +908,7 @@ public sealed class PlayerViewModelTests : IDisposable
         made = new SlotPreviews(vm, source, images);
         await vm.StartAsync(_player);
         Emit(s => s with { IsPaused = false });
-        if (saved.Length > 0) await Until(() => made.Service?.ImageFor(saved[0]) is not null, "the saved slots");
+        if (saved.Length > 0) await Until(() => saved.All(slot => made.Service?.ImageFor(slot) is not null), "the saved slots");
         return made;
     }
 

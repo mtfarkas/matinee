@@ -50,6 +50,7 @@ public sealed class MpvPlayerTests : IDisposable
     }
 
     [Fact]
+    [Trait("Job", "Windows")] // smoke check of the shipped DLL: loads and plays
     public async Task LoadStartsAtRequestedPositionAndKnowsDuration()
     {
         await using var player = CreatePlayer();
@@ -62,6 +63,7 @@ public sealed class MpvPlayerTests : IDisposable
     }
 
     [Fact]
+    [Trait("Job", "Windows")] // smoke check of the shipped DLL: auth header over HTTP
     public async Task StreamRequestCarriesHeaderIntactAndNoTokenInUrl()
     {
         await using var player = CreatePlayer();

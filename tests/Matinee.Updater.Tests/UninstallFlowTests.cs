@@ -269,6 +269,7 @@ public sealed class UninstallFlowTests : IDisposable
     /// Item 14: a subfolder swapped for a junction after the link check (the race a same-user program could win
     /// against the elevated helper) must not redirect the delete out of the install folder.
     /// </summary>
+    [Trait("Job", "Windows")]
     [Fact]
     public void ASubfolderSwappedForAJunctionAfterTheCheckDoesNotRedirectTheDelete()
     {
@@ -291,6 +292,7 @@ public sealed class UninstallFlowTests : IDisposable
         Assert.Null(problem); // skipped like a file behind a link, not reported as left
     }
 
+    [Trait("Job", "Windows")]
     [Fact]
     public void ALinkedSubfolderIsNotDeletedThrough()
     {
@@ -319,6 +321,7 @@ public sealed class UninstallFlowTests : IDisposable
     }
 
     /// <summary>A file another program holds open (sharing delete, as a scanner does) is gone at once, so its folder goes too.</summary>
+    [Trait("Job", "Windows")]
     [Fact]
     public void AFileHeldOpenWithDeleteSharingDoesNotKeepItsFolder()
     {
