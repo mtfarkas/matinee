@@ -41,9 +41,12 @@ public sealed class MpvPlayer : IPlayer
     // From a load until mpv starts the new file: property events still queued for the previous file are ignored.
     private bool _previousFile;
 
-    private MpvPlayer(MpvHandle mpv, PlayerOptions options, Action<Action> post, TimeSpan joinTimeout)
+    private readonly IVideoSurface _surface;
+
+    private MpvPlayer(MpvHandle mpv, IVideoSurface surface, PlayerOptions options, Action<Action> post, TimeSpan joinTimeout)
     {
         _mpv = mpv;
+        _surface = surface;
         _joinTimeout = joinTimeout;
         _options = options;
         _post = post;
@@ -80,7 +83,7 @@ public sealed class MpvPlayer : IPlayer
             Configure(mpv, options);
             mpv.Initialize();
             mpv.RequestLogMessages("warn");
-            var player = new MpvPlayer(mpv, options, post, joinTimeout);
+            var player = new MpvPlayer(mpv, surface, options, post, joinTimeout);
             player.Observe();
             player._events.Start();
             return player;
@@ -418,6 +421,20 @@ public sealed class MpvPlayer : IPlayer
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         lock (_gate) _load?.TrySetCanceled();
+        // A render context must be freed before mpv is destroyed; if it can't be, mpv is left alive (leaked) rather
+        // than destroyed under it.
+        if (!await _surface.ReleaseAsync())
+        {
+            _options.Log?.Invoke("mpv: the video output didn't let go of mpv; mpv is left running until the app exits");
+            try
+            {
+                _mpv.Command("stop");
+            }
+            catch (MpvException)
+            {
+            }
+            return;
+        }
         var joined = await Task.Run(() =>
         {
             try
