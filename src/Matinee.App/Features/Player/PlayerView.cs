@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Matinee.App.Platform.Windows;
 using Matinee.App.Diagnostics;
@@ -8,9 +10,12 @@ using Matinee.App.Diagnostics;
 namespace Matinee.App.Features.Player;
 
 /// <summary>
-/// The player inside the main window: the native video window mpv draws into. Once attached it opens the controls
-/// overlay window and links it to the main window. It's removed only after the player has closed (mpv destroyed), so
-/// the video window always outlives mpv.
+/// The player inside the main window.
+/// Windows: the native video window mpv draws into. Once attached it opens the controls overlay window and links it to
+/// the main window. It's removed only after the player has closed (mpv destroyed), so the video window always outlives
+/// mpv.
+/// Linux: <see cref="MpvGlView"/> (mpv's render API) with the controls laid over it in the same window; the render
+/// context is freed before mpv is destroyed (see <see cref="MpvGlView.DetachAsync"/>).
 /// </summary>
 public sealed class PlayerView : UserControl
 {
@@ -21,6 +26,7 @@ public sealed class PlayerView : UserControl
     private bool _started;
     private PlayerOverlayWindow? _overlay;
     private OverlayLink? _link;
+    private readonly MpvGlView? _glView;
 
     public PlayerView()
     {
@@ -37,7 +43,17 @@ public sealed class PlayerView : UserControl
         }
         else
         {
-            _video = new Border(); // Matinee v1 is Windows-only; other platforms would use mpv's render API.
+            _glView = new MpvGlView();
+            var controls = new PlayerOverlayView();
+            // What the overlay window does on Windows: the mouse back button closes the player, leaving hides the controls.
+            controls.AddHandler(PointerPressedEvent, (_, e) =>
+            {
+                if (!e.GetCurrentPoint(controls).Properties.IsXButton1Pressed || _vm is null) return;
+                e.Handled = true;
+                _vm.CloseAsync().Forget();
+            }, RoutingStrategies.Tunnel);
+            controls.PointerExited += (_, _) => _vm?.OnPointerExited();
+            _video = new Grid { Children = { _glView, controls } };
         }
         Content = _video;
     }
@@ -60,14 +76,27 @@ public sealed class PlayerView : UserControl
 
     private void TryStart()
     {
-        if (_started || _vm is null || _pendingHwnd == 0) return;
+        if (_started || _vm is null) return;
+        if (_glView is not null)
+        {
+            if (TopLevel.GetTopLevel(this) is null) return; // not in a window yet
+            _started = true;
+            _vm.StartWithAsync(new GlVideoTarget(_glView)).Forget();
+            return;
+        }
+        if (_pendingHwnd == 0) return;
         _started = true;
-        _vm.StartWithAsync(_pendingHwnd).Forget();
+        _vm.StartWithAsync(new NativeWindowTarget(_pendingHwnd)).Forget();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        if (_glView is not null)
+        {
+            TryStart();
+            return;
+        }
         if (!OperatingSystem.IsWindows()) return;
         if (TopLevel.GetTopLevel(this) is not Window main || main.TryGetPlatformHandle()?.HandleDescriptor != "HWND") return;
         _overlay = new PlayerOverlayWindow { DataContext = _vm };

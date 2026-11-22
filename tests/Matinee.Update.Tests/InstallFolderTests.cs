@@ -134,6 +134,7 @@ public sealed class InstallFolderTests : IDisposable
         Assert.Equal(built.Files, read.Files);
     }
 
+    [Trait("Job", "Windows")]
     [Fact]
     public void IsUnderTempMatchesSubfoldersOnly()
     {

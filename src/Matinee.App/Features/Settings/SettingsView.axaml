@@ -184,7 +184,7 @@
             <TextBlock Classes="muted" Text="{Binding UpdateResult}" VerticalAlignment="Center" />
           </StackPanel>
           <TextBlock Classes="caption" TextWrapping="Wrap"
-                     Text="Plays video through libmpv (GPL). See THIRD-PARTY-NOTICES.md next to Matinee.exe." />
+                     Text="Plays video through libmpv (GPL). See THIRD-PARTY-NOTICES.md next to the app." />
         </StackPanel>
       </Border>
     </StackPanel>

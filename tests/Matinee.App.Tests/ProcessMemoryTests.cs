@@ -5,9 +5,10 @@ namespace Matinee.App.Tests;
 public class ProcessMemoryTests
 {
     [Fact]
+    [Trait("Job", "Windows")]
     public void PrivateWorkingSetIsBetweenZeroAndTheWholeWorkingSet()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return;
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         process.Refresh();
 

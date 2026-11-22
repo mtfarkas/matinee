@@ -31,6 +31,15 @@ public sealed class StartupTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void UnavailableSecretStoreShowsNoticeOnLogin()
+    {
+        var services = Create(new UnavailableSecretStore("No keyring found, so Matinee can't remember your sign-in."), new StubHttpHandler());
+
+        var login = Assert.IsType<Features.Login.LoginViewModel>(services.Root.Current);
+        Assert.Equal("No keyring found, so Matinee can't remember your sign-in.", login.ErrorMessage);
+    }
+
+    [AvaloniaFact]
     public void TokenWithoutAccountShowsLogin()
     {
         var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
@@ -115,8 +124,10 @@ public sealed class StartupTests : IDisposable
     }
 
     [AvaloniaFact]
+    [Trait("Job", "Windows")] // the custom title bar is Windows' layout; the Linux job skips it
     public async Task TitleBarBackButtonAppearsOnPushedPages()
     {
+        Assert.SkipWhen(OperatingSystem.IsLinux(), "the custom title bar is the Windows layout (SystemTitleBarTests covers Linux's)");
         await new AccountStore(_dir.Path).SaveAsync(
             new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), CancellationToken.None);
         var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());

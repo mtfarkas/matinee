@@ -3,9 +3,10 @@
              xmlns:local="using:Matinee.App.Features.Cards"
              x:Class="Matinee.App.Features.Cards.CardRow"
              Classes="cardRow">
-  <!-- A horizontal row of cards. Spacing is a right margin on each container so card i starts at i * (ItemWidth + 16). -->
+  <!-- A horizontal row of cards. Spacing is a right margin on each container so card i starts at i * (ItemWidth + 16).
+       The containers are the ItemsControl's logical children (style selectors follow the logical tree), not the panel's. -->
   <UserControl.Styles>
-    <Style Selector="ItemsControl.row VirtualizingStackPanel > ContentPresenter">
+    <Style Selector="ItemsControl.row > ContentPresenter">
       <Setter Property="Margin" Value="0,0,16,0" />
     </Style>
   </UserControl.Styles>

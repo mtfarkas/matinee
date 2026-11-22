@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Matinee.App.Features.Shell"
              xmlns:fmt="using:Matinee.App.Formatting"
+             xmlns:nav="using:Matinee.App.Navigation"
              x:Class="Matinee.App.Features.Shell.ShellView"
              x:DataType="vm:ShellViewModel">
   <UserControl.KeyBindings>
@@ -35,6 +36,15 @@
                 Command="{Binding ReloadAllCommand}" Margin="0,0,0,4">
           <Grid Width="72" Height="48">
             <Path Classes="icon" HorizontalAlignment="Center" VerticalAlignment="Center" Data="{StaticResource IconRefresh}" />
+          </Grid>
+        </Button>
+        <!-- Back, at the top of the rail, when the system draws the title bar (Linux): the custom title bar's back button
+             isn't there. -->
+        <Button x:Name="RailBackButton" DockPanel.Dock="Top" Classes="rail" ToolTip.Tip="Back (Esc)" Margin="0,0,0,8"
+                Command="{Binding $parent[Window].((nav:RootViewModel)DataContext).GoBackCommand}"
+                IsVisible="{Binding $parent[Window].((nav:RootViewModel)DataContext).ShowsRailBackButton, FallbackValue=False}">
+          <Grid Width="72" Height="48">
+            <Path Classes="icon" HorizontalAlignment="Center" VerticalAlignment="Center" Data="{StaticResource IconBack}" />
           </Grid>
         </Button>
         <ItemsControl ItemsSource="{Binding Rail}">

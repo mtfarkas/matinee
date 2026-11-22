@@ -1,0 +1,59 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="LinuxVideoSpike.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <SolidColorBrush x:Key="RailBrush" Color="#16171B" />
+    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#2A2C33" />
+    <SolidColorBrush x:Key="TextBrush" Color="#F2F2F2" />
+    <!-- Copied from src/Matinee.App/Theme/WindowDecorations.axaml. -->
+    <ControlTheme x:Key="MatineeWindowDecorations" TargetType="WindowDrawnDecorations">
+      <Setter Property="DefaultTitleBarHeight" Value="40" />
+      <Setter Property="Template">
+        <WindowDrawnDecorationsTemplate>
+          <WindowDrawnDecorationsContent>
+            <WindowDrawnDecorationsContent.Overlay>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Height="40">
+                <Button x:Name="PART_MinimizeButton" Classes="caption" WindowDecorationProperties.ElementRole="MinimizeButton" ToolTip.Tip="Minimize">
+                  <Path Classes="caption" Data="M0,5.5 H10" />
+                </Button>
+                <Button x:Name="PART_MaximizeButton" Classes="caption" WindowDecorationProperties.ElementRole="MaximizeButton" ToolTip.Tip="Maximize">
+                  <Path Classes="caption" Data="M0.5,0.5 H9.5 V9.5 H0.5 Z" />
+                </Button>
+                <Button x:Name="PART_CloseButton" Classes="caption close" WindowDecorationProperties.ElementRole="CloseButton" ToolTip.Tip="Close">
+                  <Path Classes="caption" Data="M0,0 L10,10 M10,0 L0,10" />
+                </Button>
+              </StackPanel>
+            </WindowDrawnDecorationsContent.Overlay>
+          </WindowDrawnDecorationsContent>
+        </WindowDrawnDecorationsTemplate>
+      </Setter>
+    </ControlTheme>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <!-- Copied from src/Matinee.App/Theme/Controls.axaml (caption buttons). -->
+    <Style Selector="Button.caption">
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+    </Style>
+    <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C42B1C" />
+    </Style>
+    <Style Selector="Path.caption">
+      <Setter Property="Width" Value="10" />
+      <Setter Property="Height" Value="10" />
+      <Setter Property="Stretch" Value="None" />
+      <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+      <Setter Property="StrokeThickness" Value="1" />
+    </Style>
+  </Application.Styles>
+</Application>

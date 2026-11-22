@@ -7,6 +7,7 @@ namespace Matinee.Updater.Tests;
 /// The Windows host against the real system, without showing anything (the generated COM interfaces: a method declared
 /// out of vtable order calls the wrong slot). Windows only; elsewhere these return at once.
 /// </summary>
+[Trait("Job", "Windows")]
 public sealed class WindowsHostTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "matinee-wh-" + Guid.NewGuid().ToString("N"), "Zoë's folder");

@@ -32,9 +32,9 @@ jobs:
 
   portable:
     # Everything that doesn't need Windows: Core, the Jellyfin client, the build tool (fetch-deps, publish,
-    # release-notes), the update library and the updater's flows, with their tests. None of them reference libmpv, so
-    # no dependency is fetched. Built and tested project by project because the solution also holds the Windows-only
-    # projects.
+    # release-notes), the update library and the updater's flows, libmpv (Ubuntu's libmpv2) and the app with its headless
+    # UI tests. Tests run in a desktop-like session (D-Bus + unlocked GNOME Keyring) for the Secret Service code. Built
+    # and tested project by project because the solution also holds the Windows-only projects.
     name: tests (linux)
     runs-on: ubuntu-latest
     steps:
@@ -44,11 +44,14 @@ jobs:
         with:
           scope: portable
 
+      - name: Linux libraries
+        run: sudo apt-get update && sudo apt-get install -y libmpv2 gnome-keyring dbus
+
       - name: Build and test
         run: |
           status=0
-          for project in Core Jellyfin Build Update Updater; do
-            dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults || status=1
+          for project in Core Jellyfin Build Update Updater Mpv App; do
+            build/ci/linux-test-session.sh dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults || status=1
           done
           exit $status
 
@@ -61,8 +64,9 @@ jobs:
           retention-days: 7
 
   native:
-    # Windows only because these tests drive the native win-x64 libmpv and Win32/DPAPI code: Matinee.Mpv and
-    # Matinee.App (with its headless UI tests). Future platforms add a matrix entry.
+    # Only what needs Windows: the whole solution compiles (the Windows-only projects too), then the tests tagged
+    # Job=Windows run: the shipped win-x64 libmpv (capability baseline, publish layout, a playback smoke test), DPAPI,
+    # Windows file locking and paths, and the updater's Windows host. Everything else runs in the Linux job.
     name: tests (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -88,8 +92,8 @@ jobs:
         shell: bash
         run: |
           status=0
-          for project in Mpv App; do
-            dotnet test "tests/Matinee.$project.Tests" -c Release --no-build --logger trx --results-directory TestResults || status=1
+          for project in Core Mpv App Update Updater; do
+            dotnet test "tests/Matinee.$project.Tests" -c Release --no-build --filter Job=Windows --logger trx --results-directory TestResults || status=1
           done
           exit $status
 

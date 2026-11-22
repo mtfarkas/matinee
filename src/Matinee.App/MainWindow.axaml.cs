@@ -98,6 +98,12 @@ public partial class MainWindow : Window
         if (_root is not null) _root.PropertyChanged -= OnRootPropertyChanged;
         _root = Root;
         if (_root is not null) _root.PropertyChanged += OnRootPropertyChanged;
+        if (_root is { UseSystemTitleBar: true })
+        {
+            // The system draws the title bar; it carries what Matinee's caption would show. (Windows keeps "Matinee".)
+            ExtendClientAreaToDecorationsHint = false;
+            Title = _root.TitleText;
+        }
     }
 
     private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
@@ -126,6 +132,11 @@ public partial class MainWindow : Window
     private void OnRootPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_root is null) return;
+        if (e.PropertyName == nameof(RootViewModel.TitleText) && _root.UseSystemTitleBar)
+        {
+            Title = _root.TitleText;
+            return;
+        }
         if (e.PropertyName == nameof(RootViewModel.IsPinnedPlayback))
         {
             Topmost = _root.IsPinnedPlayback; // the owned controls overlay rides above it

@@ -80,6 +80,28 @@ public sealed class ViewSmokeTests : IDisposable
 }
 
     [AvaloniaFact]
+    public async Task HomeRowCardsAreSpaced()
+    {
+        _f.Server.Libraries = [new MediaLibrary("lib", "Movies", LibraryKind.Movies)];
+        _f.Server.Latest = _ => [Movie("m1"), Movie("m2"), Movie("m3")];
+        var shell = new ShellViewModel(_f.Context);
+        var window = Render(shell);
+        await shell.StartAsync();
+        await shell.Pages.Current!.CurrentLoad!;
+        Dispatcher.UIThread.RunJobs();
+
+        static List<Avalonia.Controls.Presenters.ContentPresenter> Cards(Features.Cards.CardRow row) =>
+            row.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>()
+                .Where(c => c.GetVisualParent() is Avalonia.Controls.VirtualizingStackPanel).OrderBy(c => c.Bounds.X).ToList();
+        var row = window.GetVisualDescendants().OfType<Features.Cards.CardRow>().First(r => Cards(r).Count >= 3);
+        var cards = Cards(row);
+
+        Assert.True(cards.Count >= 2);
+        Assert.Equal(row.ItemWidth + Features.Cards.CardRow.Spacing, cards[1].Bounds.X - cards[0].Bounds.X);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task PlayerOverlayViewBuilds()
     {
         using var f = new PlayerFixture();
@@ -91,7 +113,7 @@ public sealed class ViewSmokeTests : IDisposable
             Chapters = [new Chapter("Intro", TimeSpan.Zero), new Chapter("Part A", TimeSpan.FromMinutes(1))],
         }, new Core.TrackSelection(1, 3), TimeSpan.Zero);
         var player = f.CreatePlayer(request);
-        await player.StartWithAsync(0);
+        await player.StartWithAsync(new Features.Player.NativeWindowTarget(0));
         f.Player.Emit(f.Player.State with { IsBuffering = true, BufferedAhead = TimeSpan.FromSeconds(4), DownloadSpeed = 2_000_000 });
 
         var window = new Window { Width = 1280, Height = 720, Content = new Features.Player.PlayerOverlayView { DataContext = player } };
@@ -111,7 +133,7 @@ public sealed class ViewSmokeTests : IDisposable
         f.Shell.Server.Episodes = _ => [Episode("e1"), Episode("e2")];
         var request = new Core.Playback.PlayRequest(Episode("e2"), ShellFixture.Source("e2"), new Core.TrackSelection(1, null), TimeSpan.Zero);
         var player = f.CreatePlayer(request);
-        await player.StartWithAsync(0);
+        await player.StartWithAsync(new Features.Player.NativeWindowTarget(0));
 
         var window = new Window { Width = 1280, Height = 720, Content = new Features.Player.PlayerOverlayView { DataContext = player } };
         window.Show();

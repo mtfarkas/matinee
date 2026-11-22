@@ -102,8 +102,12 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Raised just before <see cref="Closed"/> when playback couldn't go on.</summary>
     public event Action<string>? Failed;
 
-    /// <summary>Creates the player for a video window (mpv in the app).</summary>
-    public Func<nint, IPlayer>? PlayerFactory { get; init; }
+    /// <summary>A back arrow in the player's top bar (the layout without a custom title bar, whose back button would
+    /// otherwise be the way out with the mouse).</summary>
+    public bool ShowsBackButton { get; init; }
+
+    /// <summary>Creates the player for a video target (mpv in the app).</summary>
+    public Func<VideoTarget, Task<IPlayer>>? PlayerFactory { get; init; }
 
     /// <summary>Keeps the PC awake while a video plays (not while loading, paused or closed).</summary>
     public Platform.IKeepAwake? KeepAwake { get; init; }
@@ -117,21 +121,39 @@ public sealed partial class PlayerViewModel : ObservableObject
     private void UpdateKeepAwake() =>
         KeepAwake?.Set(_player is not null && !IsLoading && _close is null && !_player.State.IsPaused);
 
-    public const string MissingPlayerMessage = "Can't play: libmpv-2.dll is missing or broken.";
+    public const string MissingPlayerMessage = "Can't play: libmpv is missing or broken.";
 
-    /// <summary>The view calls this once the video window exists: creates the player through
-    /// <see cref="PlayerFactory"/> and starts. A missing or broken libmpv closes the player with a message.</summary>
-    public async Task StartWithAsync(nint videoWindow)
+    private bool _startRequested;
+
+    public const string VideoUnavailableMessage = "Can't play: video output isn't available (no OpenGL).";
+
+    /// <summary>The view calls this once its video target exists: creates the player through
+    /// <see cref="PlayerFactory"/> and starts. A missing or broken libmpv, or no video output, closes the player with a
+    /// message.</summary>
+    public async Task StartWithAsync(VideoTarget target)
     {
+        if (_startRequested) return; // one player per view model, whoever asks first
+        _startRequested = true;
         IPlayer player;
         try
         {
-            player = (PlayerFactory ?? throw new InvalidOperationException("No player factory."))(videoWindow);
+            player = await (PlayerFactory ?? throw new InvalidOperationException("No player factory."))(target);
+        }
+        catch (Mpv.VideoOutputException)
+        {
+            await (PendingClose = CloseCoreAsync(VideoUnavailableMessage));
+            return;
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException
                                       or Mpv.MpvException)
         {
             await (PendingClose = CloseCoreAsync(MissingPlayerMessage));
+            return;
+        }
+        if (_close is not null)
+        {
+            // Closed while the player was being made (Linux waits for the GL view): it never plays.
+            await player.DisposeAsync();
             return;
         }
         await StartAsync(player);

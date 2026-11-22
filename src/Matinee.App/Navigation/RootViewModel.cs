@@ -87,7 +87,18 @@ public sealed partial class RootViewModel(
     public partial string TitleText { get; private set; } = AppTitle;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsCustomTitleBar))]
     public partial bool IsFullscreenPlayback { get; private set; }
+
+    /// <summary>The layout without Matinee's custom title bar: the system's title bar (the window title says what's
+    /// playing), the back button at the top of the rail and in the player. On for Linux; Windows keeps its own bar.</summary>
+    public bool UseSystemTitleBar { get; init; } = OperatingSystem.IsLinux();
+
+    /// <summary>Matinee's own title bar row (hidden in fullscreen playback).</summary>
+    public bool ShowsCustomTitleBar => !UseSystemTitleBar && !IsFullscreenPlayback;
+
+    /// <summary>The rail's back button, which stands in for the custom title bar's.</summary>
+    public bool ShowsRailBackButton => UseSystemTitleBar && CanGoBack;
 
     /// <summary>The player asked to keep the window on top; off whenever no player is open.</summary>
     [ObservableProperty]
@@ -103,6 +114,7 @@ public sealed partial class RootViewModel(
     /// <summary>Whether back does something (drives the title bar's back button): close the player, or go back a page.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(GoBackCommand))]
+    [NotifyPropertyChangedFor(nameof(ShowsRailBackButton))]
     public partial bool CanGoBack { get; private set; }
 
     public bool TryGoBack()
