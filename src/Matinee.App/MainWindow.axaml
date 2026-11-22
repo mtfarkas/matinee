@@ -16,7 +16,7 @@
          decorations theme (Theme/WindowDecorations.axaml). The empty area is the window's drag area (double-click
          maximizes). It stays above the video in windowed playback and is hidden in fullscreen playback. -->
     <Grid x:Name="TitleBar" Grid.Row="0" Height="40" ColumnDefinitions="Auto,*" Background="{DynamicResource RailBrush}"
-          WindowDecorationProperties.ElementRole="TitleBar" IsVisible="{Binding !IsFullscreenPlayback}">
+          WindowDecorationProperties.ElementRole="TitleBar" IsVisible="{Binding ShowsCustomTitleBar}">
       <Button x:Name="BackButton" Grid.Column="0" Classes="titleBack" ToolTip.Tip="Back (Esc)"
               WindowDecorationProperties.ElementRole="User"
               Command="{Binding GoBackCommand}" IsVisible="{Binding CanGoBack}">

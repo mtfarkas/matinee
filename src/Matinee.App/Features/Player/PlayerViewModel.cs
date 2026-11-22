@@ -102,6 +102,10 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Raised just before <see cref="Closed"/> when playback couldn't go on.</summary>
     public event Action<string>? Failed;
 
+    /// <summary>A back arrow in the player's top bar (the layout without a custom title bar, whose back button would
+    /// otherwise be the way out with the mouse).</summary>
+    public bool ShowsBackButton { get; init; }
+
     /// <summary>Creates the player for a video target (mpv in the app).</summary>
     public Func<VideoTarget, Task<IPlayer>>? PlayerFactory { get; init; }
 

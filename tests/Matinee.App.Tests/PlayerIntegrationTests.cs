@@ -35,7 +35,7 @@ public sealed class PlayerFixture : IDisposable
 
     public static readonly MediaItem Movie = ShellFixture.Item("movie-1");
 
-    public PlayerFixture()
+    public PlayerFixture(bool? useSystemTitleBar = null) // null: the custom title bar
     {
         PlayerFactory = _ => Player;
         Shell.Server.Details = id => new MediaItemDetails(ShellFixture.Item(id), "Overview.", 2018, [], null,
@@ -44,7 +44,11 @@ public sealed class PlayerFixture : IDisposable
                 SubtitleTracks = [new SubtitleTrack(3, "eng", "English", false, false, false, null)],
             });
         Shell.Server.Sources = ShellFixture.Source;
-        Root = new RootViewModel(_ => new Login(), () => ShellVm = new ShellViewModel(Shell.Context), TimeProvider.System);
+        Root = new RootViewModel(_ => new Login(), () => ShellVm = new ShellViewModel(Shell.Context), TimeProvider.System)
+        {
+            // The classic (Windows) layout unless a test asks for the system title bar (SystemTitleBarTests).
+            UseSystemTitleBar = useSystemTitleBar ?? false,
+        };
         Launcher = new PlayerLauncher(Root, CreatePlayer);
     }
 
@@ -61,6 +65,7 @@ public sealed class PlayerFixture : IDisposable
         var player = new PlayerViewModel(request, p => new PlaybackSession(p, Shell.Server, Shell.Context.Planner, Shell.Memory,
                 Shell.Settings.Load, TimeProvider.System, OnUi), Shell.Settings, TimeProvider.System, OnUi)
         {
+            ShowsBackButton = Root.UseSystemTitleBar,
             PlayerFactory = target =>
             {
                 LastTarget = target;

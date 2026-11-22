@@ -126,6 +126,7 @@ public sealed class StartupTests : IDisposable
     [AvaloniaFact]
     public async Task TitleBarBackButtonAppearsOnPushedPages()
     {
+        Assert.SkipWhen(OperatingSystem.IsLinux(), "the custom title bar is the Windows layout (SystemTitleBarTests covers Linux's)");
         await new AccountStore(_dir.Path).SaveAsync(
             new SavedAccount(new Uri("http://jellyfin.example.com:8096/"), "Pi", "user-1", "alex"), CancellationToken.None);
         var services = Create(new InMemorySecretStore("tok-abc"), new StubHttpHandler());
