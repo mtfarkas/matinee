@@ -236,6 +236,17 @@ public sealed class PlayerIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task SecondStartIsIgnored()
+    {
+        await _f.OpenDetailsAsync();
+        var player = await _f.PlayAsync();
+
+        await player.StartWithAsync(new NativeWindowTarget(7));
+
+        Assert.Single(_f.Player.Loads);
+    }
+
+    [AvaloniaFact]
     public async Task VideoOutputFailureClosesWithMessage()
     {
         await _f.OpenDetailsAsync();

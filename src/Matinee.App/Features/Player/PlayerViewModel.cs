@@ -119,6 +119,8 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     public const string MissingPlayerMessage = "Can't play: libmpv is missing or broken.";
 
+    private bool _startRequested;
+
     public const string VideoUnavailableMessage = "Can't play: video output isn't available (no OpenGL).";
 
     /// <summary>The view calls this once its video target exists: creates the player through
@@ -126,6 +128,8 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// message.</summary>
     public async Task StartWithAsync(VideoTarget target)
     {
+        if (_startRequested) return; // one player per view model, whoever asks first
+        _startRequested = true;
         IPlayer player;
         try
         {
