@@ -116,9 +116,13 @@ with the current DLL.
 
 Every PR, and every push to `main`, runs `.github/workflows/ci.yml`. It checks and never packages:
 
-- `tests (linux)`: the Core, Jellyfin, Build, Update and Updater tests, on Linux (they need no libmpv or Windows API).
-- `tests (win-x64)`: the whole solution is built with warnings as errors, and the Mpv and App tests run on Windows
-  (they drive the native libmpv, Win32 and DPAPI).
+- `tests (linux)`: every test project (Core, Jellyfin, Build, Update, Updater, Mpv against Ubuntu's `libmpv2`, and the
+  App's view models plus headless UI tests), each inside `build/ci/linux-test-session.sh` (a private D-Bus session with a
+  throwaway GNOME Keyring).
+- `tests (win-x64)`: the whole solution is built with warnings as errors (the Windows-only projects compile only
+  here), then only the tests tagged `Job=Windows` run: the shipped win-x64 libmpv (capability baseline, publish layout,
+  a playback smoke test), DPAPI, Windows file locking and paths, the custom title bar, and the updater's Windows host.
+  Tag a new test `[Trait("Job", "Windows")]` when it needs Windows.
 - `workflows`: actionlint over `.github/`.
 - `ci`: green only when all of the above are; this is the one status to look at.
 

@@ -241,6 +241,32 @@ public sealed class PlayerIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task ClosingWhileThePlayerIsBeingCreatedDisposesIt()
+    {
+        // Linux: the factory waits for the GL view; the user may close (Esc, back) before it returns.
+        await _f.OpenDetailsAsync();
+        var created = new TaskCompletionSource<IPlayer>();
+        await _f.Launcher.LaunchAsync(new PlayRequest(PlayerFixture.Movie, ShellFixture.Source(PlayerFixture.Movie.Id),
+            new TrackSelection(1, null), TimeSpan.Zero), CancellationToken.None);
+        var player = _f.Root.Player!;
+        var vm = new PlayerViewModel(new PlayRequest(PlayerFixture.Movie, ShellFixture.Source(PlayerFixture.Movie.Id),
+            new TrackSelection(1, null), TimeSpan.Zero), _ => throw new InvalidOperationException("no session expected"),
+            _f.Shell.Settings, TimeProvider.System, a => a())
+        {
+            PlayerFactory = _ => created.Task,
+        };
+
+        var start = vm.StartWithAsync(new NativeWindowTarget(0));
+        await vm.CloseAsync();
+        created.SetResult(_f.Player);
+        await start;
+
+        Assert.Equal(1, _f.Player.DisposeCount);
+        Assert.Empty(_f.Player.Loads);
+        await player.CloseAsync();
+    }
+
+    [AvaloniaFact]
     public async Task SecondStartIsIgnored()
     {
         await _f.OpenDetailsAsync();

@@ -150,6 +150,12 @@ public sealed partial class PlayerViewModel : ObservableObject
             await (PendingClose = CloseCoreAsync(MissingPlayerMessage));
             return;
         }
+        if (_close is not null)
+        {
+            // Closed while the player was being made (Linux waits for the GL view): it never plays.
+            await player.DisposeAsync();
+            return;
+        }
         await StartAsync(player);
     }
 

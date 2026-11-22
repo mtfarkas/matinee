@@ -1,8 +1,10 @@
 # Linux support PR 1 ("Matinee runs on Linux"): checks and deferred items
 
-**Status (2026-11-22):** open — 1 owner check (short Windows pass), 6 items below. Plan:
-`docs/superpowers/plans/2026-11-22-linux-runs.md`, design `docs/superpowers/specs/2026-11-22-linux-support-design.md`.
-Final-review findings are added below when the review is done.
+**Status (2026-11-22):** open — 1 owner check (short Windows pass), CI not yet run on GitHub (item 7), 13 items below.
+Plan: `docs/superpowers/plans/2026-11-22-linux-runs.md`, design `docs/superpowers/specs/2026-11-22-linux-support-design.md`.
+Final review (Opus, 2026-11-22): 4 findings fixed before the PR (the keyring test session isolated from the real
+keyring; closing while the player is being created; the Windows title-bar test back in the Windows CI job;
+CONTRIBUTING's CI section). The rest are items 3, 4 and 7–12 below.
 
 ## Owner's VM check (2026-11-22) — done
 
@@ -23,14 +25,15 @@ Found and fixed during the check: card rows had no spacing (also on Windows, sin
    `Platform/Linux/X11.cs`. What the user would notice: on a real Intel/AMD GPU, `hwdec` should be VA-API through EGL;
    4K or 60 fps smoothness through Avalonia's compositor is unproven (the VM has no VA-API and was checked at 24 fps).
    Fix idea: a check on real Linux hardware (live USB) before or with the Flatpak PR.
-3. **A locked keyring at startup blocks the UI up to 60 s.** Where: `Platform/Linux/SecretServiceStore.cs`
-   (`ReadToken` waits for the unlock prompt on the UI thread's call; `PromptTimeout`). What the user would notice: with
-   an autologin desktop whose keyring is locked, Matinee's window appears only after the unlock dialog is answered (or
-   60 s). Fix idea: read the token off the UI thread at startup and show a "waiting for the keyring" state.
+3. **A locked keyring blocks the UI up to 60 s, at startup and right after sign-in.** Where:
+   `Platform/Linux/SecretServiceStore.cs` (`ReadToken` and `WriteToken` wait for the unlock prompt on the caller's
+   thread; `PromptTimeout`). What the user would notice: with an autologin desktop whose keyring is locked, Matinee's
+   window appears only after the unlock dialog is answered (or 60 s), and right after signing in the desktop may call
+   Matinee "not responding". Fix idea: do keyring work off the UI thread and show a "waiting for the keyring" state.
 4. **Keep-awake gives up for the run after one failed connection.** Where: `Platform/Linux/LinuxKeepAwake.cs`
    (`ForSession`: the `Lazy<Task<DBusConnection>>` keeps a failed task). What the user would notice: if the session bus
-   wasn't reachable once, the screen may blank during later videos until restart. Fix idea: retry the connection when
-   the cached task faulted.
+   wasn't reachable once, the screen may blank during later videos until restart, and the same failure is logged on
+   every play and unpause. Fix idea: retry the connection when the cached task faulted.
 5. **Keyring tests run only in CI.** Where: `tests/Matinee.App.Tests/SecretServiceStoreTests.cs`,
    `build/ci/linux-test-session.sh`. GNOME Keyring was removed from the owner's WSL again (installed, it put unlock
    prompts on the Windows desktop through WSLg), so these tests skip locally. Fix idea: none needed; CONTRIBUTING.md
@@ -39,3 +42,25 @@ Found and fixed during the check: card rows had no spacing (also on Windows, sin
    `MpvPlayerTests.StreamThatDiesMidFileFailsInsteadOfEnding` needed a 30 s load timeout for its older FFmpeg. What the
    user would notice: nothing; a regression specific to the Flatpak's newer mpv wouldn't show in CI. Fix idea: run the
    Mpv tests inside the Flatpak SDK in PR 2.
+7. **CI hasn't run this branch yet.** Where: `.github/workflows/ci.yml`. The Ubuntu job's Mpv/App tests with apt
+   `libmpv2`, the keyring session and the Windows job's `--filter Job=Windows` have only run locally (Windows + WSL).
+   Fix idea: push and get `ci` green before merging.
+8. **mpv stays alive for the rest of the run after a detach timeout.** Where: `src/Matinee.Mpv/MpvPlayer.cs`
+   (`DisposeAsync`), `Features/Player/MpvGlView.cs`. What the user would notice: each video that ends while the window
+   is minimized keeps one stopped mpv in memory until Matinee quits, though once the view is gone `OnOpenGlDeinit`
+   frees the context and mpv could be destroyed. Fix idea: on timeout, keep awaiting the release in the background and
+   destroy mpv when it completes.
+9. **The render size may differ by a pixel from Avalonia's framebuffer.** Where: `MpvGlView.RenderSize` (rounds).
+   What the user would notice: at fractional scaling, a one-pixel row cropped or stale at the top or bottom of the
+   video. Fix idea: read `GL_VIEWPORT` in `OnOpenGlRender`, or use Avalonia's exact formula.
+10. **Only `VideoOutputException` is caught when the render context is created.** Where: `MpvGlView.Attach`. What the
+    user would notice: an unexpected exception there would escape Avalonia's render callback and could crash the app.
+    Fix idea: catch everything and wrap it in `VideoOutputException`.
+11. **A timed-out unlock prompt stays on screen.** Where: `Platform/Linux/SecretServiceClient.PromptAsync`. Fix idea:
+    call `org.freedesktop.Secret.Prompt.Dismiss` on timeout.
+12. **No "default" keyring collection counts as "no keyring" for the run.** Where: `SecretServiceStore.Run`. What the
+    user would notice: on a fresh profile (login keyring never created, or KWallet with no wallet) Matinee says "No
+    keyring found" where libsecret apps would offer to create one. Fix idea: `CreateCollection` with alias "default"
+    (it prompts) before giving up. KWallet/KDE is otherwise untested.
+13. **The owner's later idea, not part of this work:** drop the custom title bar on Windows too, by flipping
+    `RootViewModel.UseSystemTitleBar` on Windows (see the planning note's follow-ups).

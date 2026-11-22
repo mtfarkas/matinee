@@ -124,6 +124,7 @@ public sealed class StartupTests : IDisposable
     }
 
     [AvaloniaFact]
+    [Trait("Job", "Windows")] // the custom title bar is Windows' layout; the Linux job skips it
     public async Task TitleBarBackButtonAppearsOnPushedPages()
     {
         Assert.SkipWhen(OperatingSystem.IsLinux(), "the custom title bar is the Windows layout (SystemTitleBarTests covers Linux's)");
