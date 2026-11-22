@@ -1,6 +1,6 @@
 # Linux support — design
 
-Date: 2026-11-22. Status: ready for the owner's approval (builder check done).
+Date: 2026-11-22. Status: approved by the owner (2026-11-22).
 
 Background, findings and the decisions' history: `docs/superpowers/notes/2026-11-21-linux-support-planning.md`.
 Spike and its verdict: `docs/superpowers/spikes/2026-11-21-linux-video.md` (code in `spikes/LinuxVideoSpike/`).
