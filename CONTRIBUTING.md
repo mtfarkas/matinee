@@ -38,6 +38,33 @@ Matinee keeps its local data in `%LOCALAPPDATA%\Matinee`: settings, the account 
 memory, the token encrypted with DPAPI, the image cache, seek-bar previews and the error log. mpv never writes a log
 file.
 
+### Linux
+
+Matinee also runs on Linux (x64; X11, or Wayland through XWayland). It uses the system's libmpv instead of the pinned
+Windows DLL, so `fetch-deps` isn't needed:
+
+```bash
+sudo apt install libmpv2            # Fedora: sudo dnf install mpv-libs
+dotnet run --project src/Matinee.App
+```
+
+On Linux the video goes through mpv's render API into an OpenGL view inside the main window (Avalonia prefers EGL,
+which VA-API hardware decoding needs), the window uses the system title bar, the token is kept in the desktop keyring
+(Secret Service; with no keyring it isn't kept, and the login screen says so), and there's no in-app updater. Data
+lives in `~/.local/share/Matinee`.
+
+Tests: the keyring tests run only inside `build/ci/linux-test-session.sh`, which starts a private D-Bus session with a
+throwaway, unlocked GNOME Keyring and no display, as CI does (`sudo apt install gnome-keyring dbus`):
+
+```bash
+build/ci/linux-test-session.sh dotnet test tests/Matinee.App.Tests
+```
+
+Without `gnome-keyring` installed they're skipped. Under WSL, think twice before installing it: once it's there, other
+programs in WSL that look up secrets start it on WSL's own session bus, and WSLg puts its unlock prompts on the
+Windows desktop. Running the Linux tests from a Windows checkout through WSL, keep the Linux build out of the Windows
+`bin`/`obj` folders with `--artifacts-path /tmp/matinee-linux`.
+
 ### Package
 
 ```bash
