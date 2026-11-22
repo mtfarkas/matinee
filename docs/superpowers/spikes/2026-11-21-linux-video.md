@@ -71,6 +71,25 @@ tar -xzf LinuxVideoSpike-linux-x64.tar.gz && cd LinuxVideoSpike-linux-x64 && chm
 | 10 | If the VM has GPU passthrough/virgl: `hwdec-current` (vaapi?) | default |
 | 11 | CPU use while playing (`top`), rough | any |
 
+## VM run over SSH (Claude, 2026-11-22)
+
+VMware Workstation, Ubuntu 26.04.1 LTS, kernel 7.0, GNOME on Wayland (XWayland `:0`), distro `libmpv2` 0.41.0,
+VMware SVGA3D GL. Driven over SSH (`~/spike-run.sh` in the VM sets the session's DISPLAY/XAUTHORITY/WAYLAND/DBus);
+test-pattern source.
+
+| Item | Result |
+|---|---|
+| Avalonia on EGL | PASS: `VMware, Inc. | SVGA3D | 4.3 Core Mesa 26.0.8` (accelerated, not llvmpipe) |
+| Render API video | PASS: 24.0–24.6 fps for 24 fps, 6 VO drops at start, 0 decoder drops |
+| `hwdec-current` | `no` (no VA-API in the VM; `Cannot load libcuda.so.1` is mpv probing, harmless) |
+| Title bar, default options | **No double title bar on GNOME.** Avalonia uses its own client-side frame: `_GTK_FRAME_EXTENTS` 25,25,25,25 (shadow + resize margin), `_MOTIF_WM_HINTS` decorations `0x0`. X window 1330×887 around the 1280×800 client. (WSLg's Weston doesn't support this and got server-side decorations instead.) |
+| Title bar, `--drawn-decorations` | Also no system frame, but no `_GTK_FRAME_EXTENTS`: window = client size (probably no shadow / outer resize margin). |
+| Window position | Default: Avalonia `pos=200,139`, X11 client at 175,114 + 25 px extents: consistent. |
+
+So Avalonia picks managed client-side decorations itself where the window manager supports `_GTK_FRAME_EXTENTS`
+(GNOME; KWin also supports it — unverified) and falls back to system decorations where it doesn't (Weston/WSLg).
+The experimental option isn't needed on GNOME.
+
 ## Results (owner)
 
-Pending.
+Pending: visual checks (look of the title bar, drag, double-click, edge resize, fullscreen, pin on top) on the VM.
