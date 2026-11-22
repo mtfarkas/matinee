@@ -82,13 +82,12 @@ test-pattern source.
 | Avalonia on EGL | PASS: `VMware, Inc. | SVGA3D | 4.3 Core Mesa 26.0.8` (accelerated, not llvmpipe) |
 | Render API video | PASS: 24.0–24.6 fps for 24 fps, 6 VO drops at start, 0 decoder drops |
 | `hwdec-current` | `no` (no VA-API in the VM; `Cannot load libcuda.so.1` is mpv probing, harmless) |
-| Title bar, default options | **No double title bar on GNOME.** Avalonia uses its own client-side frame: `_GTK_FRAME_EXTENTS` 25,25,25,25 (shadow + resize margin), `_MOTIF_WM_HINTS` decorations `0x0`. X window 1330×887 around the 1280×800 client. (WSLg's Weston doesn't support this and got server-side decorations instead.) |
-| Title bar, `--drawn-decorations` | Also no system frame, but no `_GTK_FRAME_EXTENTS`: window = client size (probably no shadow / outer resize margin). |
-| Window position | Default: Avalonia `pos=200,139`, X11 client at 175,114 + 25 px extents: consistent. |
+| Title bar, default options | **FAIL: double title bar on GNOME too** (owner saw it). The app window asks for full decorations (`_MOTIF_WM_HINTS` decorations `0x7e`), and mutter wraps it in a server-side frame (`mutter-x11-frames` window, 1330×887 around the 1280×800 client). |
+| Title bar, `--drawn-decorations` | No system frame: the window tree has only the app window, `_MOTIF_WM_HINTS` decorations `0x0`, no `_GTK_FRAME_EXTENTS` (so likely no shadow or outer resize margin). Look and behaviour: owner checking. |
 
-So Avalonia picks managed client-side decorations itself where the window manager supports `_GTK_FRAME_EXTENTS`
-(GNOME; KWin also supports it — unverified) and falls back to system decorations where it doesn't (Weston/WSLg).
-The experimental option isn't needed on GNOME.
+Correction: a first reading said the default mode had no double title bar. That was wrong: the script read the
+properties of mutter's frame window (`_GTK_FRAME_EXTENTS` 25 on each side, decorations `0x0` are the *frame's*),
+not the app's. Same behaviour as WSLg, then: without the experimental option, X11 gets system decorations.
 
 ## Results (owner)
 
