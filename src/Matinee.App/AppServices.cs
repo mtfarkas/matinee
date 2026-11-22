@@ -230,7 +230,7 @@ public sealed class AppServices
             p => new PlaybackSession(p, server, planner, TrackMemory, Settings.Load, Time),
             Settings, Time)
         {
-            PlayerFactory = CreateMpvPlayer,
+            PlayerFactory = CreateMpvPlayerAsync,
             KeepAwake = _keepAwake,
             TrickplayFactory = (r, p) => CreatePreviews(server, r, p),
         };
@@ -286,14 +286,35 @@ public sealed class AppServices
     internal static Func<int, int, bool> SameSheet(TrickplayManifest tiles, PreviewSlots slots) =>
         (hovered, other) => tiles.SameSheet(slots.Middle(hovered), slots.Middle(other));
 
-    private IPlayer CreateMpvPlayer(nint videoWindow)
+    /// <summary>Windows: mpv draws into the native window itself. Linux: mpv renders through the GL view, whose
+    /// render context is created before the player starts and freed before mpv is destroyed.</summary>
+    private async Task<IPlayer> CreateMpvPlayerAsync(VideoTarget target)
     {
         var settings = Settings.Load();
-        return MpvPlayer.Create(
-            new ChildWindowSurface(videoWindow, ColorspaceHint),
-            new PlayerOptions(settings.HardwareDecoding, settings.SubtitleScale, settings.CacheMiB,
-                Log: line => Log.Write("mpv", line)),
-            action => Dispatcher.UIThread.Post(action));
+        var options = new PlayerOptions(settings.HardwareDecoding, settings.SubtitleScale, settings.CacheMiB,
+            Log: line => Log.Write("mpv", line));
+        void Post(Action action) => Dispatcher.UIThread.Post(action);
+        switch (target)
+        {
+            case NativeWindowTarget window:
+                return MpvPlayer.Create(new ChildWindowSurface(window.Handle, ColorspaceHint), options, Post);
+            case GlVideoTarget gl:
+                var surface = new OpenGlSurface();
+                var player = MpvPlayer.Create(surface, options, Post);
+                surface.Release = () => new ValueTask<bool>(gl.View.DetachAsync());
+                try
+                {
+                    await gl.View.AttachAsync(surface);
+                }
+                catch
+                {
+                    await player.DisposeAsync();
+                    throw;
+                }
+                return player;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(target), target, "Unknown video target.");
+        }
     }
 
     private ObservableObject CreateShell()

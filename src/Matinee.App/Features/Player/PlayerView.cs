@@ -62,7 +62,7 @@ public sealed class PlayerView : UserControl
     {
         if (_started || _vm is null || _pendingHwnd == 0) return;
         _started = true;
-        _vm.StartWithAsync(_pendingHwnd).Forget();
+        _vm.StartWithAsync(new NativeWindowTarget(_pendingHwnd)).Forget();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

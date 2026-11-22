@@ -28,7 +28,10 @@ public sealed class PlayerFixture : IDisposable
     public RootViewModel Root { get; }
     public ShellViewModel ShellVm { get; private set; } = null!;
     public PlayerLauncher Launcher { get; }
-    public Func<nint, IPlayer> PlayerFactory { get; set; }
+    public Func<VideoTarget, IPlayer> PlayerFactory { get; set; }
+
+    /// <summary>The target the last player was started with.</summary>
+    public VideoTarget? LastTarget { get; private set; }
 
     public static readonly MediaItem Movie = ShellFixture.Item("movie-1");
 
@@ -58,7 +61,11 @@ public sealed class PlayerFixture : IDisposable
         var player = new PlayerViewModel(request, p => new PlaybackSession(p, Shell.Server, Shell.Context.Planner, Shell.Memory,
                 Shell.Settings.Load, TimeProvider.System, OnUi), Shell.Settings, TimeProvider.System, OnUi)
         {
-            PlayerFactory = hwnd => PlayerFactory(hwnd),
+            PlayerFactory = target =>
+            {
+                LastTarget = target;
+                return Task.FromResult(PlayerFactory(target));
+            },
         };
         _players.Add(player);
         return player;
@@ -75,12 +82,12 @@ public sealed class PlayerFixture : IDisposable
     }
 
     /// <summary>Launches the movie and starts its player (the headless platform never creates the video window).</summary>
-    public async Task<PlayerViewModel> PlayAsync()
+    public async Task<PlayerViewModel> PlayAsync(VideoTarget? target = null)
     {
         await Launcher.LaunchAsync(new PlayRequest(Movie, ShellFixture.Source(Movie.Id), new TrackSelection(1, null), TimeSpan.Zero),
             CancellationToken.None);
         var player = Root.Player!;
-        await player.StartWithAsync(0);
+        await player.StartWithAsync(target ?? new NativeWindowTarget(0));
         return player;
     }
 
@@ -215,6 +222,29 @@ public sealed class PlayerIntegrationTests : IDisposable
 
         Assert.Null(_f.Root.Player);
         Assert.Equal("Can't play: libmpv is missing or broken.", _f.Root.Notice);
+    }
+
+    [AvaloniaFact]
+    public async Task StartWithPassesTheTargetToTheFactory()
+    {
+        await _f.OpenDetailsAsync();
+        var target = new NativeWindowTarget(42);
+
+        await _f.PlayAsync(target);
+
+        Assert.Same(target, _f.LastTarget);
+    }
+
+    [AvaloniaFact]
+    public async Task VideoOutputFailureClosesWithMessage()
+    {
+        await _f.OpenDetailsAsync();
+        _f.PlayerFactory = _ => throw new Mpv.VideoOutputException("no OpenGL");
+
+        await _f.PlayAsync();
+
+        Assert.Null(_f.Root.Player);
+        Assert.Equal("Can't play: video output isn't available (no OpenGL).", _f.Root.Notice);
     }
 
     [AvaloniaFact]
