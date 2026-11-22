@@ -30,18 +30,24 @@ public sealed record AppEnvironment(
     HttpMessageHandler ApiHandler,
     HttpMessageHandler ImageHandler,
     TimeProvider Time,
-    Func<Action<string, Exception>, UpdateService?>? CreateUpdates = null)
+    Func<Action<string, Exception>, UpdateService?>? CreateUpdates = null,
+    Func<Action<string, Exception>, Platform.IKeepAwake?>? CreateKeepAwake = null)
 {
     public static AppEnvironment ForCurrentUser()
     {
         // ~/.local/share/Matinee on Linux (~/.var/app/<id>/data/Matinee inside the Flatpak).
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Matinee");
         if (OperatingSystem.IsWindows())
+        {
+            var keepAwake = new WindowsKeepAwake();
             return new AppEnvironment(data, new DpapiSecretStore(data), CreateHandler(), CreateHandler(), TimeProvider.System,
-                log => UpdateServiceFactory.CreateForCurrentUser(data, TimeProvider.System, log));
+                log => UpdateServiceFactory.CreateForCurrentUser(data, TimeProvider.System, log),
+                _ => keepAwake);
+        }
         if (OperatingSystem.IsLinux())
             return new AppEnvironment(data, new Platform.Linux.SecretServiceStore(), CreateHandler(), CreateHandler(),
-                TimeProvider.System); // no in-app updater: Flatpak / Flathub update the app
+                TimeProvider.System, CreateUpdates: null, // no in-app updater: Flatpak / Flathub update the app
+                log => Platform.Linux.LinuxKeepAwake.ForSession(e => log("keep-awake", e)));
         throw new PlatformNotSupportedException("Matinee runs on Windows and Linux.");
     }
 
@@ -83,6 +89,7 @@ public sealed class AppServices
             new DisplayTrackedCache<string, Bitmap>(48L * 1024 * 1024, b => (long)b.PixelSize.Width * b.PixelSize.Height * 4));
         RemoteImage.Loader = ImageLoader;
         Updates = env.CreateUpdates?.Invoke(Log.Write);
+        _keepAwake = env.CreateKeepAwake?.Invoke(Log.Write);
         if (Updates is not null)
         {
             // Created here (on the UI thread, which the banner captures); the first check only starts in StartUpdates.
@@ -91,6 +98,8 @@ public sealed class AppServices
             Root.PlayerClosed += Root.Update.PlayerClosed;
         }
     }
+
+    private readonly Platform.IKeepAwake? _keepAwake;
 
     /// <summary>Null where updating isn't supported (not Windows) and in tests that don't pass one.</summary>
     public UpdateService? Updates { get; }
@@ -210,7 +219,6 @@ public sealed class AppServices
 
     /// <summary>mpv target-colorspace-hint. auto passed the plan 3 HDR10 re-check (see the spike verdict).</summary>
     private const string ColorspaceHint = "auto";
-    private readonly Platform.IKeepAwake? _keepAwake = OperatingSystem.IsWindows() ? new Platform.Windows.WindowsKeepAwake() : null;
 
     /// <summary>A player for one request: the session runs over the signed-in server, the series' track memory and the
     /// settings; the view supplies the video window mpv draws into.</summary>

@@ -24,21 +24,8 @@ internal sealed class SecretServiceClient : IAsyncDisposable
     private SecretServiceClient(DBusConnection connection) => _connection = connection;
 
     /// <summary>Connects to <paramref name="busAddress"/>, or the session bus when null.</summary>
-    public static async Task<SecretServiceClient> ConnectAsync(string? busAddress)
-    {
-        var address = busAddress ?? DBusAddress.Session ?? throw new DBusConnectionException("No session bus address.", null!);
-        var connection = new DBusConnection(address);
-        try
-        {
-            await connection.ConnectAsync();
-            return new SecretServiceClient(connection);
-        }
-        catch
-        {
-            connection.Dispose();
-            throw;
-        }
-    }
+    public static async Task<SecretServiceClient> ConnectAsync(string? busAddress) =>
+        new(await DBusCall.ConnectAsync(busAddress));
 
     public ValueTask DisposeAsync()
     {
@@ -46,23 +33,9 @@ internal sealed class SecretServiceClient : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
-    private delegate void ArgsWriter(ref MessageWriter writer);
-
-    private Task<T> CallAsync<T>(string path, string @interface, string member, string? signature, ArgsWriter? args,
-        MessageValueReader<T> read)
-    {
-        var writer = _connection.GetMessageWriter();
-        try
-        {
-            writer.WriteMethodCallHeader(Service, path, @interface, member, signature, MessageFlags.None);
-            args?.Invoke(ref writer);
-            return _connection.CallMethodAsync(writer.CreateMessage(), read);
-        }
-        finally
-        {
-            writer.Dispose();
-        }
-    }
+    private Task<T> CallAsync<T>(string path, string @interface, string member, string? signature, DBusArgs? args,
+        MessageValueReader<T> read) =>
+        DBusCall.CallAsync(_connection, Service, path, @interface, member, signature, args, read);
 
     private static string[] Paths(ObjectPath[] paths) => [.. paths.Select(p => p.ToString())];
 
