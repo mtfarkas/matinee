@@ -1,4 +1,4 @@
-VERDICT: pending (WSLg smoke test done; owner's VM run open)
+VERDICT: render API video in OpenGlControlBase (EGL) works; Linux uses the system title bar
 
 # Spike: Linux video (mpv render API in Avalonia) and the title bar on X11
 
@@ -89,6 +89,26 @@ Correction: a first reading said the default mode had no double title bar. That 
 properties of mutter's frame window (`_GTK_FRAME_EXTENTS` 25 on each side, decorations `0x0` are the *frame's*),
 not the app's. Same behaviour as WSLg, then: without the experimental option, X11 gets system decorations.
 
-## Results (owner)
+## Results (owner, 2026-11-22, VMware / Ubuntu 26.04 / GNOME Wayland)
 
-Pending: visual checks (look of the title bar, drag, double-click, edge resize, fullscreen, pin on top) on the VM.
+| # | Check | Result |
+|---|---|---|
+| 1 | Default mode: double title bar? | Yes — double title bar (GNOME frame + ours). |
+| 2 | `--drawn-decorations`: one title bar, buttons | PASS: single bar, min/max/close work. Owner: "a little weird that it looks like a Windows title bar". |
+| 3 | `--drawn-decorations`: drag / double-click / edge resize | Drag PASS; **double-click maximize FAIL; edge/corner resize FAIL.** |
+| 4 | Video + controls over it | PASS (test pattern; see the SSH run above for fps). |
+| 5 | Fullscreen | F11 in and Esc out PASS. Double-click on the video didn't toggle — most likely a spike bug (`DoubleTapped` on an `OpenGlControlBase`, which has no hit-test background), not a platform issue; Matinee's player takes input elsewhere. |
+| 6 | Controls + cursor hide after 3 s | PASS |
+| 7 | Pin on top | PASS |
+
+Not run: a real Jellyfin stream with header auth (owner's choice to leave it; covered by the implementation's manual
+checks), `--glx`, VA-API (no GPU in the VM).
+
+## Verdict
+
+- **Video: mpv render API into Avalonia's `OpenGlControlBase` on EGL works** (accelerated GL in VMware, 24 fps, no
+  steady drops), with Avalonia controls drawn over it in the same window. Use this for Linux.
+- **Title bar: on Linux, drop Matinee's custom title bar and use the system one** (owner, 2026-11-22). Avalonia's
+  default puts a system frame around the extended client area (double bar), and its experimental drawn decorations
+  can't double-click-maximize or resize from the edges and look like Windows on GNOME.
+- The owner may later drop the custom title bar on Windows too (follow-up in the planning note).

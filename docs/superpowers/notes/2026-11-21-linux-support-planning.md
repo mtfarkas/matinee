@@ -1,8 +1,21 @@
 # Linux support: planning so far
 
-**Status (2026-11-21):** planning in progress, no design approved yet. Decided: **Flatpak** packaging. Next: a
-throwaway spike (title bar on X11 + mpv render-API video in Avalonia), checked by the owner in a Linux VM, then the
-design doc (`docs/superpowers/specs/YYYY-MM-DD-linux-support-design.md`), then the plan.
+**Status (2026-11-22):** planning in progress, no design approved yet. Decided: **Flatpak** packaging; spike done
+(`docs/superpowers/spikes/2026-11-21-linux-video.md`): Linux video via mpv render API in `OpenGlControlBase` on EGL,
+and **Linux uses the system title bar** (owner). Next: pick the build approach, then the design doc
+(`docs/superpowers/specs/YYYY-MM-DD-linux-support-design.md`), then the plan.
+
+Owner's VM: VMware Workstation, Ubuntu 26.04.1, GNOME Wayland, at 192.168.72.128, user `mate`; Claude reaches it by
+SSH with `~/.ssh/matinee_vm_ed25519` (owner adds/removes the key in the VM's `authorized_keys`). `~/spike-run.sh` in
+the VM runs a GUI app in the logged-in session. No passwordless sudo in the VM.
+
+## Follow-ups (not part of the Linux work)
+
+- **Drop the custom title bar on Windows too?** Owner (2026-11-22): "I might circle back and do the same on Windows."
+  Where: `src/Matinee.App/MainWindow.axaml` (extended client area, `TitleBar` grid), `Theme/WindowDecorations.axaml`,
+  the caption-button styles in `Theme/Controls.axaml`. What the user would notice: the standard Windows title bar
+  instead of Matinee's dark one; the back button and caption move into the page. Fix idea: once the Linux layout
+  without a custom title bar exists, reuse it on Windows behind the same switch.
 
 This note keeps the planning conversation's findings so they survive the session. When the design doc exists, it
 supersedes this note; keep this one as history.
