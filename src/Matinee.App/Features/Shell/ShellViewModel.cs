@@ -203,6 +203,9 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
         _ => new DetailsViewModel(item, _context, this, this),
     });
 
+    /// <summary>A grid of every movie and show with <paramref name="genre"/>, from all libraries (a clickable genre).</summary>
+    public void OpenGenre(string genre) => Pages.Push(LibraryViewModel.ForGenre(genre, _context, this));
+
     /// <summary>A show's page from a link (an episode's or a season's). The page loads the show's details itself.</summary>
     public void OpenSeries(string seriesId, string? seriesName) =>
         Open(new MediaItem(seriesId, seriesName ?? "", MediaItemKind.Series, null, null, null, null, null, null, false));

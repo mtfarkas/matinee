@@ -19,6 +19,9 @@ to feel like a good native app: quick to open, light on resources, out of the wa
 - **Sign in** with username and password, or with Quick Connect. Jellyfin's default port is tried if you leave it out.
 - **Browse** your libraries from a sidebar: Home (Next Up, Continue Watching, Recently added), poster grids, series →
   season → episode pages, collections, and search. Sort and filter each library; each grid remembers its choice.
+  - **Filter** a library or collection by genre (several at once), year or decade, and rating; the server does the
+    filtering, so long lists still page quickly.
+  - **A–Z jump bar** beside name-sorted grids.
 - **Rich details pages** for movies and episodes: the tagline, audience and critic ratings, an "Ends at" time, genres
   and studios, and the cast and crew with photos. Click a person to see their other movies and shows in your library.
   A **Trailer** button plays a local trailer in the player, or opens the web trailer (YouTube) in your browser. Movies
