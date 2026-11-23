@@ -7,6 +7,16 @@ public sealed class ActivationTrackerTests
     private readonly ActivationTracker _tracker = new();
 
     [Fact]
+    public void AClickOnTheOverlayNeverAsksWindowsToActivateIt()
+    {
+        // MA_ACTIVATE (the default answer) has Windows activate the overlay before the button-down, and throw the
+        // button-down away when that activation fails, which it did on the first video after launch: buttons lit up
+        // on hover but no click ever completed. Activation comes from Avalonia's SetFocus on the button-down instead.
+        Assert.Equal(3, _tracker.OverlayMouseActivate()); // MA_NOACTIVATE
+        Assert.Equal(3, _tracker.OverlayMouseActivate(bringForward: () => { }));
+    }
+
+    [Fact]
     public void OverlayClickKeepsMainFrameActiveOnce()
     {
         _tracker.OverlayMouseActivate();

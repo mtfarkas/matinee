@@ -73,6 +73,11 @@
     <Style Selector="FlyoutPresenter.episodes">
       <Setter Property="MaxWidth" Value="560" />
     </Style>
+    <!-- And the two track columns (2 × 260), so the menu opens without a sideways scroll. -->
+    <Style Selector="FlyoutPresenter.tracks">
+      <Setter Property="MaxWidth" Value="600" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
     <Style Selector="Expander.season TextBlock.seasonTitle">
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -122,6 +127,8 @@
     <Style Selector="ListBox.tracks">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="MaxHeight" Value="360" />
+      <!-- No sideways scroll, so a long track name wraps to the column. -->
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     </Style>
   </UserControl.Styles>
 
@@ -217,20 +224,21 @@
         <Button x:Name="TracksButton" Classes="player" ToolTip.Tip="Audio and subtitles">
           <Path Classes="icon" Data="{StaticResource IconSubtitles}" />
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedRight">
-              <Grid ColumnDefinitions="220,220" RowDefinitions="Auto,*">
+            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="tracks">
+              <!-- Track names can be long (release groups, mixes): they wrap rather than cut off. -->
+              <Grid ColumnDefinitions="260,260" RowDefinitions="Auto,*">
                 <TextBlock Grid.Column="0" Classes="caption" Text="Audio" Margin="12,8" />
                 <TextBlock Grid.Column="1" Classes="caption" Text="Subtitles" Margin="12,8" />
                 <ListBox Grid.Row="1" Grid.Column="0" Classes="tracks" ItemsSource="{Binding Tracks.AudioOptions}"
                          SelectedItem="{Binding Tracks.SelectedAudio, Mode=TwoWay}">
                   <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="d:TrackOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                    <DataTemplate x:DataType="d:TrackOption"><TextBlock Text="{Binding Label}" TextWrapping="Wrap" /></DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
                 <ListBox Grid.Row="1" Grid.Column="1" Classes="tracks" ItemsSource="{Binding Tracks.SubtitleOptions}"
                          SelectedItem="{Binding Tracks.SelectedSubtitle, Mode=TwoWay}">
                   <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="d:TrackOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                    <DataTemplate x:DataType="d:TrackOption"><TextBlock Text="{Binding Label}" TextWrapping="Wrap" /></DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
               </Grid>

@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Matinee.App.Features.Cards;
 using Matinee.App.Features.Home;
+using Matinee.App.Features.Settings;
 using Matinee.App.Features.Series;
 using Matinee.App.Features.Shell;
 using Matinee.App.Navigation;
@@ -263,6 +264,89 @@ public sealed class LayoutBehaviourTests : IDisposable
         finally
         {
             Matinee.App.Images.RemoteImage.Loader = previous;
+        }
+    }
+
+    [AvaloniaFact]
+    public void ToolbarIconsDrawInPlainButtons()
+    {
+        // Play all, Shuffle and Filter are plain Buttons; their icons took their stroke from a ToggleButton ancestor
+        // and drew nothing.
+        var icon = new Avalonia.Controls.Shapes.Path { Classes = { "toolbar" }, Data = (Geometry)Application.Current!.FindResource("IconShuffle")! };
+        var button = new Button { Classes = { "quiet" }, Content = icon };
+        Show(button, 200, 100);
+
+        Assert.NotNull(icon.Stroke);
+        Assert.Equal(button.Foreground, icon.Stroke);
+    }
+
+    private async Task<SettingsView> ShowSettings(double width)
+    {
+        var page = new SettingsViewModel(_f.Context);
+        await page.OnNavigatedToAsync(CancellationToken.None);
+        var view = new SettingsView { DataContext = page };
+        Show(view, width, 3000);
+        return view;
+    }
+
+    /// <summary>The right edge of what the user sees of a row's control, in the row's coordinates.</summary>
+    private static double VisibleRight(Grid row, Control control)
+    {
+        // A ToggleSwitch keeps an empty strip for its (unused) on/off text to the right of the switch itself.
+        var seen = control is ToggleSwitch
+            ? control.GetVisualDescendants().OfType<Border>().First(b => b.Name == "OuterBorder")
+            : control is StackPanel panel ? panel.Children[^1] : control;
+        return seen.TranslatePoint(new Point(seen.Bounds.Width, 0), row)!.Value.X;
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1100)]
+    [InlineData(640)]
+    public async Task SettingsControlsLineUpOnTheRight(double width)
+    {
+        var view = await ShowSettings(width);
+        var rows = view.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("settingRow")).ToList();
+        Assert.NotEmpty(rows);
+
+        foreach (var row in rows)
+        {
+            var control = row.Children.OfType<Control>().Single(c => Grid.GetColumn(c) == 1);
+            Assert.Equal(row.Bounds.Width, VisibleRight(row, control), 0.5);
+            // A value beside a slider sits flush right, like the end of a dropdown.
+            if (control is StackPanel { Children: [.., TextBlock value] }) Assert.Equal(TextAlignment.Right, value.TextAlignment);
+        }
+
+        // In the subtitle style card, sliders start where the dropdowns start.
+        var style = view.FindControl<Border>("SubtitleStyleCard")!;
+        var lefts = style.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("settingRow"))
+            .Select(r => (Row: r, Control: r.Children.OfType<Control>().Single(c => Grid.GetColumn(c) == 1)))
+            .Where(x => x.Control is ComboBox or StackPanel)
+            .Select(x => x.Control.TranslatePoint(default, x.Row)!.Value.X)
+            .Distinct().ToList();
+        Assert.Single(lefts);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1100)]
+    [InlineData(640)]
+    public async Task SettingsCaptionsStayLeftAndClearOfTheirControl(double width)
+    {
+        var view = await ShowSettings(width);
+        foreach (var row in view.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("settingRow")))
+        {
+            var label = row.Children.OfType<Control>().Single(c => Grid.GetColumn(c) == 0);
+            var control = row.Children.OfType<Control>().Single(c => Grid.GetColumn(c) == 1);
+            var controlLeft = control.TranslatePoint(default, row)!.Value.X;
+            foreach (var text in label.GetSelfAndVisualDescendants().OfType<TextBlock>().Where(t => t.IsVisible))
+            {
+                var at = text.TranslatePoint(default, row)!.Value.X;
+                Assert.Equal(0, at, 0.5); // left-aligned under the label
+                // The text fits its box (no run past it into the control), with a gap before the control.
+                Assert.True(text.TextLayout.Width <= text.Bounds.Width + 0.5,
+                    $"'{text.Text}' is {text.TextLayout.Width:0} wide in a {text.Bounds.Width:0} box");
+                Assert.True(at + text.TextLayout.Width <= controlLeft - 16,
+                    $"'{text.Text}' comes within 16px of its control");
+            }
         }
     }
 }

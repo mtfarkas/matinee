@@ -26,7 +26,7 @@
         <!-- Genre, year and rating, chosen in a flyout; each change reloads the grid. -->
         <Button x:Name="FilterButton" Classes="quiet" Classes.on="{Binding HasFilters}" ToolTip.Tip="Filter by genre, year or rating">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <Path Classes="toolbar" Data="{StaticResource IconFilter}" />
+            <Path Classes="toolbar" Data="{StaticResource IconFilter}" Width="14" Height="9" VerticalAlignment="Center" />
             <TextBlock Text="Filter" VerticalAlignment="Center" />
             <TextBlock Text="{Binding FilterCount}" IsVisible="{Binding HasFilters}" FontWeight="SemiBold" VerticalAlignment="Center" />
           </StackPanel>

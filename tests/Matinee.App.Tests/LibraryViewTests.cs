@@ -192,4 +192,27 @@ public sealed class LibraryViewTests : IDisposable
     }
 
     private static string SourcePath([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+
+    [AvaloniaFact]
+    public async Task FilterIconSitsCentredOnItsLabel()
+    {
+        _f.Server.LibraryPage = (_, _, _, _) => new PagedResult<MediaItem>([], 0);
+        var vm = new LibraryViewModel(new MediaLibrary("lib-movies", "Movies", LibraryKind.Movies), _f.Context, new ShellViewModel(_f.Context));
+        if (vm.CurrentLoad is { } load) await load;
+        var window = new Window { Content = new LibraryView { DataContext = vm }, Width = 1200, Height = 800 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "FilterButton");
+        var icon = button.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single();
+        var label = button.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Filter");
+        // Where the lines are actually drawn, not the Path's box (a stretched Path pins its geometry top-left).
+        var drawn = icon.RenderedGeometry!.Bounds;
+        var iconMiddle = icon.TranslatePoint(new Point(0, drawn.Center.Y), button)!.Value.Y;
+        var labelMiddle = label.TranslatePoint(new Point(0, label.Bounds.Height / 2), button)!.Value.Y;
+
+        Assert.Equal(labelMiddle, iconMiddle, 1.0);
+        Assert.True(drawn.Width <= 15, $"the icon draws {drawn.Width:0} wide");
+        window.Close();
+    }
 }

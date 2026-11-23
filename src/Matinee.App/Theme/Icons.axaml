@@ -14,7 +14,8 @@
   <StreamGeometry x:Key="IconForward">M9,5 L16,12 L9,19</StreamGeometry>
   <StreamGeometry x:Key="IconCheck">M5,12.5 L10,17.5 L19,7</StreamGeometry>
   <StreamGeometry x:Key="IconShuffle">M4,7 H8 L16,17 H20 M4,17 H8 L10.5,13.9 M13.5,10.1 L16,7 H20 M17,4 L20,7 L17,10 M17,14 L20,17 L17,20</StreamGeometry>
-  <StreamGeometry x:Key="IconFilter">M4,6 H20 M7,12 H17 M10,18 H14</StreamGeometry>
+  <!-- Wider than tall: a toolbar Path stretches geometry to its box and pins it top-left, so give it its own 14x9 box. -->
+  <StreamGeometry x:Key="IconFilter">M5,7.5 H19 M8,12 H16 M10.5,16.5 H13.5</StreamGeometry>
   <StreamGeometry x:Key="IconSortDown">M12,5 V19 M6.5,13.5 L12,19 L17.5,13.5</StreamGeometry>
   <StreamGeometry x:Key="IconSortUp">M12,19 V5 M6.5,10.5 L12,5 L17.5,10.5</StreamGeometry>
   <StreamGeometry x:Key="IconHeart">M12,19.5 C6,15.2 3.5,12 3.5,8.8 A4.3,4.3 0 0 1 12,7.2 A4.3,4.3 0 0 1 20.5,8.8 C20.5,12 18,15.2 12,19.5 Z</StreamGeometry>
