@@ -1,3 +1,4 @@
+using System.Globalization;
 using Matinee.App.Formatting;
 using Matinee.Core;
 
@@ -117,5 +118,39 @@ public class LabelsTests
         Assert.Equal("0 episodes", Labels.EpisodeCount(0));
         Assert.Equal("1 episode", Labels.EpisodeCount(1));
         Assert.Equal("12 episodes", Labels.EpisodeCount(12));
+    }
+
+    [Theory]
+    [InlineData(7.354, "★ 7.4")]
+    [InlineData(8.0, "★ 8.0")]
+    [InlineData(10.0, "★ 10")]
+    [InlineData(0.0, "")]
+    public void CommunityRatingIsAStarAndOneDecimal(double rating, string expected) =>
+        Assert.Equal(expected, Labels.CommunityRating(rating));
+
+    [Fact]
+    public void CriticRatingIsAPercentage()
+    {
+        Assert.Equal("Critics 96%", Labels.CriticRating(96));
+        Assert.Equal("", Labels.CriticRating(null));
+    }
+
+    [Fact]
+    public void EndsAtIsNowPlusTimeLeftInLocalShortTime()
+    {
+        var now = new DateTimeOffset(2026, 11, 23, 20, 12, 30, TimeSpan.FromHours(1));
+        var expected = new DateTimeOffset(2026, 11, 23, 21, 43, 30, TimeSpan.FromHours(1)).ToString("t", CultureInfo.CurrentCulture);
+
+        Assert.Equal($"Ends at {expected}", Labels.EndsAt(now, TimeSpan.FromMinutes(91)));
+        Assert.Equal("", Labels.EndsAt(now, null));
+        Assert.Equal("", Labels.EndsAt(now, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void TimeLeftForEndsAtSubtractsTheResumePoint()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(22), Labels.Remaining(Ep(1, 1, 44, 22)));
+        Assert.Equal(TimeSpan.FromMinutes(44), Labels.Remaining(Ep(1, 1, 44, null)));
+        Assert.Null(Labels.Remaining(Ep(1, 1, null, null)));
     }
 }

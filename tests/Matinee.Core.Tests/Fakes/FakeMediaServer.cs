@@ -28,6 +28,9 @@ public sealed class FakeMediaServer : IMediaServer
 
     public Func<string, IReadOnlyList<SkipSegment>> Segments { get; set; } = _ => [];
     public Func<string, IReadOnlyList<MediaItem>> Search { get; set; } = _ => [];
+    public Func<string, LibraryQuery, int, int, PagedResult<MediaItem>> PersonPage { get; set; } = (_, _, _, _) => new([], 0);
+    public Func<string, IReadOnlyList<MediaItem>> Similar { get; set; } = _ => [];
+    public Func<string, IReadOnlyList<MediaItem>> LocalTrailers { get; set; } = _ => [];
 
     /// <summary>Member name (e.g. "GetNextUpAsync") → exception that member throws.</summary>
     public Dictionary<string, Exception> Throws { get; } = [];
@@ -64,6 +67,12 @@ public sealed class FakeMediaServer : IMediaServer
         Run(nameof(GetSeasonsAsync), seriesId, () => Seasons(seriesId), ct);
     public Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct) =>
         Run(nameof(GetItemDetailsAsync), itemId, () => Details(itemId), ct);
+    public Task<PagedResult<MediaItem>> GetPersonItemsAsync(string personId, LibraryQuery query, int startIndex, int limit, CancellationToken ct) =>
+        Run(nameof(GetPersonItemsAsync), $"{personId}, {startIndex}, {limit}", () => PersonPage(personId, query, startIndex, limit), ct);
+    public Task<IReadOnlyList<MediaItem>> GetSimilarAsync(string itemId, int limit, CancellationToken ct) =>
+        Run(nameof(GetSimilarAsync), $"{itemId}, {limit}", () => Similar(itemId), ct);
+    public Task<IReadOnlyList<MediaItem>> GetLocalTrailersAsync(string itemId, CancellationToken ct) =>
+        Run(nameof(GetLocalTrailersAsync), itemId, () => LocalTrailers(itemId), ct);
     public Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct) =>
         Run(nameof(SearchAsync), $"{query}, {limit}", () => Search(query), ct);
     public Task<IReadOnlyList<PlaybackSource>> GetPlaybackSourcesAsync(string itemId, CancellationToken ct) =>

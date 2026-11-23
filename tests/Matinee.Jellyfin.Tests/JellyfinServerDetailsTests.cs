@@ -100,7 +100,7 @@ public class JellyfinServerDetailsTests
         Assert.NotNull(details.Source);
         Assert.Equal(("ms-movie-1", 12_400_000L), (details.Source.MediaSourceId, details.Source.Bitrate));
         Assert.Equal("/jellyfin/Items/movie-1", stub.Requests[0].Path);
-        Assert.Equal("?userId=user-1&fields=MediaSources,MediaStreams,Chapters,Overview,Genres,Trickplay", stub.Requests[0].Query);
+        Assert.Equal("?userId=user-1&fields=MediaSources,MediaStreams,Chapters,Overview,Genres,Trickplay,People,Studios,Taglines,RemoteTrailers,LocalTrailerCount", stub.Requests[0].Query);
     }
 
     [Fact]

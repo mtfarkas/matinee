@@ -24,6 +24,10 @@ to feel like a good native app: quick to open, light on resources, out of the wa
   - **A–Z jump bar** beside name-sorted grids.
   - **Play all / Shuffle** a show, a season or a collection (in its current sort and filters, shows expanded into
     their episodes). Autoplay, the next-episode button, Shift+N and the media "next" key move through the list.
+- **Rich details pages** for movies and episodes: the tagline, audience and critic ratings, an "Ends at" time, genres
+  and studios, and the cast and crew with photos. Click a person to see their other movies and shows in your library.
+  A **Trailer** button plays a local trailer in the player, or opens the web trailer (YouTube) in your browser. Movies
+  get a "More like this" row.
 - **Watched and favorites** from any poster (right-click) or an item's page. A show's or season's watched button
   marks every episode in it, and "Mark watched up to here" on an episode marks it and everything before it.
 - **Direct play through mpv**, with hardware decoding and mpv's own GPU renderer, so picture quality and HDR are as
