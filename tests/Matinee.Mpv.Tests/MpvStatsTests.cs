@@ -39,7 +39,9 @@ public sealed class MpvStatsTests : IDisposable
         await using var player = MpvPlayer.Create(new NullVideoSurface(), new PlayerOptions(false, 1.0, 64, NullAudio: true), a => a());
         await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
 
-        await Wait.Until(() => player.ReadStats().Width is not null, "video-params");
+        // The test video has no container frame rate, so Fps is mpv's estimate, which needs a second decoded frame:
+        // it lags video-params by a few ms (more on a slow runner). Wait for both.
+        await Wait.Until(() => player.ReadStats() is { Width: not null, Fps: not null }, "video-params and fps");
         var stats = player.ReadStats();
 
         Assert.Equal("h264", stats.VideoCodec);
