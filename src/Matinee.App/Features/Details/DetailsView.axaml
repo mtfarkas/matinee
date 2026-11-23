@@ -41,6 +41,9 @@
             <TextBlock Classes="display" Text="{Binding Title}" TextWrapping="Wrap" />
             <!-- "2018 · 1 h 31 min · PG-13 · 12.4 Mbps" -->
             <TextBlock Classes="muted" Text="{Binding Meta}" />
+            <!-- "★ 7.4 · Critics 96% · Ends at 21:43" -->
+            <TextBlock x:Name="InfoLine" Classes="muted" Text="{Binding InfoLine}"
+                       IsVisible="{Binding InfoLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <!-- "Part of: Fast &amp; Furious, Action": each collection a link. -->
             <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasPartOf}">
               <TextBlock Classes="muted" Text="Part of:" VerticalAlignment="Center" />
@@ -75,6 +78,7 @@
                 <TextBlock Foreground="{DynamicResource OnAccentBrush}" Text="Play" />
               </StackPanel>
             </Button>
+            <Button x:Name="TrailerButton" Content="Trailer" Command="{Binding PlayTrailerCommand}" IsVisible="{Binding HasTrailer}" />
             <shell:ItemToggles DataContext="{Binding UserState}" />
           </StackPanel>
           <TextBlock Classes="muted" Text="{Binding UnplayableMessage}"
@@ -98,7 +102,26 @@
             </StackPanel>
           </Grid>
 
-          <TextBlock Text="{Binding Details.Overview}" TextWrapping="Wrap" Classes="muted" />
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="Tagline" Text="{Binding Tagline}" TextWrapping="Wrap" FontStyle="Italic"
+                       IsVisible="{Binding Tagline, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding Details.Overview}" TextWrapping="Wrap" Classes="muted" />
+          </StackPanel>
+
+          <!-- "Genres  Horror, Drama" / "Studio  A24" -->
+          <ItemsControl x:Name="Facts" ItemsSource="{Binding Facts}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DetailFact">
+                <Grid ColumnDefinitions="80,*">
+                  <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Value}" TextWrapping="Wrap" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
 
         <!-- Episodes: the rest of the season, opened scrolled to this one. -->
@@ -108,6 +131,26 @@
                          FocusIndex="{Binding CurrentEpisodeIndex}">
             <cards:CardRow.ItemTemplate>
               <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:EpisodeRowCard /></DataTemplate>
+            </cards:CardRow.ItemTemplate>
+          </cards:CardRow>
+        </StackPanel>
+
+        <!-- Cast & crew: each person opens their titles in the library. -->
+        <StackPanel x:Name="PeopleRow" Margin="40,0,0,40" Spacing="12" IsVisible="{Binding HasPeople}">
+          <TextBlock Classes="title" Text="Cast &amp; crew" />
+          <cards:CardRow ItemsSource="{Binding People}" ItemWidth="120" ImageHeight="180">
+            <cards:CardRow.ItemTemplate>
+              <DataTemplate x:DataType="cards:PersonCardViewModel"><cards:PersonCard /></DataTemplate>
+            </cards:CardRow.ItemTemplate>
+          </cards:CardRow>
+        </StackPanel>
+
+        <!-- Movies: more like this, fetched after the page is up. -->
+        <StackPanel x:Name="SimilarRow" Margin="40,0,0,40" Spacing="12" IsVisible="{Binding HasSimilar}">
+          <TextBlock Classes="title" Text="More like this" />
+          <cards:CardRow ItemsSource="{Binding Similar}" ItemWidth="150" ImageHeight="225">
+            <cards:CardRow.ItemTemplate>
+              <DataTemplate x:DataType="cards:MediaCardViewModel"><cards:PosterCard /></DataTemplate>
             </cards:CardRow.ItemTemplate>
           </cards:CardRow>
         </StackPanel>

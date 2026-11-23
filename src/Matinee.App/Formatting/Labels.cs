@@ -46,6 +46,26 @@ public static class Labels
             : Runtime(runtime);
     }
 
+    /// <summary>What's left to watch: the runtime, less the resume point when there is one; null without a runtime.</summary>
+    public static TimeSpan? Remaining(MediaItem item) => item.Runtime is not { } runtime
+        ? null
+        : item.ResumePosition is { } resume && resume > TimeSpan.Zero && resume < runtime ? runtime - resume : runtime;
+
+    /// <summary>"Ends at 21:43" (the local short time, in the user's format), or "" with nothing left to watch.</summary>
+    public static string EndsAt(DateTimeOffset now, TimeSpan? remaining) =>
+        remaining is { } left && left > TimeSpan.Zero ? $"Ends at {(now + left).ToString("t", CultureInfo.CurrentCulture)}" : "";
+
+    /// <summary>"★ 7.4" (out of 10, one decimal, "★ 10" for a perfect score), or "" for none.</summary>
+    public static string CommunityRating(double? rating) => rating switch
+    {
+        null or <= 0 => "",
+        >= 10 => "★ 10",
+        _ => "★ " + rating.Value.ToString("0.0", CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>"Critics 96%", or "" for none.</summary>
+    public static string CriticRating(int? percent) => percent is { } p and >= 0 ? $"Critics {p}%" : "";
+
     /// <summary>"1 h 42 min", "2 h", "22 min" (at least "1 min"), or "".</summary>
     public static string Runtime(TimeSpan? runtime)
     {

@@ -16,7 +16,14 @@ public interface IMediaServer
     Task<LibraryFilterOptions> GetFilterOptionsAsync(string? parentId, LibraryKind? kind, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct);
+    /// <summary>Everything a details page shows, people and trailer links included.</summary>
     Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct);
+    /// <summary>A person's movies and shows in the library, a page at a time.</summary>
+    Task<PagedResult<MediaItem>> GetPersonItemsAsync(string personId, LibraryQuery query, int startIndex, int limit, CancellationToken ct);
+    /// <summary>Titles like this one, best match first.</summary>
+    Task<IReadOnlyList<MediaItem>> GetSimilarAsync(string itemId, int limit, CancellationToken ct);
+    /// <summary>The trailer files that sit next to an item, each playable like any item.</summary>
+    Task<IReadOnlyList<MediaItem>> GetLocalTrailersAsync(string itemId, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct);
     /// <summary>Every version (media source) of an item, in the server's order, the default first. Throws
     /// <see cref="InvalidDataException"/> when there's none.</summary>

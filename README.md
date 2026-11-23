@@ -22,6 +22,10 @@ to feel like a good native app: quick to open, light on resources, out of the wa
   - **Filter** a library or collection by genre (several at once), year or decade, and rating; the server does the
     filtering, so long lists still page quickly.
   - **A–Z jump bar** beside name-sorted grids.
+- **Rich details pages** for movies and episodes: the tagline, audience and critic ratings, an "Ends at" time, genres
+  and studios, and the cast and crew with photos. Click a person to see their other movies and shows in your library.
+  A **Trailer** button plays a local trailer in the player, or opens the web trailer (YouTube) in your browser. Movies
+  get a "More like this" row.
 - **Watched and favorites** from any poster (right-click) or an item's page.
 - **Direct play through mpv**, with hardware decoding and mpv's own GPU renderer, so picture quality and HDR are as
   good as plain mpv.

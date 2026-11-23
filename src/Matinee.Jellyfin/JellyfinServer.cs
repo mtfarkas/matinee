@@ -84,8 +84,24 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
             $"Items?userId={UserId}&searchTerm={Esc(query)}&includeItemTypes=Movie,Series,Episode,BoxSet&recursive=true&limit={limit}", ct)
             .ConfigureAwait(false);
 
+    /// <summary>The playback fields plus what only the details page shows (people, studios, taglines, trailers).</summary>
     public async Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct) =>
-        ItemMapper.ToDetails(await GetFullItemAsync(itemId, ct).ConfigureAwait(false), session.ServerUri, AuthorizationHeader);
+        ItemMapper.ToDetails(
+            await GetFullItemAsync(itemId, ct, ",People,Studios,Taglines,RemoteTrailers,LocalTrailerCount").ConfigureAwait(false),
+            session.ServerUri, AuthorizationHeader);
+
+    /// <summary>Movies and shows the person is in (cast or crew), with the library toolbar's sort and filters.</summary>
+    public Task<PagedResult<MediaItem>> GetPersonItemsAsync(string personId, LibraryQuery query, int startIndex, int limit,
+        CancellationToken ct) =>
+        GetPageAsync($"Items?userId={UserId}&personIds={Esc(personId)}&recursive=true&includeItemTypes=Movie,Series" +
+            LibraryQueryParams.Build(null, query), startIndex, limit, ct);
+
+    public async Task<IReadOnlyList<MediaItem>> GetSimilarAsync(string itemId, int limit, CancellationToken ct) =>
+        await GetItemsAsync($"Items/{Esc(itemId)}/Similar?userId={UserId}&limit={limit}&fields=UserData", ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<MediaItem>> GetLocalTrailersAsync(string itemId, CancellationToken ct) =>
+        ItemMapper.ToItems(await GetAsync($"Items/{Esc(itemId)}/LocalTrailers?userId={UserId}", JellyfinJsonContext.Default.ListItemDto, ct)
+            .ConfigureAwait(false));
 
     /// <summary>Images need no token, so the URI is safe to hand to an image loader or cache. The tag makes
     /// the URL change whenever the image does.</summary>
@@ -100,8 +116,8 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
     public async Task<IReadOnlyList<PlaybackSource>> GetPlaybackSourcesAsync(string itemId, CancellationToken ct) =>
         ItemMapper.ToPlaybackSources(await GetFullItemAsync(itemId, ct).ConfigureAwait(false), session.ServerUri, AuthorizationHeader);
 
-    private Task<ItemDto> GetFullItemAsync(string itemId, CancellationToken ct) =>
-        GetAsync($"Items/{Esc(itemId)}?userId={UserId}&fields=MediaSources,MediaStreams,Chapters,Overview,Genres,Trickplay",
+    private Task<ItemDto> GetFullItemAsync(string itemId, CancellationToken ct, string extraFields = "") =>
+        GetAsync($"Items/{Esc(itemId)}?userId={UserId}&fields=MediaSources,MediaStreams,Chapters,Overview,Genres,Trickplay{extraFields}",
             JellyfinJsonContext.Default.ItemDto, ct);
 
     private string AuthorizationHeader => JellyfinHttp.AuthorizationHeader(client, session.AccessToken);
