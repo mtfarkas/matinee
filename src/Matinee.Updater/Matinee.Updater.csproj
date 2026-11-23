@@ -7,6 +7,8 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The app's own icon, so the setup download and the updater's taskbar button look like Matinee. -->
+    <ApplicationIcon>..\Matinee.App\Assets\matinee.ico</ApplicationIcon>
     <!-- LibraryImport-generated Win32 interop and the task dialog's callback (Windows/). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
