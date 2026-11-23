@@ -93,15 +93,6 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         return _service;
     }
 
-    private static async Task Eventually(Func<bool> condition, string what)
-    {
-        var sw = Stopwatch.StartNew();
-        while (!condition())
-        {
-            if (sw.Elapsed > TimeSpan.FromSeconds(10)) Assert.Fail($"Timed out waiting for {what}");
-            await Task.Delay(10);
-        }
-    }
 
     /// <summary>Gives the service's loop a moment to (wrongly) do something.</summary>
     private static Task Settle() => Task.Delay(150);
@@ -115,7 +106,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _player.Emit(Healthy);
         var service = Start();
 
-        await Eventually(() => service.ImageFor(143) is not null, "the saved slots");
+        await Wait.Until(() => service.ImageFor(143) is not null, "the saved slots");
         Assert.Equal([143 % 256, 9], service.ImageFor(143));
         await Settle();
         Assert.Equal(0, _source.Opens);
@@ -128,7 +119,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _player.Emit(LowBuffer); // nothing may be grabbed yet
         Start();
 
-        await Eventually(() => _source.Opens == 1, "the open");
+        await Wait.Until(() => _source.Opens == 1, "the open");
         await Settle();
         Assert.Empty(_source.Requests);
     }
@@ -140,7 +131,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _player.Emit(Healthy);
         Start();
 
-        await Eventually(() => _failures == 1, "previews off");
+        await Wait.Until(() => _failures == 1, "previews off");
         await Settle();
         Assert.Empty(_source.Requests);
         Assert.Equal(1, _failures);
@@ -153,7 +144,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _player.Emit(Healthy);
         var service = Start();
 
-        await Eventually(() => _ready.Count >= 3, "three thumbnails");
+        await Wait.Until(() => _ready.Count >= 3, "three thumbnails");
         var order = Episode.FillOrder();
         Assert.Equal(order.Take(3).Select(At), _source.Requests.Take(3));
         Assert.Equal(order.Take(3), _ready.Take(3));
@@ -168,7 +159,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _player.Emit(Healthy);
         Start();
 
-        await Eventually(() => _ready.Count == Episode.Count, "all thumbnails");
+        await Wait.Until(() => _ready.Count == Episode.Count, "all thumbnails");
         await Settle();
         Assert.Equal(Episode.Count, _source.Requests.Count);
     }
@@ -184,7 +175,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
 
         _player.Emit(Healthy with { BufferedAhead = TimeSpan.FromSeconds(12) });
 
-        await Eventually(() => !_source.Requests.IsEmpty, "the fill");
+        await Wait.Until(() => !_source.Requests.IsEmpty, "the fill");
     }
 
     [Fact]
@@ -193,11 +184,11 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _source.Auto = true;
         _player.Emit(LowBuffer);
         var service = Start();
-        await Eventually(() => _source.Opens == 1, "the open");
+        await Wait.Until(() => _source.Opens == 1, "the open");
 
         service.Hover(TimeSpan.FromSeconds(100));
 
-        await Eventually(() => _source.Requests.Count == 3, "the hover and its neighbours");
+        await Wait.Until(() => _source.Requests.Count == 3, "the hover and its neighbours");
         Assert.Equal([At(10), At(9), At(11)], _source.Requests);
         await Settle();
         Assert.Equal(3, _source.Requests.Count); // the fill still waits
@@ -209,14 +200,14 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _source.Auto = true;
         _player.Emit(LowBuffer with { IsBuffering = true });
         var service = Start();
-        await Eventually(() => _source.Opens == 1, "the open");
+        await Wait.Until(() => _source.Opens == 1, "the open");
 
         service.Hover(TimeSpan.FromSeconds(100));
         await Settle();
         Assert.Empty(_source.Requests);
 
         _player.Emit(LowBuffer);
-        await Eventually(() => _source.Requests.Contains(At(10)), "the hover after recovery");
+        await Wait.Until(() => _source.Requests.Contains(At(10)), "the hover after recovery");
     }
 
     [Fact]
@@ -225,7 +216,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _source.Auto = true;
         _player.Emit(LowBuffer with { IsBuffering = true });
         var service = Start();
-        await Eventually(() => _source.Opens == 1, "the open");
+        await Wait.Until(() => _source.Opens == 1, "the open");
 
         service.Hover(TimeSpan.FromSeconds(100));
         service.Hover(null);
@@ -246,7 +237,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
 
         service.Hover(TimeSpan.FromSeconds(100));
 
-        await Eventually(() => _source.Requests.Count == 3, "the hover and its neighbours");
+        await Wait.Until(() => _source.Requests.Count == 3, "the hover and its neighbours");
         await Settle();
         Assert.Equal(3, _source.Requests.Count);
     }
@@ -262,7 +253,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
 
         service.Hover(At(100)); // the first slot of the second sheet: 99 is on the first
 
-        await Eventually(() => _source.Requests.Count == 2, "the hover and its neighbour on the same sheet");
+        await Wait.Until(() => _source.Requests.Count == 2, "the hover and its neighbour on the same sheet");
         await Settle();
         Assert.Equal([At(100), At(101)], _source.Requests);
     }
@@ -276,7 +267,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
         _player.Emit(Healthy);
         var service = Start();
 
-        await Eventually(() => _ready.Count == Episode.Count - 1, "every other slot");
+        await Wait.Until(() => _ready.Count == Episode.Count - 1, "every other slot");
         await Settle();
         Assert.Equal(2, _source.Requests.Count(r => r == At(bad)));
         Assert.Null(service.ImageFor(bad));
@@ -288,7 +279,7 @@ public sealed class TrickplayServiceTests : IAsyncDisposable
     {
         _player.Emit(Healthy);
         Start();
-        await Eventually(() => _source.Requests.Count == 1, "grab started");
+        await Wait.Until(() => _source.Requests.Count == 1, "grab started");
 
         await _service!.DisposeAsync();
         _service = null;

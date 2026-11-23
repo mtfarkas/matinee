@@ -23,23 +23,29 @@ runs:
       with:
         global-json-file: global.json
 
-    # Packages go inside the workspace so actions/cache can reach them on every OS.
-    - name: Point NuGet at the workspace
+    # Packages go inside the workspace so actions/cache can reach them on every OS. The key is what decides the package
+    # set: the versions (Directory.Packages.props) and the SDK, which picks the runtime-pack and ILCompiler versions.
+    # A csproj edit, such as release-please's version bump, leaves it alone, so a release's own commit still hits the
+    # release jobs' caches. No restore-keys: a changed package set restores from nuget.org once and saves a clean cache,
+    # instead of carrying every older version along.
+    - name: NuGet location and SDK version
+      id: nuget
       shell: bash
-      run: echo "NUGET_PACKAGES=${{ github.workspace }}/.nuget/packages" >> "$GITHUB_ENV"
+      run: |
+        echo "NUGET_PACKAGES=${{ github.workspace }}/.nuget/packages" >> "$GITHUB_ENV"
+        echo "sdk=$(dotnet --version)" >> "$GITHUB_OUTPUT"
 
     - name: NuGet cache
       uses: actions/cache@v6
       with:
         path: .nuget/packages
-        key: nuget-${{ runner.os }}-${{ inputs.scope }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-        restore-keys: nuget-${{ runner.os }}-${{ inputs.scope }}-
+        key: nuget-${{ runner.os }}-${{ inputs.scope }}-sdk${{ steps.nuget.outputs.sdk }}-${{ hashFiles('Directory.Packages.props') }}
 
     # The dependency release is ~150 MB per platform. The key is the pin itself (build/deps.json), so the cache is
-    # exactly as fresh as the pin; the download folder is left out because the extracted DLL is all that's needed
-    # once it is in place, and fetch-deps does nothing for files that are already there with the right hash.
+    # exactly as fresh as the pin; the download folder is left out because the extracted DLL is all that's needed.
     # Caches saved on main are visible to every pull request; a PR that misses saves its own, scoped to that PR.
     - name: Dependency cache (${{ inputs.platform }})
+      id: deps
       if: inputs.platform != ''
       uses: actions/cache@v6
       with:
@@ -48,8 +54,10 @@ runs:
           !lib/mpv/_download
         key: deps-${{ inputs.platform }}-${{ hashFiles('build/deps.json') }}
 
+    # Skipped on an exact hit: the cache holds exactly what this pin fetches, and the build checks the DLL's hash again
+    # (CheckLibMpv in Matinee.Mpv.csproj).
     - name: Fetch dependencies (${{ inputs.platform }})
-      if: inputs.platform != ''
+      if: inputs.platform != '' && steps.deps.outputs.cache-hit != 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}

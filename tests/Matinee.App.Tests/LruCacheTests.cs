@@ -38,26 +38,16 @@ public class LruCacheTests
     }
 
     [Fact]
-    public void LruDisposesEvictedValues()
+    public void EvictedValuesGoToTheOwnerUndisposed()
     {
-        var cache = new LruCache<string, Item>(50, i => i.Size, disposeEvicted: true);
+        var evicted = new List<Item>();
+        var cache = new LruCache<string, Item>(50, i => i.Size, evicted.Add);
         var first = new Item(40);
         cache.Add("a", first);
 
         cache.Add("b", new Item(40));
 
-        Assert.True(first.Disposed);
-    }
-
-    [Fact]
-    public void EvictedValuesAreNotDisposedWhenDisabled()
-    {
-        var cache = new LruCache<string, Item>(50, i => i.Size, disposeEvicted: false);
-        var first = new Item(40);
-        cache.Add("a", first);
-
-        cache.Add("b", new Item(40));
-
+        Assert.Equal([first], evicted);
         Assert.False(first.Disposed);
         Assert.False(cache.TryGet("a", out _));
     }

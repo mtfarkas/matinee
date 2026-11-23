@@ -39,33 +39,22 @@ public sealed class MpvPlayerTests : IDisposable
             start);
     }
 
-    private static async Task Eventually(Func<bool> condition, string what)
-    {
-        var sw = Stopwatch.StartNew();
-        while (!condition())
-        {
-            if (sw.Elapsed > Timeout) Assert.Fail($"Timed out waiting for {what}");
-            await Task.Delay(20);
-        }
-    }
 
     [Fact]
-    [Trait("Job", "Windows")] // smoke check of the shipped DLL: loads and plays
     public async Task LoadStartsAtRequestedPositionAndKnowsDuration()
     {
         await using var player = CreatePlayer();
         await player.LoadAsync(Media(TimeSpan.FromSeconds(2)), CancellationToken.None).WaitAsync(Timeout);
 
-        await Eventually(() => player.State.Position >= TimeSpan.FromSeconds(2), "position >= 2 s");
-        await Eventually(() => player.State.Duration is not null, "duration");
+        await Wait.Until(() => player.State.Position >= TimeSpan.FromSeconds(2), "position >= 2 s");
+        await Wait.Until(() => player.State.Duration is not null, "duration");
         Assert.InRange(player.State.Duration!.Value.TotalSeconds, 5.8, 6.2);
         // The load unpauses on file-loaded, but IsPaused follows mpv's "pause" property event, which can arrive after
-        // LoadAsync returns (it raced on the Linux runner). Playing means the event arrives, not that it already has.
-        await Eventually(() => !player.State.IsPaused, "unpaused");
+        // LoadAsync returns (it raced on a CI runner). Playing means the event arrives, not that it already has.
+        await Wait.Until(() => !player.State.IsPaused, "unpaused");
     }
 
     [Fact]
-    [Trait("Job", "Windows")] // smoke check of the shipped DLL: auth header over HTTP
     public async Task StreamRequestCarriesHeaderIntactAndNoTokenInUrl()
     {
         await using var player = CreatePlayer();
@@ -92,9 +81,9 @@ public sealed class MpvPlayerTests : IDisposable
         Assert.Equal(Header, subRequest.Headers["Authorization"]);
 
         player.SelectSubtitle(1);
-        await Eventually(() => player.Handle.GetInt64("sid") == 1, "sid = 1");
+        await Wait.Until(() => player.Handle.GetInt64("sid") == 1, "sid = 1");
         player.SelectSubtitle(null);
-        await Eventually(() => player.Handle.GetString("sid") == "no", "sid = no");
+        await Wait.Until(() => player.Handle.GetString("sid") == "no", "sid = no");
     }
 
     [Fact]
@@ -111,7 +100,7 @@ public sealed class MpvPlayerTests : IDisposable
         player.SetPaused(true);
         await paused.Task.WaitAsync(Timeout);
         player.Seek(TimeSpan.FromSeconds(4));
-        await Eventually(() => Math.Abs(player.State.Position.TotalSeconds - 4) < 0.2, "position near 4 s");
+        await Wait.Until(() => Math.Abs(player.State.Position.TotalSeconds - 4) < 0.2, "position near 4 s");
     }
 
     [Fact]
@@ -122,7 +111,7 @@ public sealed class MpvPlayerTests : IDisposable
         player.Ended += () => Interlocked.Increment(ref ended);
         await player.LoadAsync(Media(TimeSpan.FromSeconds(5)), CancellationToken.None).WaitAsync(Timeout);
 
-        await Eventually(() => Volatile.Read(ref ended) > 0, "Ended");
+        await Wait.Until(() => Volatile.Read(ref ended) > 0, "Ended");
         await Task.Delay(300);
         Assert.Equal(1, Volatile.Read(ref ended));
     }
@@ -139,12 +128,10 @@ public sealed class MpvPlayerTests : IDisposable
         player.Ended += () => Interlocked.Increment(ref ended);
         player.Failed += m => failure = m;
 
-        // Older FFmpeg (Ubuntu 24.04's, used by the Linux CI job) retries the dropped connection for ~10 s before the load
-        // completes; the shipped libmpv builds are newer. The outcome checked below is the same either way.
         await player.LoadAsync(Media(stream: _server.Url("/Videos/v2/stream?static=true")), CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(30));
+            .WaitAsync(Timeout);
 
-        await Eventually(() => failure is not null || Volatile.Read(ref ended) > 0, "Failed or Ended");
+        await Wait.Until(() => failure is not null || Volatile.Read(ref ended) > 0, "Failed or Ended");
         Assert.Equal(0, Volatile.Read(ref ended));
         Assert.DoesNotContain(Token, failure);
     }
@@ -154,7 +141,7 @@ public sealed class MpvPlayerTests : IDisposable
     {
         await using var player = CreatePlayer();
         await player.LoadAsync(Media(TimeSpan.FromSeconds(3)), CancellationToken.None).WaitAsync(Timeout);
-        await Eventually(() => player.State.Duration is not null && player.State.Position >= TimeSpan.FromSeconds(3), "first file");
+        await Wait.Until(() => player.State.Duration is not null && player.State.Position >= TimeSpan.FromSeconds(3), "first file");
 
         var second = player.LoadAsync(Media(TimeSpan.FromSeconds(1)), CancellationToken.None);
 
@@ -171,15 +158,15 @@ public sealed class MpvPlayerTests : IDisposable
         player.StateChanged += s => last = s;
         await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
         player.SetPaused(true);
-        await Eventually(() => last is { IsPaused: true }, "paused");
+        await Wait.Until(() => last is { IsPaused: true }, "paused");
         await Task.Delay(400);
 
         player.Seek(TimeSpan.FromSeconds(2));
         await Task.Delay(50);
         player.Seek(TimeSpan.FromSeconds(4));
-        await Task.Delay(800);
 
-        Assert.InRange(last!.Position.TotalSeconds, 3.8, 4.2);
+        // The second seek lands within the throttle's interval of the first: only its trailing post brings 4 s.
+        await Wait.Until(() => last!.Position.TotalSeconds is >= 3.8 and <= 4.2, "the last seek's position");
     }
 
     [Fact]
@@ -226,12 +213,12 @@ public sealed class MpvPlayerTests : IDisposable
         var ended = 0;
         player.Ended += () => Interlocked.Increment(ref ended);
         await player.LoadAsync(Media(TimeSpan.FromSeconds(5)), CancellationToken.None).WaitAsync(Timeout);
-        await Eventually(() => Volatile.Read(ref ended) == 1, "first Ended");
+        await Wait.Until(() => Volatile.Read(ref ended) == 1, "first Ended");
 
         player.Seek(TimeSpan.FromSeconds(4.5));
         player.SetPaused(false);
 
-        await Eventually(() => Volatile.Read(ref ended) == 2, "second Ended");
+        await Wait.Until(() => Volatile.Read(ref ended) == 2, "second Ended");
     }
 
     [Fact]
@@ -248,7 +235,7 @@ public sealed class MpvPlayerTests : IDisposable
         var subRequest = Assert.Single(_server.Requests, r => r.Path == "/Videos/v1/my%20subs.srt");
         Assert.Equal(Header, subRequest.Headers["Authorization"]);
         player.SelectSubtitle(1);
-        await Eventually(() => player.Handle.GetInt64("sid") == 1, "sid = 1");
+        await Wait.Until(() => player.Handle.GetInt64("sid") == 1, "sid = 1");
     }
 
     [Fact]
@@ -280,7 +267,7 @@ public sealed class MpvPlayerTests : IDisposable
 
         Volatile.Write(ref armed, false);
         gate.Set();
-        await Eventually(() => player.Destroyed, "destroyed after the event thread stopped");
+        await Wait.Until(() => player.Destroyed, "destroyed after the event thread stopped");
     }
 
     [Fact]
@@ -304,7 +291,7 @@ public sealed class MpvPlayerTests : IDisposable
         await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
         player.SetSubtitleDelay(TimeSpan.FromMilliseconds(500));
         player.SetAudioDelay(TimeSpan.FromMilliseconds(-300));
-        await Eventually(() => player.Handle.GetDouble("sub-delay") is 0.5, "sub-delay set");
+        await Wait.Until(() => player.Handle.GetDouble("sub-delay") is 0.5, "sub-delay set");
         Assert.Equal(-0.3, player.Handle.GetDouble("audio-delay")!.Value, 3);
 
         await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);

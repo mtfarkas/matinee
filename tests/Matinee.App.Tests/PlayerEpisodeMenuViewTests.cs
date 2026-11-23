@@ -145,11 +145,11 @@ public sealed class PlayerEpisodeMenuViewTests : IDisposable
         var menu = vm.EpisodeMenu;
 
         hold.SetResult();
-        for (var i = 0; i < 50 && ReferenceEquals(menu, vm.EpisodeMenu); i++)
+        await Wait.Until(() =>
         {
-            await Task.Delay(10);
             Pump();
-        }
+            return !ReferenceEquals(menu, vm.EpisodeMenu);
+        }, "the refreshed episode list");
         Pump();
 
         Assert.NotSame(menu, vm.EpisodeMenu); // the refresh did land

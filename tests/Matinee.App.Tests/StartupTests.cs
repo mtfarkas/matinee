@@ -184,10 +184,12 @@ public sealed class StartupTests : IDisposable
         Assert.NotNull(services.Server);
         Assert.Empty(http.Requests);
 
-        Dispatcher.UIThread.RunJobs(); // then the deferred work: the test can see the requests it makes
-        await Task.Delay(50);
-        Dispatcher.UIThread.RunJobs();
-        Assert.NotEmpty(http.Requests);
+        // Then the deferred work: the test can see the requests it makes.
+        await Wait.Until(() =>
+        {
+            Dispatcher.UIThread.RunJobs();
+            return http.Requests.Count > 0;
+        }, "the first request");
     }
 
     [AvaloniaFact]

@@ -1,0 +1,25 @@
+<Project>
+  <!-- Every test project: the repo's settings, xunit.v3 (Avalonia.Headless.XUnit needs v3, so all projects use it), and
+       the helpers in tests/Shared (linked, so each project compiles its own copy). -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Tests pass CancellationToken.None deliberately (they exercise cancellation themselves). -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Using Include="Xunit" />
+    <Using Include="Matinee.Tests" />
+  </ItemGroup>
+</Project>

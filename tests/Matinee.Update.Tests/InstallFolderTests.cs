@@ -134,7 +134,6 @@ public sealed class InstallFolderTests : IDisposable
         Assert.Equal(built.Files, read.Files);
     }
 
-    [Trait("Job", "Windows")]
     [Fact]
     public void IsUnderTempMatchesSubfoldersOnly()
     {
@@ -165,9 +164,9 @@ public sealed class InstallFolderTests : IDisposable
     }
 
     [SkippableOnWindowsFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void MissingFolderUnderAReadOnlyOneIsNotWritable()
     {
-        if (OperatingSystem.IsWindows()) return;
         var parent = Path.Combine(_root, "ro");
         Directory.CreateDirectory(parent);
         File.SetUnixFileMode(parent, UnixFileMode.UserRead | UnixFileMode.UserExecute);
@@ -208,9 +207,9 @@ public sealed class InstallFolderTests : IDisposable
     }
 
     [SkippableOnWindowsFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void UnreadableSubfolderIsNotMatinee()
     {
-        if (OperatingSystem.IsWindows()) return;
         var folder = MakeInstall();
         var sub = Path.Combine(folder, "lib");
         File.SetUnixFileMode(sub, UnixFileMode.None);
@@ -226,9 +225,9 @@ public sealed class InstallFolderTests : IDisposable
     }
 
     [SkippableOnWindowsFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void ReadOnlyFolderIsNotWritable()
     {
-        if (OperatingSystem.IsWindows()) return;
         var parent = Path.Combine(_root, "ro");
         var folder = Path.Combine(parent, "Matinee");
         Directory.CreateDirectory(folder);
@@ -241,7 +240,10 @@ public sealed class InstallFolderTests : IDisposable
 
 public sealed class SkippableOnWindowsFactAttribute : FactAttribute
 {
-    public SkippableOnWindowsFactAttribute()
+    public SkippableOnWindowsFactAttribute(
+        [System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null,
+        [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (OperatingSystem.IsWindows()) Skip = "Unix file modes only";
     }

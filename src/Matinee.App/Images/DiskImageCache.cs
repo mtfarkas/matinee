@@ -40,6 +40,10 @@ public sealed class DiskImageCache
     /// <summary>Awaited with the final path once a download is written, just before it moves into place (tests).</summary>
     internal Func<string, Task>? BeforeMove { get; set; }
 
+    /// <summary>Called once a download has finished, cleanup included, whether it landed, failed or was cancelled
+    /// (tests).</summary>
+    internal Action? AfterDownload { get; set; }
+
     /// <summary>Called as an eviction starts, outside the gate (tests: make it fail).</summary>
     internal Action? BeforeEvict { get; set; }
 
@@ -125,6 +129,7 @@ public sealed class DiskImageCache
                 download.Finished = true;
             }
             download.Cancellation.Dispose();
+            AfterDownload?.Invoke();
         }
     }
 

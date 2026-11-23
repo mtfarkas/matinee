@@ -103,15 +103,6 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         return new UpdateOffer(v, blocker, new CheckResult.Available(manifest, package, [], []));
     }
 
-    private static async Task WaitFor(Func<bool> condition)
-    {
-        var until = DateTime.UtcNow.AddSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("condition not met");
-            await Task.Delay(10);
-        }
-    }
 
     [Fact]
     public async Task OfferShowsAvailable()
@@ -223,7 +214,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         await service.CheckNowAsync(CancellationToken.None);
 
         var download = banner.UpdateNowCommand.ExecuteAsync(null);
-        await WaitFor(() => banner.Text.EndsWith("42%"));
+        await Wait.Until(() => banner.Text.EndsWith("42%"), "the banner to show 42%");
 
         Assert.Equal(BannerState.Downloading, banner.State);
         Assert.Equal("Downloading Matinee 0.7.0… 42%", banner.Text);
@@ -240,7 +231,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var banner = Banner(service);
         await service.CheckNowAsync(CancellationToken.None);
         var download = banner.UpdateNowCommand.ExecuteAsync(null);
-        await WaitFor(() => banner.Progress > 0);
+        await Wait.Until(() => banner.Progress > 0, "download progress");
 
         banner.CancelCommand.Execute(null);
         await download;

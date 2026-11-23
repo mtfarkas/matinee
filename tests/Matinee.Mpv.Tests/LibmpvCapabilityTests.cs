@@ -1,4 +1,3 @@
-using Matinee.Core.Tests;
 using Matinee.Mpv.Tests.Support;
 
 namespace Matinee.Mpv.Tests;
@@ -33,7 +32,6 @@ public class LibmpvCapabilityTests
     }
 
     [WindowsFact("checks the shipped win-x64 libmpv against its baseline")]
-    [Trait("Job", "Windows")]
     public void EveryBaselineEntryIsPresentOrDropped()
     {
         var baseline = LibmpvCapabilities.Load(RepoFiles.PathOf("build/libmpv/baseline.json"));
@@ -55,7 +53,6 @@ public class LibmpvCapabilityTests
     }
 
     [WindowsFact("checks the shipped win-x64 libmpv against its baseline")]
-    [Trait("Job", "Windows")]
     public void DroppedEntriesHaveReasons()
     {
         var dropped = DroppedCapabilities.Load(RepoFiles.PathOf("build/libmpv/dropped.json"));
@@ -64,7 +61,6 @@ public class LibmpvCapabilityTests
     }
 
     [WindowsFact("checks the shipped win-x64 libmpv against its baseline")]
-    [Trait("Job", "Windows")]
     public void MustHavesArePresent()
     {
         var current = Current();
@@ -78,7 +74,6 @@ public class LibmpvCapabilityTests
     /// <summary>Writes build/libmpv/baseline.json from the pinned libmpv when MATINEE_WRITE_LIBMPV_BASELINE=1; otherwise
     /// does nothing. Run against the DLL the baseline should describe (it was taken from shinchiro's 20261111 build).</summary>
     [WindowsFact("checks the shipped win-x64 libmpv against its baseline")]
-    [Trait("Job", "Windows")]
     public void WritesBaselineWhenAsked()
     {
         if (Environment.GetEnvironmentVariable("MATINEE_WRITE_LIBMPV_BASELINE") != "1") return;

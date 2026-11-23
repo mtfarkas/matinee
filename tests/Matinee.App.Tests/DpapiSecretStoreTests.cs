@@ -5,7 +5,6 @@ using Matinee.App.Platform.Windows;
 namespace Matinee.App.Tests;
 
 [SupportedOSPlatform("windows")]
-[Trait("Job", "Windows")]
 public sealed class DpapiSecretStoreTests : IDisposable
 {
     private readonly TempDir _dir = new();

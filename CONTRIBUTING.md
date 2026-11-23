@@ -41,9 +41,9 @@ file.
 ### Tests on Linux
 
 Matinee ships for Windows only, but most tests also run on Linux, and CI runs them there (see
-[CI and releases](#ci-and-releases)). On Linux the Mpv tests use the system's libmpv instead of the pinned DLL
-(`sudo apt install libmpv2`), and tests that need Windows skip themselves. From a Windows checkout through WSL, keep the Linux build out of the Windows `bin`/`obj`
-folders:
+[CI and releases](#ci-and-releases)). The Mpv tests don't: they need the pinned libmpv, so they run only on Windows.
+Tests marked `[WindowsFact]` skip themselves. From a Windows checkout through WSL, keep the Linux build out of the
+Windows `bin`/`obj` folders:
 
 ```bash
 dotnet test tests/Matinee.App.Tests --artifacts-path /tmp/matinee-linux
@@ -100,12 +100,12 @@ with the current DLL.
 
 Every PR, and every push to `main`, runs `.github/workflows/ci.yml`. It checks and never packages:
 
-- `tests (linux)`: every test project (Core, Jellyfin, Build, Update, Updater, Mpv against Ubuntu's `libmpv2`, and the
-  App's view models plus headless UI tests).
-- `tests (win-x64)`: the whole solution is built with warnings as errors (the Windows-only projects compile only
-  here), then only the tests tagged `Job=Windows` run: the shipped win-x64 libmpv (capability baseline, publish layout,
-  a playback smoke test), DPAPI, Windows file locking and paths, the custom title bar, and the updater's Windows host.
-  Tag a new test `[Trait("Job", "Windows")]` when it needs Windows.
+- `tests (linux)`: one `dotnet test Matinee.slnx`, every test except Matinee.Mpv.Tests (the App's are the bulk: view
+  models plus headless UI tests).
+- `tests (win-x64)`: the whole solution is built with warnings as errors and the pinned libmpv, then every test except
+  the App's runs (Matinee.Mpv.Tests checks the shipped libmpv: playback, previews, capability baseline, publish layout),
+  plus the App tests marked `[WindowsFact]`. Mark a test `[WindowsFact]` when it needs Windows: it skips elsewhere and
+  carries the `Job=Windows` trait, so this job runs it even in the App project.
 - `workflows`: actionlint over `.github/`.
 - `ci`: green only when all of the above are; this is the one status to look at.
 
@@ -132,8 +132,8 @@ requests"*.
 | `src/Matinee.Updater` | `Matinee.Updater.exe` (Native AOT): the update, setup and uninstall modes, with the Windows dialogs, UAC, shortcuts and installed-apps entry. |
 | `build/Matinee.Build` | The build tool: fetch-deps, publish, release assets and release notes. |
 | `build/libmpv` | The libmpv capability baseline that a newer libmpv is checked against. |
-| `tests/` | xUnit tests for each project. |
-| `spikes/` | Throwaway proofs (the video overlay, seek-bar preview options). |
-| `docs/superpowers/` | Designs, implementation plans, spike verdicts and notes. |
+| `Directory.Packages.props` | Every NuGet package version (projects reference packages without one). CI's NuGet cache is keyed on it. |
+| `tests/` | xUnit (v3) tests for each project; `tests/Shared` holds helpers every test project compiles in (`[WindowsFact]`, `Wait.Until`). |
+| `docs/superpowers/` | Designs, implementation plans, spike verdicts and notes (the spikes' code is in git history). |
 
 The original design is in [docs/superpowers/specs/2026-11-17-matinee-design.md](docs/superpowers/specs/2026-11-17-matinee-design.md).

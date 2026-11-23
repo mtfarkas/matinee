@@ -25,17 +25,19 @@ jobs:
   workflows:
     name: workflows
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
 
   portable:
-    # Everything that doesn't need Windows: Core, the Jellyfin client, the build tool (fetch-deps, publish,
-    # release-notes), the update library and the updater's flows, libmpv (against Ubuntu's libmpv2) and the app with its
-    # headless UI tests. Built and tested project by project because the solution also holds the Windows-only projects.
+    # Everything that doesn't need Windows: the whole solution builds, then every test runs except the libmpv ones
+    # (Matinee.Mpv.Tests runs in the Windows job, against the libmpv that ships). Tests marked [WindowsFact] skip
+    # themselves here.
     name: tests (linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -43,16 +45,9 @@ jobs:
         with:
           scope: portable
 
-      - name: Linux libraries
-        run: sudo apt-get update && sudo apt-get install -y libmpv2
-
+      # One solution build, then the test projects run in parallel.
       - name: Build and test
-        run: |
-          status=0
-          for project in Core Jellyfin Build Update Updater Mpv App; do
-            dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults || status=1
-          done
-          exit $status
+        run: dotnet test Matinee.slnx -c Release --filter "FullyQualifiedName!~Matinee.Mpv.Tests." --blame-hang-timeout 5m --logger trx --results-directory TestResults
 
       - name: Upload test results
         if: failure()
@@ -63,11 +58,13 @@ jobs:
           retention-days: 7
 
   native:
-    # Only what needs Windows: the whole solution compiles (the Windows-only projects too), then the tests tagged
-    # Job=Windows run: the shipped win-x64 libmpv (capability baseline, publish layout, a playback smoke test), DPAPI,
-    # Windows file locking and paths, and the updater's Windows host. Everything else runs in the Linux job.
+    # What needs Windows: the whole solution compiles with the pinned win-x64 libmpv, then every test except the app's
+    # runs (they're quick; Matinee.Mpv.Tests checks the shipped libmpv: playback, previews, capability baseline,
+    # publish layout), plus the app's [WindowsFact] tests (tagged Job=Windows: DPAPI, file locking). The app's other
+    # tests run in the Linux job.
     name: tests (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -88,13 +85,7 @@ jobs:
         run: dotnet build Matinee.slnx -c Release
 
       - name: Test
-        shell: bash
-        run: |
-          status=0
-          for project in Core Mpv App Update Updater; do
-            dotnet test "tests/Matinee.$project.Tests" -c Release --no-build --filter Job=Windows --logger trx --results-directory TestResults || status=1
-          done
-          exit $status
+        run: dotnet test Matinee.slnx -c Release --no-build --filter "Job=Windows|FullyQualifiedName!~Matinee.App.Tests." --blame-hang-timeout 5m --logger trx --results-directory TestResults
 
       - name: Upload test results
         if: failure()

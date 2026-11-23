@@ -5,9 +5,9 @@ namespace Matinee.Updater.Tests;
 
 /// <summary>
 /// The Windows host against the real system, without showing anything (the generated COM interfaces: a method declared
-/// out of vtable order calls the wrong slot). Windows only; elsewhere these return at once.
+/// out of vtable order calls the wrong slot). Windows only (skipped elsewhere).
 /// </summary>
-[Trait("Job", "Windows")]
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class WindowsHostTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "matinee-wh-" + Guid.NewGuid().ToString("N"), "Zoë's folder");
@@ -16,10 +16,9 @@ public sealed class WindowsHostTests : IDisposable
 
     public void Dispose() => Directory.Delete(Path.GetDirectoryName(_dir)!, true);
 
-    [Fact]
+    [WindowsFact]
     public void AShortcutIsWrittenAndPointsAtTheExe()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var exe = Path.Combine(_dir, "Matinee.exe");
         File.WriteAllBytes(exe, []);
         var lnk = Path.Combine(_dir, "Links", "Matinee.lnk");
@@ -48,10 +47,9 @@ public sealed class WindowsHostTests : IDisposable
         }
     }
 
-    [Fact]
+    [WindowsFact]
     public void TheFolderPickerTakesItsOptionsAndStartFolder()
     {
-        if (!OperatingSystem.IsWindows()) return;
         const uint PickFolders = 0x20;
 
         var dialog = Native.Create<IFileOpenDialog>(Native.CLSID_FileOpenDialog, Native.IID_IFileOpenDialog);
@@ -80,10 +78,9 @@ public sealed class WindowsHostTests : IDisposable
         }
     }
 
-    [Fact]
+    [WindowsFact]
     public void RunningFromFindsThisProcessWhateverTheCase()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var self = Environment.ProcessPath!;
 
         var found = new WindowsProcesses().RunningFrom(Path.GetDirectoryName(self)!.ToUpperInvariant() + "\\",
@@ -95,22 +92,20 @@ public sealed class WindowsHostTests : IDisposable
 }
 
 /// <summary>Item 19: the elevation's launch is ShellExecuteEx without the zone check (no security warning before UAC).</summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class WindowsElevationTests
 {
-    [Fact]
+    [WindowsFact]
     public void TheLaunchSkipsTheZoneCheckAndKeepsTheProcess()
     {
-        if (!OperatingSystem.IsWindows()) return;
-
         Assert.NotEqual(0u, WindowsElevation.LaunchMask & Native.SEE_MASK_NOZONECHECKS);
         Assert.NotEqual(0u, WindowsElevation.LaunchMask & Native.SEE_MASK_NOCLOSEPROCESS);
         Assert.NotEqual(0u, WindowsElevation.LaunchMask & Native.SEE_MASK_FLAG_NO_UI); // the updater shows the error, once
     }
 
-    [Fact]
+    [WindowsFact]
     public void TheLaunchWaitsAndReturnsTheExitCode()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
 
         // The same code path as runas, with the open verb (no UAC prompt in a test) and hidden (no console window
