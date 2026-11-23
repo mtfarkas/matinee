@@ -21,15 +21,6 @@ public sealed class FailingSecretStore(string? token = null) : ISecretStore
     public void DeleteToken() => throw new IOException("token.bin is locked");
 }
 
-/// <summary>An <see cref="ISecretStore"/> with no keyring behind it (Linux without a Secret Service).</summary>
-public sealed class UnavailableSecretStore(string notice) : ISecretStore
-{
-    public string? UnavailableNotice => notice;
-    public string? ReadToken() => null;
-    public void WriteToken(string token) { }
-    public void DeleteToken() { }
-}
-
 /// <summary>A temp data directory, deleted on dispose.</summary>
 public sealed class TempDir : IDisposable
 {

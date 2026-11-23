@@ -32,9 +32,8 @@ jobs:
 
   portable:
     # Everything that doesn't need Windows: Core, the Jellyfin client, the build tool (fetch-deps, publish,
-    # release-notes), the update library and the updater's flows, libmpv (Ubuntu's libmpv2) and the app with its headless
-    # UI tests. Tests run in a desktop-like session (D-Bus + unlocked GNOME Keyring) for the Secret Service code. Built
-    # and tested project by project because the solution also holds the Windows-only projects.
+    # release-notes), the update library and the updater's flows, libmpv (against Ubuntu's libmpv2) and the app with its
+    # headless UI tests. Built and tested project by project because the solution also holds the Windows-only projects.
     name: tests (linux)
     runs-on: ubuntu-latest
     steps:
@@ -45,13 +44,13 @@ jobs:
           scope: portable
 
       - name: Linux libraries
-        run: sudo apt-get update && sudo apt-get install -y libmpv2 gnome-keyring dbus
+        run: sudo apt-get update && sudo apt-get install -y libmpv2
 
       - name: Build and test
         run: |
           status=0
           for project in Core Jellyfin Build Update Updater Mpv App; do
-            build/ci/linux-test-session.sh dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults || status=1
+            dotnet test "tests/Matinee.$project.Tests" -c Release --logger trx --results-directory TestResults || status=1
           done
           exit $status
 

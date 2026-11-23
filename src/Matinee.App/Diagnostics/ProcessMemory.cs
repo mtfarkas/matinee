@@ -7,11 +7,9 @@ namespace Matinee.App.Diagnostics;
 /// that every app drawing with the GPU maps.</summary>
 public static partial class ProcessMemory
 {
-    /// <summary>Bytes; 0 when it can't be read (another OS, or an older Windows without the counter). On Linux, the
-    /// resident anonymous memory (<c>RssAnon</c>): this process's own pages, without mapped files and shared libraries.</summary>
+    /// <summary>Bytes; 0 when it can't be read (not Windows, or an older Windows without the counter).</summary>
     public static long PrivateWorkingSet()
     {
-        if (OperatingSystem.IsLinux()) return LinuxRssAnon();
         if (!OperatingSystem.IsWindows()) return 0;
         var counters = new ProcessMemoryCountersEx2 { Cb = (uint)Marshal.SizeOf<ProcessMemoryCountersEx2>() };
         return GetProcessMemoryInfo(GetCurrentProcess(), ref counters, counters.Cb) ? (long)counters.PrivateWorkingSetSize : 0;
@@ -41,21 +39,4 @@ public static partial class ProcessMemory
     [LibraryImport("psapi.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetProcessMemoryInfo(nint process, ref ProcessMemoryCountersEx2 counters, uint size);
-
-    private static long LinuxRssAnon()
-    {
-        try
-        {
-            foreach (var line in File.ReadLines("/proc/self/status"))
-            {
-                if (!line.StartsWith("RssAnon:", StringComparison.Ordinal)) continue;
-                var kb = line["RssAnon:".Length..].Trim().Split(' ')[0];
-                return long.TryParse(kb, out var value) ? value * 1024 : 0;
-            }
-        }
-        catch (IOException)
-        {
-        }
-        return 0;
-    }
 }

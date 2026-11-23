@@ -1,6 +1,13 @@
 # Linux support — design
 
-Date: 2026-11-22. Status: approved by the owner (2026-11-22).
+Date: 2026-11-22. Status: approved by the owner (2026-11-22); **shelved 2026-11-23** (see below).
+
+> **Shelved (owner, 2026-11-23):** Linux support is dropped until there's real demand. PR 1 was merged (PR #25,
+> 89a96cd) and then its Linux-only code was removed again (branch `claude/remove-linux-support`): the keyring and
+> keep-awake code, the render-API video path and the X11 options. Kept: the system-title-bar layout switch
+> (`RootViewModel.UseSystemTitleBar`, now off everywhere, for the planned Windows change), the card-spacing fix, and the
+> Ubuntu CI job for the Mpv and App tests (with the libmpv loader for Linux). The Flatpak PR was never built. To pick
+> Linux up again, start from this document, the spike and `git show 89a96cd`.
 
 Background, findings and the decisions' history: `docs/superpowers/notes/2026-11-21-linux-support-planning.md`.
 Spike and its verdict: `docs/superpowers/spikes/2026-11-21-linux-video.md` (code in `spikes/LinuxVideoSpike/`).

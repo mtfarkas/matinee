@@ -106,8 +106,8 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// otherwise be the way out with the mouse).</summary>
     public bool ShowsBackButton { get; init; }
 
-    /// <summary>Creates the player for a video target (mpv in the app).</summary>
-    public Func<VideoTarget, Task<IPlayer>>? PlayerFactory { get; init; }
+    /// <summary>Creates the player for a video window (mpv in the app).</summary>
+    public Func<nint, IPlayer>? PlayerFactory { get; init; }
 
     /// <summary>Keeps the PC awake while a video plays (not while loading, paused or closed).</summary>
     public Platform.IKeepAwake? KeepAwake { get; init; }
@@ -125,35 +125,21 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     private bool _startRequested;
 
-    public const string VideoUnavailableMessage = "Can't play: video output isn't available (no OpenGL).";
-
-    /// <summary>The view calls this once its video target exists: creates the player through
-    /// <see cref="PlayerFactory"/> and starts. A missing or broken libmpv, or no video output, closes the player with a
-    /// message.</summary>
-    public async Task StartWithAsync(VideoTarget target)
+    /// <summary>The view calls this once the video window exists: creates the player through
+    /// <see cref="PlayerFactory"/> and starts. A missing or broken libmpv closes the player with a message.</summary>
+    public async Task StartWithAsync(nint videoWindow)
     {
         if (_startRequested) return; // one player per view model, whoever asks first
         _startRequested = true;
         IPlayer player;
         try
         {
-            player = await (PlayerFactory ?? throw new InvalidOperationException("No player factory."))(target);
-        }
-        catch (Mpv.VideoOutputException)
-        {
-            await (PendingClose = CloseCoreAsync(VideoUnavailableMessage));
-            return;
+            player = (PlayerFactory ?? throw new InvalidOperationException("No player factory."))(videoWindow);
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException
                                       or Mpv.MpvException)
         {
             await (PendingClose = CloseCoreAsync(MissingPlayerMessage));
-            return;
-        }
-        if (_close is not null)
-        {
-            // Closed while the player was being made (Linux waits for the GL view): it never plays.
-            await player.DisposeAsync();
             return;
         }
         await StartAsync(player);

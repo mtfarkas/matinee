@@ -113,7 +113,7 @@ public sealed class ViewSmokeTests : IDisposable
             Chapters = [new Chapter("Intro", TimeSpan.Zero), new Chapter("Part A", TimeSpan.FromMinutes(1))],
         }, new Core.TrackSelection(1, 3), TimeSpan.Zero);
         var player = f.CreatePlayer(request);
-        await player.StartWithAsync(new Features.Player.NativeWindowTarget(0));
+        await player.StartWithAsync(0);
         f.Player.Emit(f.Player.State with { IsBuffering = true, BufferedAhead = TimeSpan.FromSeconds(4), DownloadSpeed = 2_000_000 });
 
         var window = new Window { Width = 1280, Height = 720, Content = new Features.Player.PlayerOverlayView { DataContext = player } };
@@ -133,7 +133,7 @@ public sealed class ViewSmokeTests : IDisposable
         f.Shell.Server.Episodes = _ => [Episode("e1"), Episode("e2")];
         var request = new Core.Playback.PlayRequest(Episode("e2"), ShellFixture.Source("e2"), new Core.TrackSelection(1, null), TimeSpan.Zero);
         var player = f.CreatePlayer(request);
-        await player.StartWithAsync(new Features.Player.NativeWindowTarget(0));
+        await player.StartWithAsync(0);
 
         var window = new Window { Width = 1280, Height = 720, Content = new Features.Player.PlayerOverlayView { DataContext = player } };
         window.Show();

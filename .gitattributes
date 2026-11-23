@@ -1,2 +1,0 @@
-# Shell scripts run on Linux (CI, WSL) straight from this checkout: keep LF even with core.autocrlf.
-*.sh text eol=lf
