@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.1](https://github.com/mtfarkas/matinee/compare/v0.11.0...v0.11.1) (2026-11-23)
+
+
+### Bug fixes
+
+* **player:** overlay controls work on the first video after launch ([049501f](https://github.com/mtfarkas/matinee/commit/049501f9498ad3a533522ec4b262e36ea22807e9))
+* **ui:** QA pass fixes for toolbar icons, settings alignment and track names ([24dccbb](https://github.com/mtfarkas/matinee/commit/24dccbb42e43bd8a5f44c9727759cf4cf8e9c493)), closes [#48](https://github.com/mtfarkas/matinee/issues/48)
+* **ui:** QA pass fixes, and overlay controls on the first video ([1e88e10](https://github.com/mtfarkas/matinee/commit/1e88e1000974e19d8698f35d41420be0beaa6278))
+* **ui:** track menu opens without sideways scroll; tidier filter icon ([ce5461a](https://github.com/mtfarkas/matinee/commit/ce5461a3922c13345758f68ab23825ce2a910bce))
+
 ## [0.11.0](https://github.com/mtfarkas/matinee/compare/v0.10.0...v0.11.0) (2026-11-23)
 
 
