@@ -37,8 +37,10 @@ public sealed class PlayerEpisodeMenuViewTests : IDisposable
         new($"s{season}e{n}", $"Episode {n}", MediaItemKind.Episode, "series-1", "Show", season, n, TimeSpan.FromMinutes(24), null,
             false, Overview: "Two lines of overview, give or take, so the rows have their real height in the menu.");
 
-    private static PlaybackSource Source(string id) => new(id, "ms", new Uri($"http://fake/{id}"),
-        new Dictionary<string, string>(), null, TimeSpan.FromMinutes(24), [new AudioTrack(1, "jpn", null, true)], [], []);
+    private string? _audioTitle;
+
+    private PlaybackSource Source(string id) => new(id, "ms", new Uri($"http://fake/{id}"),
+        new Dictionary<string, string>(), null, TimeSpan.FromMinutes(24), [new AudioTrack(1, "jpn", _audioTitle, true)], [], []);
 
     private MediaItem Episode(string id) => _episodes.First(e => e.Id == id);
 
@@ -171,5 +173,22 @@ public sealed class PlayerEpisodeMenuViewTests : IDisposable
         Assert.True(Menu(view).IsOpen);
         Assert.Equal("s2e7", CurrentRow(view).DataContext is EpisodeEntry e ? e.Episode.Id : null);
         AssertInView(view, CurrentRow(view));
+    }
+
+    [AvaloniaFact]
+    public async Task TrackMenuShowsLongTrackNamesInFull()
+    {
+        const string longTitle = "2012 5.1 US Blu-Ray (Kikuchi Scoring, Remastered Dialogue and Effects Mix)";
+        _audioTitle = longTitle;
+        var (_, view) = await Show("s1e1");
+        var button = view.FindControl<Button>("TracksButton")!;
+        button.Flyout!.ShowAt(button);
+        Pump();
+
+        var lists = ((Control)((Flyout)button.Flyout).Content!).GetVisualDescendants().OfType<ListBox>().ToList();
+        var labels = lists.SelectMany(l => l.GetVisualDescendants().OfType<TextBlock>()).ToList();
+        var label = Assert.Single(labels, t => t.Text?.Contains("Kikuchi") == true);
+        Assert.True(label.TextLayout.WidthIncludingTrailingWhitespace <= label.Bounds.Width + 0.5, "the name is cut off");
+        Assert.Contains("Remastered Dialogue and Effects Mix", label.Text);
     }
 }
