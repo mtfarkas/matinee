@@ -68,8 +68,58 @@ internal static class ItemMapper
             dto.Genres ?? [],
             dto.OfficialRating,
             versions.Count > 0 ? versions[0] : null,
-            versions);
+            versions)
+        {
+            Tagline = dto.Taglines?.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)),
+            CommunityRating = dto.CommunityRating is { } community ? Math.Round(community, 3) : null,
+            CriticRating = dto.CriticRating is { } critic ? (int)Math.Round(critic) : null,
+            Studios = (dto.Studios ?? []).Select(s => s.Name).OfType<string>().Where(n => n.Length > 0).ToList(),
+            People = ToPeople(dto.People),
+            LocalTrailerCount = dto.LocalTrailerCount ?? 0,
+            RemoteTrailers = (dto.RemoteTrailers ?? []).Select(t => WebLink(t.Url)).OfType<Uri>().ToList(),
+        };
     }
+
+    /// <summary>Cast (actors, guest stars) in the server's order with their characters, then directors and writers with
+    /// one entry per person and their jobs joined. Other crew (producers, composers…) and nameless entries are left out.</summary>
+    public static IReadOnlyList<Person> ToPeople(IEnumerable<PersonDto>? dtos)
+    {
+        var cast = new List<Person>();
+        var crew = new List<(string Id, string Name, PersonKind Kind, List<string> Jobs, ImageRef? Photo)>();
+        foreach (var dto in dtos ?? [])
+        {
+            if (dto is not { Id: { Length: > 0 } id, Name: { Length: > 0 } name }) continue;
+            var photo = dto.PrimaryImageTag is { Length: > 0 } tag ? new ImageRef(id, ImageKind.Primary, tag) : null;
+            PersonKind? kind = dto.Type switch
+            {
+                "Actor" => PersonKind.Actor,
+                "GuestStar" => PersonKind.GuestStar,
+                "Director" => PersonKind.Director,
+                "Writer" => PersonKind.Writer,
+                _ => null,
+            };
+            switch (kind)
+            {
+                case null:
+                    continue;
+                case PersonKind.Actor or PersonKind.GuestStar:
+                    cast.Add(new Person(id, name, kind.Value, string.IsNullOrWhiteSpace(dto.Role) ? null : dto.Role, photo));
+                    break;
+                default:
+                    var job = kind.Value.ToString();
+                    var index = crew.FindIndex(c => c.Id == id);
+                    if (index < 0) crew.Add((id, name, kind.Value, [job], photo));
+                    else if (!crew[index].Jobs.Contains(job)) crew[index].Jobs.Add(job);
+                    break;
+            }
+        }
+        return [.. cast, .. crew.Select(c => new Person(c.Id, c.Name, c.Kind, string.Join(", ", c.Jobs), c.Photo))];
+    }
+
+    /// <summary>An absolute http or https link, or null: the URL comes from metadata and ends up opened by the shell, so
+    /// file paths and other schemes never get through.</summary>
+    private static Uri? WebLink(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? uri : null;
 
     // --- Image refs: a ref exists only when the server listed a tag for it. ---
 

@@ -37,6 +37,13 @@ internal sealed class ItemDto
     public string? OfficialRating { get; init; }
     public List<MediaSourceDto>? MediaSources { get; init; }
     public List<ChapterDto>? Chapters { get; init; }
+    public float? CommunityRating { get; init; }
+    public float? CriticRating { get; init; }
+    public List<string>? Taglines { get; init; }
+    public List<NamedDto>? Studios { get; init; }
+    public List<PersonDto>? People { get; init; }
+    public int? LocalTrailerCount { get; init; }
+    public List<MediaUrlDto>? RemoteTrailers { get; init; }
 
     /// <summary>Media source id → width (as text) → the trickplay info for that width.</summary>
     public Dictionary<string, Dictionary<string, TrickplayInfoDto>>? Trickplay { get; init; }
