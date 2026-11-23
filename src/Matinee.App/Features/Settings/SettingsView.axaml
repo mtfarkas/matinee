@@ -158,6 +158,93 @@
         </StackPanel>
       </Border>
 
+      <!-- Subtitle style (mpv sub-* options): its own card, with a preview. -->
+      <Border Classes="settingsCard" x:Name="SubtitleStyleCard" DataContext="{Binding SubtitleStyle}">
+        <StackPanel Spacing="12" x:DataType="vm:SubtitleStyleSettings">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="title" Text="Subtitle style" />
+              <TextBlock Classes="caption" Text="For text subtitles. Picture subtitles (PGS, DVD) keep their look." />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Reset" Command="{Binding ResetCommand}" VerticalAlignment="Top" />
+          </Grid>
+          <vm:SubtitlePreview x:Name="SubtitlePreviewBox" Height="270" Width="480" HorizontalAlignment="Center" ClipToBounds="True"
+                              SubtitleStyle="{Binding Preview}" Scale="{Binding PreviewScale}" />
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Font" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Width="240" ItemsSource="{Binding Fonts}" SelectedItem="{Binding Font}" />
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Text colour" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Width="240" ItemsSource="{Binding TextColors}" SelectedItem="{Binding TextColor}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ColorChoice">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Border Width="14" Height="14" CornerRadius="3" Background="{Binding Hex}" BorderBrush="#66FFFFFF" BorderThickness="1" />
+                    <TextBlock Text="{Binding Name}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Outline colour" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Width="240" ItemsSource="{Binding OutlineColors}" SelectedItem="{Binding OutlineColor}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ColorChoice">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Border Width="14" Height="14" CornerRadius="3" Background="{Binding Hex}" BorderBrush="#66FFFFFF" BorderThickness="1" />
+                    <TextBlock Text="{Binding Name}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Outline" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+              <Slider Width="200" Minimum="0" Maximum="{Binding MaxOutlineSize}" TickFrequency="0.25" IsSnapToTickEnabled="True"
+                      Value="{Binding OutlineSize}" VerticalAlignment="Center" />
+              <TextBlock Width="48" Text="{Binding OutlineSize, StringFormat='{}{0:0.##}'}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Shadow" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+              <Slider Width="200" Minimum="0" Maximum="{Binding MaxShadowOffset}" TickFrequency="0.25" IsSnapToTickEnabled="True"
+                      Value="{Binding ShadowOffset}" VerticalAlignment="Center" />
+              <TextBlock Width="48" Text="{Binding ShadowOffset, StringFormat='{}{0:0.##}'}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="Background box" />
+              <TextBlock Classes="caption" Text="A dark box behind the text." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding BackgroundBox}" OnContent="" OffContent="" />
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="Vertical position" />
+              <TextBlock Classes="caption" Text="100 is the bottom; lower moves subtitles up, above a letterbox bar." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+              <Slider Width="200" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                      Value="{Binding Position}" VerticalAlignment="Center" />
+              <TextBlock Width="48" Text="{Binding Position, StringFormat='{}{0:0}'}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="Override styled subtitles" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" MaxWidth="380"
+                         Text="Apply this style to ASS/SSA subtitles too. Off keeps their own fonts, colours and placement (signs, karaoke)." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding OverrideEmbedded}" OnContent="" OffContent="" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- Network -->
       <Border Classes="settingsCard">
         <StackPanel Spacing="12">
