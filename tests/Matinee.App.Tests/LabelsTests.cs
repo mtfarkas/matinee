@@ -81,6 +81,19 @@ public class LabelsTests
     }
 
     [Fact]
+    public void VersionLabelNamesResolutionRangeCodecAndSize()
+    {
+        Assert.Equal("Remux · 4K · Dolby Vision · HEVC · 58.2 GB",
+            Labels.Version(new MediaVersion("Remux", 3840, 2160, "hevc", "DOVIWithHDR10", 58_200_000_000, "mkv")));
+        // Scope (1920x800) is still 1080p; SDR isn't worth saying.
+        Assert.Equal("1080p · H.264 · 9.8 GB", Labels.Version(new MediaVersion(null, 1920, 800, "h264", "SDR", 9_800_000_000, "mp4")));
+        Assert.Equal("720p · HDR10+ · AV1 · 850 MB", Labels.Version(new MediaVersion(" ", 1280, 720, "av1", "HDR10Plus", 850_000_000, null)));
+        Assert.Equal("576p · HDR · MPEG-2", Labels.Version(new MediaVersion(null, 720, 576, "mpeg2video", "HDR", null, null)));
+        Assert.Equal("HLG · VC1", Labels.Version(new MediaVersion(null, null, null, "vc1", "HLG", null, null)));
+        Assert.Equal("", Labels.Version(new MediaVersion(null, null, null, null, null, null, null)));
+    }
+
+    [Fact]
     public void ProgressIsResumeOverRuntimeOrNull()
     {
         Assert.Equal(0.5, Labels.Progress(Ep(1, 1, 44, 22)));

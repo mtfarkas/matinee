@@ -13,7 +13,8 @@ namespace Matinee.App.Features.Details;
 /// <summary>
 /// A movie or episode: meta line, overview, audio and subtitle pickers (preselected from the series' memory or the
 /// global defaults), and Resume / Start over. Changing a picker for an episode updates its series' memory; for a
-/// movie the pick applies to this play only.
+/// movie the pick applies to this play only. An item with several versions (media sources) gets a version picker; the
+/// chosen one is what plays.
 /// </summary>
 public sealed partial class DetailsViewModel : ServerPageViewModel
 {
@@ -44,6 +45,42 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 
     [ObservableProperty]
     public partial MediaItemDetails? Details { get; private set; }
+
+    /// <summary>The item's versions, in the server's order; the picker shows only with two or more.</summary>
+    public ObservableCollection<VersionOption> Versions { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasVersions { get; private set; }
+
+    /// <summary>The version that plays. Changing it reloads the track pickers (keeping the pick by language).</summary>
+    [ObservableProperty]
+    public partial VersionOption? SelectedVersion { get; set; }
+
+    private bool _loadingVersions;
+
+    partial void OnSelectedVersionChanged(VersionOption? value)
+    {
+        // A ComboBox being torn down sets null; that's not a choice.
+        if (_loadingVersions || value is null || ReferenceEquals(value.Source, _source)) return;
+        var keep = Core.Tracks.TrackPreferences.FromPick(Tracks.SelectedAudio?.Audio, Tracks.SelectedSubtitle?.Subtitle, null);
+        UseSource(value.Source, keep);
+    }
+
+    /// <summary>Makes <paramref name="source"/> the one that plays: the pickers and the bitrate in the meta line follow.</summary>
+    private void UseSource(PlaybackSource source, TrackPreference? keep)
+    {
+        _source = source;
+        Meta = MetaLine(Details, source);
+        Tracks.Load(source, Context.Planner.Plan(Item, source, ResumeChoice.Resume, keep).Tracks);
+    }
+
+    private static string MetaLine(MediaItemDetails? details, PlaybackSource? source) => details is null ? "" : string.Join(" · ", new[]
+    {
+        details.Year?.ToString(),
+        Labels.Runtime(details.Item.Runtime),
+        details.OfficialRating,
+        Labels.Bitrate(source?.Bitrate),
+    }.Where(p => !string.IsNullOrEmpty(p)));
 
     [ObservableProperty]
     public partial string Meta { get; private set; } = "";
@@ -190,15 +227,13 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         foreach (var name in new[] { nameof(Title), nameof(Subtitle), nameof(SeriesName), nameof(SeasonLabel), nameof(EpisodeCode),
                      nameof(HasEpisodeCode), nameof(SeasonRowTitle), nameof(HasSeriesLink), nameof(HasSeasonLink), nameof(PlainSubtitle) })
             OnPropertyChanged(name);
-        _source = details.Source;
+        // A reload (coming back from the player, say) keeps the version the user chose while the server still lists it.
+        var playable = details.Playable;
+        var chosen = _source is { } previous ? playable.FirstOrDefault(s => s.MediaSourceId == previous.MediaSourceId) : null;
+        _source = chosen ?? playable.FirstOrDefault();
+        FillVersions(playable);
         OnPropertyChanged(nameof(Backdrop));
-        Meta = string.Join(" · ", new[]
-        {
-            details.Year?.ToString(),
-            Labels.Runtime(details.Item.Runtime),
-            details.OfficialRating,
-            Labels.Bitrate(details.Source?.Bitrate),
-        }.Where(p => !string.IsNullOrEmpty(p)));
+        Meta = MetaLine(details, _source);
         ResumeLabel = Item.ResumePosition is { } resume && resume > TimeSpan.Zero ? $"Resume from {Labels.Position(resume)}" : null;
 
         if (Item.Kind == MediaItemKind.Movie)
@@ -213,6 +248,22 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         if (_source is null) return;
 
         Tracks.Load(_source, Context.Planner.Plan(Item, _source, ResumeChoice.Resume).Tracks);
+    }
+
+    private void FillVersions(IReadOnlyList<PlaybackSource> playable)
+    {
+        _loadingVersions = true;
+        try
+        {
+            Versions.Clear();
+            for (var i = 0; i < playable.Count; i++) Versions.Add(VersionOption.For(playable[i], i + 1));
+            SelectedVersion = Versions.FirstOrDefault(v => ReferenceEquals(v.Source, _source));
+            HasVersions = Versions.Count > 1;
+        }
+        finally
+        {
+            _loadingVersions = false;
+        }
     }
 
     /// <summary>Episodes: the pick becomes the series' preference (by language) so the next episode uses it.</summary>

@@ -22,6 +22,9 @@ to feel like a good native app: quick to open, light on resources, out of the wa
 - **Watched and favorites** from any poster (right-click) or an item's page.
 - **Direct play through mpv**, with hardware decoding and mpv's own GPU renderer, so picture quality and HDR are as
   good as plain mpv.
+  - **Choose the version** when an item has several (a 4K HDR remux and a 1080p copy, say), labelled by name,
+    resolution, HDR, codec and size. Matinee never transcodes, so this is the fix when one copy won't play; the next
+    episode plays the same kind of version.
   - Pause, seek, volume, fullscreen; chapter and intro/credits marks on the progress bar.
   - "Skip intro" / "Skip credits" from Jellyfin's media segments or chapter names.
   - Audio and subtitle switching while playing, **remembered per show** (by language and track title, not track
