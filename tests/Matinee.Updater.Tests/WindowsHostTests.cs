@@ -113,8 +113,9 @@ public sealed class WindowsElevationTests
         if (!OperatingSystem.IsWindows()) return;
         var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
 
-        // The same code path as runas, with the open verb (no UAC prompt in a test).
-        var code = WindowsElevation.Launch(cmd, "/c exit 7", Environment.SystemDirectory, "open");
+        // The same code path as runas, with the open verb (no UAC prompt in a test) and hidden (no console window
+        // flashing up and stealing focus while the tests run).
+        var code = WindowsElevation.Launch(cmd, "/c exit 7", Environment.SystemDirectory, "open", Native.SW_HIDE);
 
         Assert.Equal(7, code);
     }

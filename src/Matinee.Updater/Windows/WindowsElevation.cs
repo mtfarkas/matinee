@@ -34,7 +34,8 @@ internal sealed unsafe class WindowsElevation(string selfPath) : IElevation
     }
 
     /// <summary>Starts <paramref name="file"/> through <c>ShellExecuteEx</c> with <see cref="LaunchMask"/>, waits for it and returns its exit code.</summary>
-    internal static int Launch(string file, string arguments, string directory, string verb)
+    /// <param name="show">How its window opens; tests pass <see cref="Native.SW_HIDE"/> so a console child doesn't flash and take focus.</param>
+    internal static int Launch(string file, string arguments, string directory, string verb, int show = Native.SW_SHOWNORMAL)
     {
         fixed (char* pVerb = verb, pFile = file, pArgs = arguments, pDir = directory)
         {
@@ -46,7 +47,7 @@ internal sealed unsafe class WindowsElevation(string selfPath) : IElevation
                 lpFile = pFile,
                 lpParameters = pArgs,
                 lpDirectory = pDir,
-                nShow = Native.SW_SHOWNORMAL,
+                nShow = show,
             };
             if (!Native.ShellExecuteEx(&info)) throw new Win32Exception(Marshal.GetLastPInvokeError());
             if (info.hProcess == 0) throw new InvalidOperationException("The elevated updater didn't start.");
