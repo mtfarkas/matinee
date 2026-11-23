@@ -40,6 +40,24 @@ public sealed class MpvFrameGrabberTests : IDisposable
     }
 
     [Fact]
+    public async Task EachGrabDrawsItsOwnPosition()
+    {
+        // Each reference comes from a grabber that made no other grab, so no earlier event can stand in for its seek.
+        async Task<string> Alone(TimeSpan at)
+        {
+            await using var fresh = await Opened();
+            return Hash(await fresh.GrabAsync(at, 160, CancellationToken.None).WaitAsync(Timeout));
+        }
+        var at40 = await Alone(TimeSpan.FromSeconds(40));
+        var at6 = await Alone(TimeSpan.FromSeconds(6));
+
+        // Straight after the open, then one after the other: each must still be its own frame, not the one before.
+        await using var grabber = await Opened();
+        Assert.Equal(at40, Hash(await grabber.GrabAsync(TimeSpan.FromSeconds(40), 160, CancellationToken.None).WaitAsync(Timeout)));
+        Assert.Equal(at6, Hash(await grabber.GrabAsync(TimeSpan.FromSeconds(6), 160, CancellationToken.None).WaitAsync(Timeout)));
+    }
+
+    [Fact]
     public async Task SameKeyframeGivesSameFrame()
     {
         await using var grabber = await Opened();
@@ -150,7 +168,7 @@ public sealed class MpvFrameGrabberTests : IDisposable
     public async Task DisposeReturnsWithinTheBoundWhenDestroyHangs()
     {
         var release = new ManualResetEventSlim();
-        var grabber = MpvFrameGrabber.Create();
+        var grabber = MpvFrameGrabber.Create(log: null, joinTimeout: TimeSpan.FromMilliseconds(200));
         grabber.BeforeDestroy = () => release.Wait(TimeSpan.FromSeconds(30));
 
         var watch = Stopwatch.StartNew();
@@ -160,6 +178,6 @@ public sealed class MpvFrameGrabberTests : IDisposable
         release.Set();
 
         Assert.True(finished, "dispose waited on the hung destroy");
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(7), $"took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");
     }
 }

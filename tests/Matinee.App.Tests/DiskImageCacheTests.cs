@@ -26,6 +26,7 @@ public sealed class DiskImageCacheTests : IDisposable
         public HashSet<string> Missing { get; } = [];
         public int MaxInFlight { get; private set; }
         public int Requests => _requests;
+        public int InFlight => Volatile.Read(ref _inFlight);
 
         public void Release() => _gate.TrySetResult();
 
@@ -92,7 +93,8 @@ public sealed class DiskImageCacheTests : IDisposable
         var cache = Create(server);
 
         var calls = Enumerable.Range(0, 20).Select(i => cache.GetFileAsync(Url($"k{i}"), $"k{i}", CancellationToken.None)).ToArray();
-        await Task.Delay(100);
+        await Wait.Until(() => server.InFlight == 4, "four downloads in flight");
+        await Task.Delay(100); // room for a fifth to start, if the limit were broken
         server.Release();
         await Task.WhenAll(calls);
 
@@ -116,12 +118,15 @@ public sealed class DiskImageCacheTests : IDisposable
         var cache = Create(server);
         using var cts = new CancellationTokenSource();
 
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        cache.AfterDownload = () => finished.TrySetResult();
+
         var call = cache.GetFileAsync(Url("a"), "a", cts.Token);
-        await Task.Delay(50);
+        await Wait.Until(() => server.InFlight == 1, "the request");
         cts.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
-        await Task.Delay(50);
+        await finished.Task.WaitAsync(Wait.DefaultTimeout); // the cancelled download's own cleanup
         Assert.Empty(Directory.GetFiles(_dir.Path));
     }
 
@@ -215,6 +220,12 @@ public sealed class DiskImageCacheTests : IDisposable
             entered.TrySetResult();
             await gate.Task;
         };
+        var finished = 0;
+        var bothFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        cache.AfterDownload = () =>
+        {
+            if (Interlocked.Increment(ref finished) == 2) bothFinished.TrySetResult();
+        };
         using var cts = new CancellationTokenSource();
 
         var leaving = cache.GetFileAsync(Url("a"), "a", cts.Token);
@@ -223,9 +234,7 @@ public sealed class DiskImageCacheTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => leaving);
         Assert.NotNull(await cache.GetFileAsync(Url("a"), "a", CancellationToken.None));
         gate.SetResult();
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        while (Directory.GetFiles(_dir.Path, "*.tmp").Length > 0 && DateTime.UtcNow < deadline) await Task.Delay(10);
-        await Task.Delay(50); // the first download's cleanup runs right after its move
+        await bothFinished.Task.WaitAsync(Wait.DefaultTimeout); // the first download moved in and cleaned up
 
         Assert.Equal(2, server.Requests);
         Assert.Equal(Directory.GetFiles(_dir.Path, "*.img").Sum(f => new FileInfo(f).Length), cache.TrackedBytes);

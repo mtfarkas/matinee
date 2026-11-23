@@ -1,20 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- xunit.v3: Avalonia.Headless.XUnit 12.x is built on xunit.v3 (the other test projects stay on xunit 2). -->
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
-    <IsTestProject>true</IsTestProject>
-    <!-- Tests pass CancellationToken.None deliberately (they exercise cancellation themselves). -->
-    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
-  </PropertyGroup>
-
   <ItemGroup>
-    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.1.6" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="xunit.v3" Version="3.2.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,9 +14,5 @@
     <Compile Include="..\Matinee.Jellyfin.Tests\StubHttpHandler.cs" Link="Shared\StubHttpHandler.cs" />
     <Compile Include="..\Matinee.Core.Tests\Fakes\FakeMediaServer.cs" Link="Shared\FakeMediaServer.cs" />
     <Compile Include="..\Matinee.Core.Tests\Fakes\FakePlayer.cs" Link="Shared\FakePlayer.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Using Include="Xunit" />
   </ItemGroup>
 </Project>

@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 
-using Matinee.Core.Tests;
 
 namespace Matinee.Mpv.Tests;
 
@@ -11,7 +10,6 @@ public class PublishLayoutTests
 
     [WindowsFact("checks the shipped win-x64 libmpv")]
     [Trait("Category", "Publish")]
-    [Trait("Job", "Windows")]
     public void PublishOutputCarriesPinnedLibmpv()
     {
         // A library publish is enough to show the DLL flows into publish output (the app's publish uses the same item).

@@ -16,6 +16,8 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var services = AppServices.Create(AppEnvironment.ForCurrentUser());
+            // Process-wide, so set here for the real app only: tests build many AppServices side by side.
+            Images.RemoteImage.Loader = services.ImageLoader;
             Dispatcher.UIThread.UnhandledException += (_, e) =>
             {
                 services.HandleUnhandled(e.Exception);

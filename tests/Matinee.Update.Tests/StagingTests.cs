@@ -68,7 +68,6 @@ public sealed class StagingTests : IDisposable
     }
 
     /// <summary>Item 8: the bytes extracted are the bytes hashed, whatever happens to the path in between.</summary>
-    [Trait("Job", "Windows")]
     [Fact]
     public void ExtractFromAVerifiedPackageUsesTheVerifiedBytes()
     {
@@ -97,11 +96,9 @@ public sealed class StagingTests : IDisposable
         if (OperatingSystem.IsWindows()) Assert.False(swapped);
     }
 
-    [Trait("Job", "Windows")]
-    [Fact]
+    [WindowsFact]
     public void AVerifiedPackageCantBeWrittenWhileHeldOnWindows()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var zip = GoodZip("0.7.0");
         var bytes = File.ReadAllBytes(zip);
         var expected = new ManifestPackage("p.zip", bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));

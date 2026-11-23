@@ -122,7 +122,6 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.AutoplayNext); // toggled 10 times from true
     }
 
-    [Trait("Job", "Windows")]
     [WindowsFact]
     public async Task UpdateAbandonsWhenTheFileCantBeRead()
     {

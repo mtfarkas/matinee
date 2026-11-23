@@ -74,7 +74,7 @@ public sealed class HomeViewModelTests : IDisposable
         };
 
         var load = Loaded();
-        await Task.Delay(50);
+        await Wait.Until(() => { lock (started) return started.Count >= 3; }, "three sections to start loading");
         lock (started) Assert.Equal(["GetLibrariesAsync", "GetNextUpAsync", "GetResumeAsync"], started.Order());
         gate.SetResult();
         var home = await load;

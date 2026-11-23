@@ -19,7 +19,7 @@ namespace Matinee.Mpv;
 public sealed class MpvFrameGrabber : IAsyncDisposable
 {
     private static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(30), FrameTimeout = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan JoinTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultJoinTimeout = TimeSpan.FromSeconds(5);
     private const int MaxEventsPerIdle = 100;
 
     /// <summary>Scale first, so the tone mapping works on a small picture.</summary>
@@ -31,6 +31,7 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
 
     private readonly MpvHandle _mpv;
     private readonly Action<string>? _log;
+    private readonly TimeSpan _joinTimeout;
     private readonly BlockingCollection<Job> _jobs = new();
     private readonly Thread _thread;
     private readonly GCHandle _self;
@@ -44,10 +45,11 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
     private bool? _endedWithError;
     private (long Width, long Height) _size = (16, 9);
 
-    private MpvFrameGrabber(MpvHandle mpv, Action<string>? log)
+    private MpvFrameGrabber(MpvHandle mpv, Action<string>? log, TimeSpan joinTimeout)
     {
         _mpv = mpv;
         _log = log;
+        _joinTimeout = joinTimeout;
         _self = GCHandle.Alloc(this);
         _thread = new Thread(Loop) { IsBackground = true, Name = "mpv previews" };
     }
@@ -58,7 +60,10 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
     /// <summary>For tests: the underlying handle.</summary>
     internal MpvHandle Handle => _mpv;
 
-    public static MpvFrameGrabber Create(Action<string>? log = null)
+    public static MpvFrameGrabber Create(Action<string>? log = null) => Create(log, DefaultJoinTimeout);
+
+    /// <param name="joinTimeout">How long <see cref="DisposeAsync"/> waits in all (tests shorten it).</param>
+    internal static MpvFrameGrabber Create(Action<string>? log, TimeSpan joinTimeout)
     {
         var mpv = MpvHandle.Create();
         MpvFrameGrabber? grabber = null;
@@ -67,7 +72,7 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
             foreach (var (name, value) in Options) mpv.SetOption(name, value);
             mpv.Initialize();
             mpv.RequestLogMessages("warn");
-            grabber = new MpvFrameGrabber(mpv, log);
+            grabber = new MpvFrameGrabber(mpv, log, joinTimeout);
             grabber.CreateRenderContext();
             grabber._thread.Start();
             return grabber;
@@ -126,11 +131,14 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
         IsHdr = false;
         _fileLoaded = false;
         _endedWithError = null;
+        Drain();
         DropPendingFrame();
+        _restarted = false;
         _mpv.Command("loadfile", Address(stream), "replace");
         WaitUntil(() => _fileLoaded || _endedWithError is not null, OpenTimeout, ct, "the stream to open");
         if (!_fileLoaded) throw new PlayerException("Couldn't open the stream for previews.");
-        WaitForFrame(ct);
+        // The load's own playback-restart too, not just a frame: left queued, the first grab would take it for its own.
+        WaitForRestartAndFrame(ct, "the first frame");
         if (_mpv.GetInt64("dwidth") is > 0 and var w && _mpv.GetInt64("dheight") is > 0 and var h) _size = (w, h);
         if (_mpv.GetString("video-params/gamma") is "pq" or "hlg")
         {
@@ -144,15 +152,13 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
     /// the video's aspect, even). The frame carries the asked position.</summary>
     public Task<VideoFrame> GrabAsync(TimeSpan position, int width, CancellationToken ct) => Enqueue(() =>
     {
+        // Nothing from an earlier load or seek may count for this one: a stale playback-restart would let the grab draw
+        // the previous position's frame.
+        Drain();
         DropPendingFrame();
         _restarted = false;
         _mpv.Command("seek", position.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture), "absolute+keyframes");
-        var framed = false;
-        WaitUntil(() =>
-        {
-            framed |= TakeFrame();
-            return _restarted && framed;
-        }, FrameTimeout, ct, $"a frame at {position}");
+        WaitForRestartAndFrame(ct, $"a frame at {position}");
         var height = Math.Max(2, (int)Math.Round(width * (double)_size.Height / _size.Width / 2) * 2);
         return Render(position, width, height);
     }, ct);
@@ -274,10 +280,20 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
         }
     }
 
-    private void WaitForFrame(CancellationToken ct)
+    /// <summary>Waits for mpv's playback-restart after a load or a seek. mpv sends it once the new frame has been shown,
+    /// and with this render API "shown" means drawn by us: every frame mpv offers meanwhile is drawn (and dropped), so
+    /// the frame that's current when the restart arrives is the new position's.</summary>
+    private void WaitForRestartAndFrame(CancellationToken ct, string what) =>
+        WaitUntil(() =>
+        {
+            if (TakeFrame()) Render(TimeSpan.Zero, 16, 16);
+            return _restarted;
+        }, FrameTimeout, ct, what);
+
+    /// <summary>Handles every event already queued, so a later wait sees only what happens after it starts.</summary>
+    private void Drain()
     {
-        var framed = false;
-        WaitUntil(() => framed |= TakeFrame(), FrameTimeout, ct, "the first frame");
+        while (Pump(0)) { }
     }
 
     private bool TakeFrame() =>
@@ -290,7 +306,7 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
     }
 
     /// <summary>Stops the worker (pending grabs fail with <see cref="ObjectDisposedException"/>), then frees the render
-    /// context and destroys mpv, all within 5 s; whatever is still running then finishes in the background.
+    /// context and destroys mpv, all within the join timeout (5 s by default); whatever is still running then finishes in the background.
     /// Idempotent.</summary>
     public async ValueTask DisposeAsync()
     {
@@ -299,7 +315,7 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
         _jobs.CompleteAdding();
         _mpv.Wakeup();
         var watch = Stopwatch.StartNew();
-        var joined = await Task.Run(() => _thread.Join(JoinTimeout)).ConfigureAwait(false);
+        var joined = await Task.Run(() => _thread.Join(_joinTimeout)).ConfigureAwait(false);
         while (_jobs.TryTake(out var job)) job.Abandon();
         // Freeing mpv (mpv_terminate_destroy) can be slow too, so it shares the same bound: whatever is left of it
         // after the join, or none when the worker is still running. Past the bound it finishes in the background.
@@ -308,7 +324,7 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
             if (!joined) _thread.Join();
             Destroy();
         });
-        var left = joined ? JoinTimeout - watch.Elapsed : TimeSpan.Zero;
+        var left = joined ? _joinTimeout - watch.Elapsed : TimeSpan.Zero;
         if (left <= TimeSpan.Zero) return;
         try
         {

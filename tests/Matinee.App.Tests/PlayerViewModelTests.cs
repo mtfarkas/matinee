@@ -908,19 +908,10 @@ public sealed class PlayerViewModelTests : IDisposable
         made = new SlotPreviews(vm, source, images);
         await vm.StartAsync(_player);
         Emit(s => s with { IsPaused = false });
-        if (saved.Length > 0) await Until(() => saved.All(slot => made.Service?.ImageFor(slot) is not null), "the saved slots");
+        if (saved.Length > 0) await Wait.Until(() => saved.All(slot => made.Service?.ImageFor(slot) is not null), "the saved slots");
         return made;
     }
 
-    private static async Task Until(Func<bool> condition, string what)
-    {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (!condition())
-        {
-            if (sw.Elapsed > TimeSpan.FromSeconds(10)) Assert.Fail($"Timed out waiting for {what}");
-            await Task.Delay(10);
-        }
-    }
 
     private static double FractionOf(int slot, double within = 0.5) => (slot + within) / Episode.Count;
 
@@ -943,9 +934,9 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Null(p.Vm.Preview);
         Assert.Equal("12:00", p.Vm.PreviewTime);
 
-        await Until(() => p.Source.Requested(72), "the hover grab");
+        await Wait.Until(() => p.Source.Requested(72), "the hover grab");
         p.Source.Complete(72);
-        await Until(() => p.Vm.Preview is not null, "the thumbnail");
+        await Wait.Until(() => p.Vm.Preview is not null, "the thumbnail");
         Assert.Equal(72, Assert.IsType<FakeImage>(p.Vm.Preview).Slot);
     }
 
@@ -954,17 +945,17 @@ public sealed class PlayerViewModelTests : IDisposable
     {
         var p = await WithSlots();
         p.Vm.OnSeekHover(FractionOf(72, 0.1));
-        await Until(() => p.Source.Requested(72), "the hover grab");
+        await Wait.Until(() => p.Source.Requested(72), "the hover grab");
         p.Source.Complete(72);
-        await Until(() => p.Vm.Preview is not null, "the thumbnail");
+        await Wait.Until(() => p.Vm.Preview is not null, "the thumbnail");
         var shown = p.Vm.Preview;
 
         p.Vm.OnSeekHover(FractionOf(72, 0.9)); // still slot 72
-        await Until(() => p.Source.Requested(71), "a neighbour grab");
+        await Wait.Until(() => p.Source.Requested(71), "a neighbour grab");
         p.Source.Complete(71);
-        await Until(() => p.Source.Requested(73), "the other neighbour");
+        await Wait.Until(() => p.Source.Requested(73), "the other neighbour");
         p.Source.Complete(73);
-        await Until(() => p.Service!.ImageFor(73) is not null, "the neighbours made");
+        await Wait.Until(() => p.Service!.ImageFor(73) is not null, "the neighbours made");
 
         Assert.Same(shown, p.Vm.Preview);
         Assert.Single(p.Images, i => i.Slot == 72);
@@ -988,11 +979,11 @@ public sealed class PlayerViewModelTests : IDisposable
     {
         var p = await WithSlots();
         p.Vm.OnSeekHover(FractionOf(73));
-        await Until(() => p.Source.Requested(73), "the first hover's grab");
+        await Wait.Until(() => p.Source.Requested(73), "the first hover's grab");
 
         p.Vm.OnSeekHover(FractionOf(72)); // the pointer moves on while 73 is being made
         p.Source.Complete(73);
-        await Until(() => p.Service!.ImageFor(73) is not null, "slot 73 made");
+        await Wait.Until(() => p.Service!.ImageFor(73) is not null, "slot 73 made");
 
         Assert.Null(p.Vm.Preview);
     }

@@ -37,7 +37,7 @@ public static class RemoteImage
         DecodeWidthProperty.Changed.AddClassHandler<Image>((image, _) => Refresh(image));
     }
 
-    /// <summary>Set once by the composition root.</summary>
+    /// <summary>Set once at app startup (App.OnFrameworkInitializationCompleted); null in tests unless one sets it.</summary>
     public static ImageLoader? Loader { get; set; }
 
     public static ImageRef? GetSource(Image image) => image.GetValue(SourceProperty);

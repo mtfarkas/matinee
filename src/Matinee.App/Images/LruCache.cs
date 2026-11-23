@@ -1,7 +1,8 @@
 namespace Matinee.App.Images;
 
-/// <summary>A thread-safe least-recently-used cache bounded by total cost (e.g. decoded pixel bytes).</summary>
-public sealed class LruCache<TKey, TValue>(long budget, Func<TValue, long> cost, bool disposeEvicted = true, Action<TValue>? onEvicted = null)
+/// <summary>A thread-safe least-recently-used cache bounded by total cost (e.g. decoded pixel bytes). It never disposes
+/// what it evicts: <paramref name="onEvicted"/> hands it back to the owner.</summary>
+public sealed class LruCache<TKey, TValue>(long budget, Func<TValue, long> cost, Action<TValue>? onEvicted = null)
     where TKey : notnull
 {
     private readonly Lock _gate = new();
@@ -50,10 +51,6 @@ public sealed class LruCache<TKey, TValue>(long budget, Func<TValue, long> cost,
                 evicted.Add(last.Value.Value);
             }
         }
-        foreach (var item in evicted)
-        {
-            onEvicted?.Invoke(item);
-            if (disposeEvicted) (item as IDisposable)?.Dispose();
-        }
+        foreach (var item in evicted) onEvicted?.Invoke(item);
     }
 }

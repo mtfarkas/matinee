@@ -269,11 +269,9 @@ public sealed class UninstallFlowTests : IDisposable
     /// Item 14: a subfolder swapped for a junction after the link check (the race a same-user program could win
     /// against the elevated helper) must not redirect the delete out of the install folder.
     /// </summary>
-    [Trait("Job", "Windows")]
-    [Fact]
+    [WindowsFact]
     public void ASubfolderSwappedForAJunctionAfterTheCheckDoesNotRedirectTheDelete()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var outside = Path.Combine(_root, "victim");
         Directory.CreateDirectory(outside);
         File.WriteAllText(Path.Combine(outside, "a.dll"), "not Matinee's");
@@ -292,11 +290,9 @@ public sealed class UninstallFlowTests : IDisposable
         Assert.Null(problem); // skipped like a file behind a link, not reported as left
     }
 
-    [Trait("Job", "Windows")]
-    [Fact]
+    [WindowsFact]
     public void ALinkedSubfolderIsNotDeletedThrough()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var outside = Path.Combine(_root, "victim");
         Directory.CreateDirectory(outside);
         File.WriteAllText(Path.Combine(outside, "a.dll"), "not Matinee's");
@@ -321,11 +317,9 @@ public sealed class UninstallFlowTests : IDisposable
     }
 
     /// <summary>A file another program holds open (sharing delete, as a scanner does) is gone at once, so its folder goes too.</summary>
-    [Trait("Job", "Windows")]
-    [Fact]
+    [WindowsFact]
     public void AFileHeldOpenWithDeleteSharingDoesNotKeepItsFolder()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var dll = Path.Combine(Install, "lib", "a.dll");
 
         string? problem;

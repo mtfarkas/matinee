@@ -75,7 +75,6 @@ public sealed class AppServices
         Launcher = new PlayerLauncher(Root, CreatePlayer);
         ImageLoader = new ImageLoader(() => Server, new DiskImageCache(Path.Combine(env.DataDirectory, "images"), Images),
             new DisplayTrackedCache<string, Bitmap>(48L * 1024 * 1024, b => (long)b.PixelSize.Width * b.PixelSize.Height * 4));
-        RemoteImage.Loader = ImageLoader;
         Updates = env.CreateUpdates?.Invoke(Log.Write);
         if (Updates is not null)
         {

@@ -14,7 +14,7 @@ public sealed class DisplayTrackedCache<TKey, TValue> where TKey : notnull where
     private readonly LruCache<TKey, TValue> _cache;
 
     public DisplayTrackedCache(long budget, Func<TValue, long> cost) =>
-        _cache = new LruCache<TKey, TValue>(budget, cost, disposeEvicted: false, onEvicted: OnEvicted);
+        _cache = new LruCache<TKey, TValue>(budget, cost, OnEvicted);
 
     public long TotalCost => _cache.TotalCost;
 

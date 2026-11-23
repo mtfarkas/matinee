@@ -147,7 +147,7 @@ public sealed class UpdateServiceTests : IDisposable
 
         service.Start();
         _time.Advance(TimeSpan.FromSeconds(10));
-        for (var i = 0; i < 100 && _logged.Count == 0; i++) await Task.Delay(50);
+        await Wait.Until(() => _logged.Count > 0, "the failure to be logged");
 
         Assert.False(offered);
         Assert.Equal("update", Assert.Single(_logged).Category);
@@ -340,11 +340,6 @@ public sealed class UpdateServiceTests : IDisposable
         }
     }
 
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        for (var i = 0; i < 200 && !condition(); i++) await Task.Delay(25);
-        Assert.True(condition(), "timed out");
-    }
 
     [Fact]
     public async Task CancelledDownloadLeavesNoStagedFiles()
@@ -359,7 +354,7 @@ public sealed class UpdateServiceTests : IDisposable
         await cancel.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
-        await WaitUntil(() => !Directory.Exists(Staged));
+        await Wait.Until(() => !Directory.Exists(Staged), "the staged files to be removed");
     }
 
     [Fact]
@@ -421,7 +416,7 @@ public sealed class UpdateServiceTests : IDisposable
         await cancelB.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => b);
 
-        await WaitUntil(() => !Directory.Exists(Staged));
+        await Wait.Until(() => !Directory.Exists(Staged), "the staged files to be removed");
         Assert.Equal(1, source.Downloads);
     }
 
@@ -441,7 +436,7 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => a));
         Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => b));
         Assert.Equal(1, source.Downloads);
-        await WaitUntil(() => !Directory.Exists(Staged));
+        await Wait.Until(() => !Directory.Exists(Staged), "the staged files to be removed");
     }
 
     [Fact]
