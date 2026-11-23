@@ -178,6 +178,76 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Equal("Show · S1 E2", vm.Title);
     }
 
+    // ---- Media keys and Windows' media controls ----
+
+    [Fact]
+    public async Task MediaNextTrackPlaysTheNextEpisode()
+    {
+        var vm = await Started();
+
+        Assert.True(vm.HandleKey(Key.MediaNextTrack, KeyModifiers.None));
+        await vm.PlayNextEpisodeCommand.ExecutionTask!;
+
+        Assert.Equal("Show · S1 E2", vm.Title);
+        Assert.Equal("ep2", vm.CurrentItem.Id);
+    }
+
+    [Fact]
+    public async Task PlayAndPauseFromWindowsAreNotToggles()
+    {
+        var vm = await Started();
+
+        vm.HandleMediaCommand(PlayerCommand.Pause);
+        Assert.True(vm.IsPaused);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        vm.HandleMediaCommand(PlayerCommand.Pause);
+        Assert.True(vm.IsPaused);
+        vm.HandleMediaCommand(PlayerCommand.Play);
+        Assert.False(vm.IsPaused);
+        vm.HandleMediaCommand(PlayerCommand.Play);
+        Assert.False(vm.IsPaused);
+    }
+
+    [Fact]
+    public async Task RestartSeeksToTheStart()
+    {
+        var vm = await Started();
+        Emit(s => s with { Position = TimeSpan.FromMinutes(5) });
+
+        Assert.True(vm.HandleKey(Key.MediaPreviousTrack, KeyModifiers.None));
+
+        Assert.Equal(TimeSpan.Zero, _player.Seeks[^1]);
+    }
+
+    [Fact]
+    public async Task StopClosesThePlayer()
+    {
+        var vm = await Started();
+        var closed = 0;
+        vm.Closed += () => closed++;
+        vm.IsFullscreen = true;
+
+        vm.HandleMediaCommand(PlayerCommand.Stop);
+        await vm.PendingClose!;
+
+        Assert.Equal(1, closed);
+    }
+
+    [Fact]
+    public async Task AMediaKeyThatAlsoReachesWindowsActsOnce()
+    {
+        var vm = await Started();
+
+        vm.HandleKey(Key.MediaPlayPause, KeyModifiers.None);
+        Assert.True(vm.IsPaused);
+        vm.HandleMediaCommand(PlayerCommand.Play); // Windows' copy of the same press
+        Assert.True(vm.IsPaused);
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        vm.HandleMediaCommand(PlayerCommand.Play);
+        Assert.False(vm.IsPaused);
+    }
+
     [Fact]
     public async Task ControlsHideAfterThreeSecondsWithoutPointerMovement()
     {

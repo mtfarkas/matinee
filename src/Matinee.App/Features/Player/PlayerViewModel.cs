@@ -28,6 +28,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     private readonly TimeProvider _time;
     private readonly Action<Action> _post;
     private readonly TimeSpan _seekStep;
+    private readonly MediaCommandGate _mediaGate;
 
     private IPlayer? _player;
     private PlaybackSession? _session;
@@ -49,6 +50,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _time = time;
         _post = post ?? UiContext.Capture().AsPost();
         _seekStep = TimeSpan.FromSeconds(Math.Max(1, settings.Load().SeekStepSeconds));
+        _mediaGate = new MediaCommandGate(time);
         Tracks.Picked += OnTrackPicked;
         SeekStepLabel = ((int)_seekStep.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
         ShowItem(request);
@@ -56,6 +58,9 @@ public sealed partial class PlayerViewModel : ObservableObject
     }
 
     private PlayRequest Current => _session?.Current ?? _request;
+
+    /// <summary>The item now playing (follows episode switches); Windows' media controls show it.</summary>
+    [ObservableProperty] public partial MediaItem CurrentItem { get; private set; }
 
     [ObservableProperty] public partial string Title { get; private set; } = "";
     [ObservableProperty] public partial string? Subtitle { get; private set; }
@@ -187,9 +192,26 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <returns>True when the key belongs to the player.</returns>
     public bool HandleKey(Key key, KeyModifiers modifiers)
     {
-        switch (PlayerKeys.Map(key, modifiers))
+        if (PlayerKeys.Map(key, modifiers) is not { } command) return false;
+        if (!PlayerKeys.IsMediaKey(key) || _mediaGate.Allow(command, MediaCommandSource.Keyboard)) Execute(command);
+        return true;
+    }
+
+    /// <summary>A command from Windows' media controls (media flyout, lock screen, headset, taskbar buttons).</summary>
+    public void HandleMediaCommand(PlayerCommand command)
+    {
+        if (_mediaGate.Allow(command, MediaCommandSource.System)) Execute(command);
+    }
+
+    private void Execute(PlayerCommand command)
+    {
+        switch (command)
         {
             case PlayerCommand.TogglePause: TogglePause(); break;
+            case PlayerCommand.Play: _player?.SetPaused(false); break;
+            case PlayerCommand.Pause: _player?.SetPaused(true); break;
+            case PlayerCommand.Restart: _player?.Seek(TimeSpan.Zero); break;
+            case PlayerCommand.Stop: PendingClose = CloseAsync(); break;
             case PlayerCommand.SeekBack: SeekBack(); break;
             case PlayerCommand.SeekForward: SeekForward(); break;
             case PlayerCommand.VolumeUp: _player?.SetVolume(Volume + VolumeStep); break;
@@ -205,9 +227,7 @@ public sealed partial class PlayerViewModel : ObservableObject
             case PlayerCommand.NextEpisode:
                 if (PlayNextEpisodeCommand.CanExecute(null)) PlayNextEpisodeCommand.Execute(null);
                 break;
-            default: return false;
         }
-        return true;
     }
 
     /// <summary>Esc: close an open menu, else leave fullscreen, else close the player.</summary>
@@ -650,6 +670,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     private void ShowItem(PlayRequest request)
     {
         var item = request.Item;
+        CurrentItem = item;
         IsEpisode = item.Kind == MediaItemKind.Episode;
         if (IsEpisode)
         {

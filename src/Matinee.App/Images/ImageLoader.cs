@@ -48,6 +48,29 @@ public sealed class ImageLoader(Func<IMediaServer?> server, DiskImageCache disk,
 
     public void Release(Bitmap bitmap) => memory.Release(bitmap);
 
+    /// <summary>The image's encoded bytes at a width bucket, through the disk cache (for Windows' media controls, which
+    /// decode it themselves). Null when there's no server or the download failed.</summary>
+    public async Task<byte[]?> GetBytesAsync(ImageRef image, int bucket, CancellationToken ct)
+    {
+        if (server() is not { } mediaServer) return null;
+        var key = KeyFor(image, bucket);
+        var uri = mediaServer.GetImageUri(image, bucket);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var path = await disk.GetFileAsync(uri, key, ct).ConfigureAwait(false);
+            if (path is null) return null;
+            try
+            {
+                return await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Evicted between the hit and the read: fetch it once more.
+            }
+        }
+        return null;
+    }
+
     /// <param name="missingThrows">When true, a file that's gone throws (the caller downloads it again); otherwise it
     /// decodes as null.</param>
     private static Bitmap? Decode(string path, int width, bool missingThrows)

@@ -17,6 +17,9 @@ public class PlayerKeysTests
     [InlineData(Key.F, PlayerCommand.ToggleFullscreen)]
     [InlineData(Key.F11, PlayerCommand.ToggleFullscreen)]
     [InlineData(Key.Escape, PlayerCommand.Escape)]
+    [InlineData(Key.MediaNextTrack, PlayerCommand.NextEpisode)]
+    [InlineData(Key.MediaStop, PlayerCommand.Stop)]
+    [InlineData(Key.MediaPreviousTrack, PlayerCommand.Restart)]
     public void KeysMapToCommands(Key key, PlayerCommand expected) => Assert.Equal(expected, PlayerKeys.Map(key, KeyModifiers.None));
 
     [Fact]
@@ -53,4 +56,13 @@ public class PlayerKeysTests
         Assert.Null(PlayerKeys.Map(Key.X, KeyModifiers.Control | KeyModifiers.Shift));
         Assert.Null(PlayerKeys.Map(Key.M, KeyModifiers.Control));
     }
+
+    [Theory]
+    [InlineData(Key.MediaPlayPause, true)]
+    [InlineData(Key.MediaNextTrack, true)]
+    [InlineData(Key.MediaPreviousTrack, true)]
+    [InlineData(Key.MediaStop, true)]
+    [InlineData(Key.Space, false)]
+    [InlineData(Key.N, false)]
+    public void MediaKeysAreKnown(Key key, bool expected) => Assert.Equal(expected, PlayerKeys.IsMediaKey(key));
 }

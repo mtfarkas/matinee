@@ -33,6 +33,30 @@ public sealed class ImageLoaderTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task GetBytesReturnsTheCachedFile()
+    {
+        var http = new PngServer();
+        var disk = new DiskImageCache(_dir.Path, new HttpClient(http));
+        var loader = new ImageLoader(() => new FakeMediaServer(), disk,
+            new DisplayTrackedCache<string, Bitmap>(10_000_000, b => b.PixelSize.Width * b.PixelSize.Height * 4L));
+        var image = new ImageRef("i1", ImageKind.Primary, "t1");
+
+        Assert.Equal(Png, await loader.GetBytesAsync(image, 480, CancellationToken.None));
+        Assert.Equal(Png, await loader.GetBytesAsync(image, 480, CancellationToken.None));
+        Assert.Equal(1, http.Requests);
+    }
+
+    [Fact]
+    public async Task GetBytesWithoutAServerIsNull()
+    {
+        var disk = new DiskImageCache(_dir.Path, new HttpClient(new PngServer()));
+        var loader = new ImageLoader(() => null, disk,
+            new DisplayTrackedCache<string, Bitmap>(10_000_000, b => b.PixelSize.Width * b.PixelSize.Height * 4L));
+
+        Assert.Null(await loader.GetBytesAsync(new ImageRef("i1", ImageKind.Primary, "t1"), 480, CancellationToken.None));
+    }
+
     [AvaloniaFact]
     public async Task EvictedFileIsDownloadedAgain()
     {
