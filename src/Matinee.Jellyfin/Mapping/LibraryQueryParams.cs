@@ -21,6 +21,12 @@ internal static class LibraryQueryParams
         var filters = new List<string>(2);
         if (query.UnwatchedOnly) filters.Add("IsUnplayed");
         if (query.FavoritesOnly) filters.Add("IsFavorite");
-        return filters.Count == 0 ? result : result + "&filters=" + string.Join(',', filters);
+        if (filters.Count > 0) result += "&filters=" + string.Join(',', filters);
+        // Jellyfin reads genres and ratings as pipe-separated lists (names may hold commas), years as comma-separated.
+        if (query.Genres.Count > 0) result += "&genres=" + Uri.EscapeDataString(string.Join('|', query.Genres));
+        if (query.OfficialRatings.Count > 0) result += "&officialRatings=" + Uri.EscapeDataString(string.Join('|', query.OfficialRatings));
+        if (query.Years is { } years) result += "&years=" + string.Join(',', years.Years);
+        if (query.NameLessThan is { } before) result += "&nameLessThan=" + Uri.EscapeDataString(before);
+        return result;
     }
 }

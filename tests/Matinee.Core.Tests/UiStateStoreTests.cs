@@ -36,6 +36,36 @@ public sealed class UiStateStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task FiltersRoundTripButNotTheJumpCount()
+    {
+        var query = Query with
+        {
+            Genres = ["Drama", "Sci-Fi & Fantasy"], OfficialRatings = ["PG-13"], Years = YearRange.Decade(1990), NameLessThan = "m",
+        };
+        await new UiStateStore(_dir).SaveQuery("lib-1", query);
+
+        Assert.Equal(query with { NameLessThan = null }, new UiStateStore(_dir).QueryFor("lib-1"));
+    }
+
+    [Fact]
+    public void FileWithoutFiltersReadsAsNoFilters()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(FilePath, """{"Window":null,"Queries":{"y":{"Sort":"Rating","Descending":true,"UnwatchedOnly":true,"FavoritesOnly":false}}}""");
+
+        Assert.Equal(new LibraryQuery(LibrarySort.Rating, true, true, false), new UiStateStore(_dir).QueryFor("y"));
+    }
+
+    [Fact]
+    public void HalfAYearRangeIsDropped()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(FilePath, """{"Window":null,"Queries":{"y":{"Sort":"Name","Descending":false,"UnwatchedOnly":false,"FavoritesOnly":false,"YearFrom":1990,"Genres":["Drama",null]}}}""");
+
+        Assert.Equal(LibraryQuery.Default with { Genres = ["Drama"] }, new UiStateStore(_dir).QueryFor("y"));
+    }
+
+    [Fact]
     public void SavingWindowKeepsQueries()
     {
         var store = new UiStateStore(_dir);

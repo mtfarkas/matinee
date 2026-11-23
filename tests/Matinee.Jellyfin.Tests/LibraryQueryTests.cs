@@ -30,13 +30,48 @@ public class LibraryQueryTests
     [Fact]
     public void FiltersCombine()
     {
-        Assert.EndsWith("&filters=IsUnplayed,IsFavorite",
+        Assert.Contains("&filters=IsUnplayed,IsFavorite",
             LibraryQueryParams.Build(LibraryKind.Movies, LibraryQuery.Default with { UnwatchedOnly = true, FavoritesOnly = true }));
-        Assert.EndsWith("&filters=IsUnplayed",
+        Assert.Contains("&filters=IsUnplayed",
             LibraryQueryParams.Build(LibraryKind.Movies, LibraryQuery.Default with { UnwatchedOnly = true }));
-        Assert.EndsWith("&filters=IsFavorite",
+        Assert.Contains("&filters=IsFavorite",
             LibraryQueryParams.Build(LibraryKind.Movies, LibraryQuery.Default with { FavoritesOnly = true }));
         Assert.DoesNotContain("filters", LibraryQueryParams.Build(LibraryKind.Movies, LibraryQuery.Default));
+    }
+
+    [Fact]
+    public void GenresAndRatingsArePipeJoinedAndEscaped()
+    {
+        var query = LibraryQuery.Default with { Genres = ["Sci-Fi & Fantasy", "Drama"], OfficialRatings = ["PG-13", "TV-MA"] };
+
+        var result = LibraryQueryParams.Build(LibraryKind.Movies, query);
+
+        Assert.Contains("&genres=Sci-Fi%20%26%20Fantasy%7CDrama", result);
+        Assert.Contains("&officialRatings=PG-13%7CTV-MA", result);
+    }
+
+    [Fact]
+    public void YearsListEveryYearInTheRange()
+    {
+        Assert.Contains("&years=1990,1991,1992,1993,1994,1995,1996,1997,1998,1999",
+            LibraryQueryParams.Build(LibraryKind.Movies, LibraryQuery.Default with { Years = YearRange.Decade(1990) }));
+        Assert.Contains("&years=2004", LibraryQueryParams.Build(LibraryKind.Movies, LibraryQuery.Default with { Years = YearRange.Single(2004) }));
+    }
+
+    [Fact]
+    public void NameLessThanIsPassed() =>
+        Assert.Contains("&nameLessThan=m",
+            LibraryQueryParams.Build(LibraryKind.Movies, LibraryQuery.Default with { NameLessThan = "m" }));
+
+    [Fact]
+    public void NoFilterParamsByDefault()
+    {
+        var result = LibraryQueryParams.Build(LibraryKind.Movies, LibraryQuery.Default);
+
+        Assert.DoesNotContain("genres", result);
+        Assert.DoesNotContain("officialRatings", result);
+        Assert.DoesNotContain("years", result);
+        Assert.DoesNotContain("nameLessThan", result);
     }
 
     [Theory]

@@ -52,6 +52,12 @@ public sealed class FakeMediaServer : IMediaServer
         Run(nameof(GetLibraryItemsAsync), $"{library.Id}, {startIndex}, {limit}", () => LibraryPage(library, query, startIndex, limit), ct);
     public Task<PagedResult<MediaItem>> GetCollectionItemsAsync(string collectionId, LibraryQuery query, int startIndex, int limit, CancellationToken ct) =>
         Run(nameof(GetCollectionItemsAsync), $"{collectionId}, {startIndex}, {limit}", () => CollectionPage(collectionId, query, startIndex, limit), ct);
+    public Func<LibraryQuery, int, int, PagedResult<MediaItem>> ItemsPage { get; set; } = (_, _, _) => new([], 0);
+    public Task<PagedResult<MediaItem>> GetItemsAsync(LibraryQuery query, int startIndex, int limit, CancellationToken ct) =>
+        Run(nameof(GetItemsAsync), $"{startIndex}, {limit}", () => ItemsPage(query, startIndex, limit), ct);
+    public Func<string?, LibraryFilterOptions> FilterOptions { get; set; } = _ => LibraryFilterOptions.Empty;
+    public Task<LibraryFilterOptions> GetFilterOptionsAsync(string? parentId, LibraryKind? kind, CancellationToken ct) =>
+        Run(nameof(GetFilterOptionsAsync), $"{parentId}, {kind}", () => FilterOptions(parentId), ct);
     public Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct) =>
         Run(nameof(GetEpisodesAsync), seriesId, () => Episodes(seriesId), ct);
     public Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct) =>

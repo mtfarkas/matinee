@@ -16,4 +16,5 @@ namespace Matinee.Jellyfin;
 [JsonSerializable(typeof(MediaSegmentsResultDto))]
 [JsonSerializable(typeof(PlaybackReportDto))]
 [JsonSerializable(typeof(TrickplayInfoDto))]
+[JsonSerializable(typeof(QueryFiltersDto))]
 internal sealed partial class JellyfinJsonContext : JsonSerializerContext;

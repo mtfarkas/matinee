@@ -33,11 +33,32 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
     public Task<PagedResult<MediaItem>> GetLibraryItemsAsync(MediaLibrary library, LibraryQuery query, int startIndex, int limit,
         CancellationToken ct)
     {
-        // Video: home-video ("Other") libraries. A collections library lists the collections themselves.
-        var types = library.Kind == LibraryKind.Collections ? "BoxSet" : "Movie,Series,Video";
         return GetPageAsync(
-            $"Items?userId={UserId}&parentId={Esc(library.Id)}&recursive=true&includeItemTypes={types}" +
+            $"Items?userId={UserId}&parentId={Esc(library.Id)}&recursive=true&includeItemTypes={LibraryTypes(library.Kind)}" +
             LibraryQueryParams.Build(library.Kind, query), startIndex, limit, ct);
+    }
+
+    /// <summary>Video: home-video ("Other") libraries. A collections library lists the collections themselves.</summary>
+    private static string LibraryTypes(LibraryKind kind) => kind == LibraryKind.Collections ? "BoxSet" : "Movie,Series,Video";
+
+    /// <summary>Movies and shows from every library (a genre's grid).</summary>
+    public Task<PagedResult<MediaItem>> GetItemsAsync(LibraryQuery query, int startIndex, int limit, CancellationToken ct) =>
+        GetPageAsync($"Items?userId={UserId}&recursive=true&includeItemTypes=Movie,Series" + LibraryQueryParams.Build(null, query),
+            startIndex, limit, ct);
+
+    /// <summary>The legacy <c>Items/Filters</c> endpoint: one small reply with names, ratings and years (the newer
+    /// <c>Filters2</c> adds ids Matinee doesn't use).</summary>
+    public async Task<LibraryFilterOptions> GetFilterOptionsAsync(string? parentId, LibraryKind? kind, CancellationToken ct)
+    {
+        var relative = $"Items/Filters?userId={UserId}";
+        if (parentId is not null) relative += $"&parentId={Esc(parentId)}";
+        if (kind is { } k) relative += $"&includeItemTypes={LibraryTypes(k)}";
+        else if (parentId is null) relative += "&includeItemTypes=Movie,Series";
+        var result = await GetAsync(relative, JellyfinJsonContext.Default.QueryFiltersDto, ct).ConfigureAwait(false);
+        return new LibraryFilterOptions(
+            (result.Genres ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).ToList(),
+            (result.OfficialRatings ?? []).Where(r => !string.IsNullOrWhiteSpace(r)).ToList(),
+            (result.Years ?? []).Where(y => y > 0).Distinct().OrderDescending().ToList());
     }
 
     /// <summary>A collection's direct members, whatever their type (movies and shows mixed).</summary>

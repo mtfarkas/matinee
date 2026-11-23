@@ -15,7 +15,9 @@ public sealed record UiState(WindowPlacement? Window, IReadOnlyDictionary<string
 /// that grid instead of losing the whole file.</summary>
 internal sealed record UiStateFile(WindowPlacement? Window, Dictionary<string, LibraryQueryFile>? Queries);
 
-internal sealed record LibraryQueryFile(string? Sort, bool Descending, bool UnwatchedOnly, bool FavoritesOnly);
+/// <summary>The filter fields are null in files written before filters existed.</summary>
+internal sealed record LibraryQueryFile(string? Sort, bool Descending, bool UnwatchedOnly, bool FavoritesOnly,
+    List<string?>? Genres = null, List<string?>? OfficialRatings = null, int? YearFrom = null, int? YearTo = null);
 
 /// <summary>
 /// <c>ui-state.json</c> in the data directory. Reads are lenient (missing or corrupt = empty); a write that fails is
@@ -122,8 +124,18 @@ public sealed class UiStateStore(string dataDirectory)
 
     private static LibraryQuery ToQuery(LibraryQueryFile file) => new(
         Enum.TryParse<LibrarySort>(file.Sort, ignoreCase: false, out var sort) && Enum.IsDefined(sort) ? sort : LibrarySort.Name,
-        file.Descending, file.UnwatchedOnly, file.FavoritesOnly);
+        file.Descending, file.UnwatchedOnly, file.FavoritesOnly)
+    {
+        Genres = Names(file.Genres),
+        OfficialRatings = Names(file.OfficialRatings),
+        Years = file is { YearFrom: { } from, YearTo: { } to } && from <= to ? new YearRange(from, to) : null,
+    };
+
+    private static List<string> Names(List<string?>? names) =>
+        (names ?? []).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!).Distinct().ToList();
 
     private static LibraryQueryFile ToFile(LibraryQuery query) =>
-        new(query.Sort.ToString(), query.Descending, query.UnwatchedOnly, query.FavoritesOnly);
+        new(query.Sort.ToString(), query.Descending, query.UnwatchedOnly, query.FavoritesOnly,
+            query.Genres.Count == 0 ? null : [.. query.Genres], query.OfficialRatings.Count == 0 ? null : [.. query.OfficialRatings],
+            query.Years?.From, query.Years?.To);
 }
