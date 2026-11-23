@@ -24,6 +24,18 @@
               <TextBlock Foreground="{DynamicResource OnAccentBrush}" Text="Continue" />
             </StackPanel>
           </Button>
+          <Button Command="{Binding PlayAllCommand}" ToolTip.Tip="Play every episode in order">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Classes="toolbar" Data="{StaticResource IconPlay}" />
+              <TextBlock Text="Play all" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Command="{Binding ShuffleCommand}" ToolTip.Tip="Play every episode in a random order">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Classes="toolbar" Data="{StaticResource IconShuffle}" />
+              <TextBlock Text="Shuffle" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <shell:ItemToggles DataContext="{Binding UserState}" />
         </StackPanel>
 

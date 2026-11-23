@@ -1,7 +1,8 @@
 # Library browsing (issue #35) — deferred
 
-**Open:** 1 follow-up (#34 genre links), 6 manual checks against a real server, 4 minors. Spec:
-`docs/superpowers/specs/2026-11-23-library-browsing-design.md`.
+**Open:** 1 follow-up (#34 genre links), 11 manual checks against a real server, 8 minors. Spec:
+`docs/superpowers/specs/2026-11-23-library-browsing-design.md`. Items 7–11 and minors 5–8 come from the second PR
+(play queue and bulk watched).
 
 ## Follow-ups
 
@@ -26,6 +27,19 @@
 5. **A–Z with filters.** With Unwatched on and a genre ticked, the jump still lands on the right row.
 6. **Remembered.** Restart the app: each library's filters are still set, the Filter button shows the count, and
    "Clear filters" empties them in one reload.
+7. **Play all on a show.** Starts at S1E1 (resuming it if half-watched), and autoplay goes on in aired order across
+   seasons, with placed specials where they aired. Shift+N, the player's next button, the media flyout's "next" and
+   a headset's next button all go to the next queued episode.
+8. **Shuffle.** On a season and on a show: episodes come in a random order and autoplay keeps following it. Open the
+   player's episode menu and pick an episode: the shuffle continues from that episode's place in it. Pick one from
+   a season you didn't shuffle (on a season shuffle): the shuffle is dropped and aired order resumes.
+9. **Collection Play all / Shuffle.** On a collection with movies and a show: movies play one after another, the
+   show's episodes play in order in its place, and the collection's sort and Unwatched/Favorites/genre filters
+   decide what's in the list. Check the wait before the first item starts on a big collection.
+10. **Mark watched up to here.** Right-click S2E3 on its season page, choose it: S1 and S2E1–E3 turn watched on the
+    server (check in the web app), Continue moves to S2E4, and going back to the show page shows season 1 watched.
+11. **Reports.** After a queued switch, the server's "Now playing" (Dashboard) shows the new item and the old one
+    is marked as stopped where you left it.
 
 ## Minors
 
@@ -40,3 +54,18 @@
 4. **Genre grids share year and rating filters.** All genre grids remember one sort and one year/rating choice (state
    key `"genre"`); the genre itself is always the one clicked. If per-genre memory is wanted, key by
    `"genre:" + name`.
+5. **Up-next title in a mixed queue.** `PlayerViewModel` builds `UpNextTitle` with `Labels.CodeAndName`, so an
+   episode of another show in a collection queue shows "S1 E1 · Title" without the show's name, and the next button's
+   tooltip still says "next episode" when the next item is a movie (`src/Matinee.App/Features/Player/`). Fix: include
+   the series name when it differs from the current item's, and say "Next" for movies.
+6. **No "previous" in a queue.** The media previous key still restarts the current video (as before). A real
+   previous would need `PlayQueue.Before` and a back-navigation command in `PlaybackSession`.
+7. **Collection queue is built before playing.** `LibraryViewModel.QueueItemsAsync` pages the whole list (100 at a
+   time) and fetches every show's episodes before the first item starts, with no progress shown. Fine for normal
+   collections; a 50-show collection on a Pi could take several seconds. Fix idea: start the first item as soon as
+   it's known and fill the queue in the background.
+8. **Mark watched up to here is one request per episode.** Jellyfin has no batch "played" call, so marking S5E10 on
+   a long show sends dozens of requests one after another (`UserDataHub.SetPlayedAsync(IReadOnlyList<MediaItem>, …)`).
+   The UI updates at once; a failure part-way puts back only what wasn't done. The series page underneath now
+   reloads when you come back after any watched change (`SeriesViewModel.OnRevealed`), which also refreshes the
+   episode list it shares with season pages. There's no "Mark unwatched from here"; add it if asked.

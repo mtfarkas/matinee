@@ -6,6 +6,7 @@ using Matinee.App.Features.Shell;
 using Matinee.App.Formatting;
 using Matinee.Core;
 using Matinee.Core.Episodes;
+using Matinee.Core.Playback;
 
 namespace Matinee.App.Features.Series;
 
@@ -28,9 +29,36 @@ public sealed partial class SeasonViewModel(
     protected override void OnUserDataChanged(Core.UserData.UserDataChange change)
     {
         UserState.Apply(change);
-        if (change.ItemId != Season.Id || change.Played is not { } played) return;
-        foreach (var card in Episodes) card.Apply(new Core.UserData.UserDataChange(card.Item.Id, played, null));
+        if (change.Played is not { } played) return;
+        _playedNow[change.ItemId] = played;
+        if (change.ItemId == Season.Id)
+            foreach (var card in Episodes)
+            {
+                card.Apply(new Core.UserData.UserDataChange(card.Item.Id, played, null));
+                _playedNow[card.Item.Id] = played;
+            }
+        else if (Episodes.All(c => c.Item.Id != change.ItemId)) return;
         NextToWatch = Episodes.FirstOrDefault(c => !c.Played)?.Item;
+    }
+
+    /// <summary>Watched changes since the episodes were loaded, by item (episodes of other seasons have no card).</summary>
+    private readonly Dictionary<string, bool> _playedNow = [];
+
+    /// <summary>"Mark watched up to here": this episode and every one before it in aired order, earlier seasons
+    /// included (specials not placed in a season are left out, as autoplay does). In the Specials season it's the
+    /// specials before it. Episodes already watched aren't sent again.</summary>
+    private Task MarkWatchedUpToAsync(MediaItem episode)
+    {
+        var all = _loadedEpisodes ?? [];
+        var order = Season.SeasonNumber == AiredOrder.SpecialsSeason
+            ? AiredOrder.Season(all, AiredOrder.SpecialsSeason)
+            : PlayQueue.Series(all, shuffle: false).Items.ToList();
+        var index = order.FindIndex(e => e.Id == episode.Id);
+        if (index < 0) return Task.CompletedTask;
+        var unwatched = order.Take(index + 1)
+            .Select(e => _playedNow.TryGetValue(e.Id, out var played) ? e with { Played = played } : e)
+            .Where(e => !e.Played).ToList();
+        return unwatched.Count == 0 ? Task.CompletedTask : UserDataCommands.SetPlayedAsync(Context, unwatched, true);
     }
 
     public string SeriesName => series?.Name ?? Season.SeriesName ?? "";
@@ -119,13 +147,15 @@ public sealed partial class SeasonViewModel(
         var allEpisodes = await seriesEpisodes(ct);
         if (generation != _generation) return; // a newer load has taken over
         _loadedEpisodes = allEpisodes;
+        _playedNow.Clear(); // the server's list is fresh
         var episodes = AiredOrder.Season(allEpisodes, Season.SeasonNumber);
 
         Episodes.Clear();
         foreach (var episode in episodes)
         {
             Episodes.Add(new MediaCardViewModel(episode, CardShape.Landscape, shell, Labels.TimeLeft(episode),
-                AiredOrder.IsPlacedIn(episode, Season.SeasonNumber) ? Labels.SpecialAndName(episode) : Labels.NumberAndName(episode)));
+                AiredOrder.IsPlacedIn(episode, Season.SeasonNumber) ? Labels.SpecialAndName(episode) : Labels.NumberAndName(episode),
+                markWatchedUpToHere: () => MarkWatchedUpToAsync(episode)));
         }
         NextToWatch = episodes.FirstOrDefault(e => !e.Played);
         HasNoEpisodes = episodes.Count == 0;
@@ -176,6 +206,13 @@ public sealed partial class SeasonViewModel(
         CurrentSeasonIndex = null;
         HasSiblingSeasons = false;
     }
+
+    /// <summary>This season's episodes as the page lists them, from the first.</summary>
+    [RelayCommand]
+    private Task PlayAllAsync() => shell.PlayQueueAsync(async ct => PlayQueue.Season(await seriesEpisodes(ct), Season.SeasonNumber, shuffle: false));
+
+    [RelayCommand]
+    private Task ShuffleAsync() => shell.PlayQueueAsync(async ct => PlayQueue.Season(await seriesEpisodes(ct), Season.SeasonNumber, shuffle: true));
 
     [RelayCommand(CanExecute = nameof(HasNextToWatch))]
     private Task ContinueAsync() => NextToWatch is { } next ? shell.PlayAsync(next) : Task.CompletedTask;

@@ -319,6 +319,47 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         QueryChanged();
     }
 
+    // ---- Play all / Shuffle (collections) ----
+
+    private const int QueuePageSize = 100;
+
+    /// <summary>A collection's page plays its members; a library has too much in it for one queue.</summary>
+    public bool CanPlayAll => Collection is not null;
+
+    /// <summary>The grid's list as it's sorted and filtered now, each show expanded into its episodes in aired order.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private Task PlayAllAsync() => _shell.PlayQueueAsync(async ct => Core.Playback.PlayQueue.Of(await QueueItemsAsync(ct), shuffle: false));
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private Task ShuffleAsync() => _shell.PlayQueueAsync(async ct => Core.Playback.PlayQueue.Of(await QueueItemsAsync(ct), shuffle: true));
+
+    private async Task<List<MediaItem>> QueueItemsAsync(CancellationToken ct)
+    {
+        var query = Query;
+        var members = new List<MediaItem>();
+        for (var start = 0; ; start += QueuePageSize)
+        {
+            var page = await _fetch(query, start, QueuePageSize, ct);
+            members.AddRange(page.Items);
+            if (page.Items.Count == 0 || members.Count >= page.TotalCount) break;
+        }
+        var items = new List<MediaItem>();
+        foreach (var member in members)
+        {
+            switch (member.Kind)
+            {
+                case MediaItemKind.Series:
+                    items.AddRange(Core.Playback.PlayQueue.Series(await Server.GetEpisodesAsync(member.Id, ct), shuffle: false).Items);
+                    break;
+                case MediaItemKind.Movie or MediaItemKind.Episode or MediaItemKind.Other:
+                    items.Add(member);
+                    break;
+                // Seasons and nested collections are skipped: rare in a collection, and their pages have their own buttons.
+            }
+        }
+        return items;
+    }
+
     // ---- A–Z ----
 
     /// <summary>The jump bar: "#" (digits and symbols) and A–Z.</summary>

@@ -21,6 +21,26 @@ public sealed class UserDataHub(IMediaServer server)
         new UserDataChange(item.Id, played, null), new UserDataChange(item.Id, item.Played, null),
         () => server.SetPlayedAsync(item.Id, played, CancellationToken.None));
 
+    /// <summary>Marks several items ("Mark watched up to here"): all are announced at once, then the server is called
+    /// one item at a time (no batch endpoint, and a small server shouldn't get them all at once). If a call fails, that
+    /// item and the ones after it are put back and the error rethrown; the ones before it stay done.</summary>
+    public async Task SetPlayedAsync(IReadOnlyList<MediaItem> items, bool played)
+    {
+        foreach (var item in items) Announce(new UserDataChange(item.Id, played, null));
+        for (var i = 0; i < items.Count; i++)
+        {
+            try
+            {
+                await server.SetPlayedAsync(items[i].Id, played, CancellationToken.None);
+            }
+            catch
+            {
+                for (var j = i; j < items.Count; j++) Announce(new UserDataChange(items[j].Id, items[j].Played, null));
+                throw;
+            }
+        }
+    }
+
     public Task SetFavoriteAsync(MediaItem item, bool favorite) => ApplyAsync(
         new UserDataChange(item.Id, null, favorite), new UserDataChange(item.Id, null, item.IsFavorite),
         () => server.SetFavoriteAsync(item.Id, favorite, CancellationToken.None));

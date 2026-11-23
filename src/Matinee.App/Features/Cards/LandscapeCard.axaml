@@ -12,6 +12,8 @@
       <ContextMenu>
         <MenuItem Header="{Binding WatchedLabel}" Command="{Binding ToggleWatchedCommand}" IsVisible="{Binding CanMarkWatched}" />
         <MenuItem Header="{Binding FavoriteLabel}" Command="{Binding ToggleFavoriteCommand}" />
+        <MenuItem Header="Mark watched up to here" Command="{Binding MarkWatchedUpToHereCommand}"
+                  IsVisible="{Binding CanMarkWatchedUpToHere}" />
       </ContextMenu>
     </Button.ContextMenu>
     <StackPanel Spacing="8">

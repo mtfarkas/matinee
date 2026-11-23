@@ -54,8 +54,21 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void OpenCollection(MediaItem collection) => shell.Open(collection);
 
+    private long _loadedAt = -1;
+
+    /// <summary>Back from a season page where episodes were marked (one by one, or "up to here"): the seasons' watched
+    /// ticks and the shared episode list are stale, so after any watched or favorite change since the last load,
+    /// coming back reloads both.</summary>
+    protected internal override void OnRevealed()
+    {
+        if (_loadedAt < 0 || Context.UserData.Version == _loadedAt) return;
+        _episodes = null;
+        RetryCommand.Execute(null);
+    }
+
     protected override async Task LoadAsync(CancellationToken ct)
     {
+        _loadedAt = Context.UserData.Version; // a change while loading still counts as unseen
         var detailsFetch = Server.GetItemDetailsAsync(Series.Id, ct);
         var seasonsFetch = Server.GetSeasonsAsync(Series.Id, ct);
         await Task.WhenAll(detailsFetch, seasonsFetch); // both observed, whichever fails
@@ -81,6 +94,13 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
             _episodes = cached = Server.GetEpisodesAsync(Series.Id, Lifetime);
         return cached.WaitAsync(ct);
     }
+
+    /// <summary>Every episode in aired order, from the first.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private Task PlayAllAsync() => shell.PlayQueueAsync(async ct => Core.Playback.PlayQueue.Series(await GetEpisodesAsync(ct), shuffle: false));
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private Task ShuffleAsync() => shell.PlayQueueAsync(async ct => Core.Playback.PlayQueue.Series(await GetEpisodesAsync(ct), shuffle: true));
 
     void ICardActions.Open(MediaItem item)
     {
