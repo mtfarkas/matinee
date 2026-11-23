@@ -23,6 +23,7 @@ public class PublishLayoutTests
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                CreateNoWindow = true, // From a runner without a console (an IDE), dotnet would otherwise flash one up.
             };
             using var process = Process.Start(psi)!;
             var log = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();

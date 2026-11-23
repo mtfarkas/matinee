@@ -94,7 +94,7 @@ internal static unsafe partial class Native
     // ShellExecuteEx (WindowsElevation).
     public const uint SEE_MASK_NOCLOSEPROCESS = 0x00000040, SEE_MASK_NOASYNC = 0x00000100,
         SEE_MASK_FLAG_NO_UI = 0x00000400, SEE_MASK_NOZONECHECKS = 0x00800000;
-    public const int SW_SHOWNORMAL = 1;
+    public const int SW_HIDE = 0, SW_SHOWNORMAL = 1;
     public const uint INFINITE = 0xFFFFFFFF;
 
     /// <summary><c>SHELLEXECUTEINFOW</c> (112 bytes on x64).</summary>
