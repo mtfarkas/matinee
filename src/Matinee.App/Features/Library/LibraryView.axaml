@@ -23,6 +23,60 @@
         </ToggleButton>
         <ToggleButton Classes="quiet" Content="Unwatched" IsChecked="{Binding UnwatchedOnly}" />
         <ToggleButton Classes="quiet" Content="Favorites" IsChecked="{Binding FavoritesOnly}" />
+        <!-- Genre, year and rating, chosen in a flyout; each change reloads the grid. -->
+        <Button x:Name="FilterButton" Classes="quiet" Classes.on="{Binding HasFilters}" ToolTip.Tip="Filter by genre, year or rating">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Path Classes="toolbar" Data="{StaticResource IconFilter}" />
+            <TextBlock Text="Filter" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding FilterCount}" IsVisible="{Binding HasFilters}" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <StackPanel Spacing="12" Margin="4">
+                <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="24">
+                  <StackPanel Grid.Column="0" Spacing="6" MinWidth="160">
+                    <TextBlock Classes="muted" Text="Genre" />
+                    <TextBlock Classes="muted" Text="None in this library." IsVisible="{Binding !HasGenreChoices}" />
+                    <ScrollViewer MaxHeight="360">
+                      <ItemsControl ItemsSource="{Binding GenreChoices}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:FilterChoice">
+                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="6" MinWidth="120" IsVisible="{Binding HasYearChoices}">
+                    <TextBlock Classes="muted" Text="Year" />
+                    <ListBox ItemsSource="{Binding YearChoices}" SelectedItem="{Binding SelectedYearChoice}" MaxHeight="360"
+                             Background="Transparent">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:YearChoice">
+                          <TextBlock Text="{Binding Label}" Margin="{Binding IsYear, Converter={x:Static lib:LibraryView.YearIndent}}" />
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="6" MinWidth="100" IsVisible="{Binding HasRatingChoices}">
+                    <TextBlock Classes="muted" Text="Rating" />
+                    <ScrollViewer MaxHeight="360">
+                      <ItemsControl ItemsSource="{Binding RatingChoices}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:FilterChoice">
+                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                  </StackPanel>
+                </Grid>
+                <Button HorizontalAlignment="Right" Content="Clear filters" Command="{Binding ClearFiltersCommand}"
+                        IsEnabled="{Binding HasFilters}" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
       </StackPanel>
       <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
         <TextBlock Classes="display" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -35,7 +89,7 @@
 
     <!-- Rows are virtualized: only the visible ones (plus a small buffer) exist as controls. -->
     <ScrollViewer Grid.Row="1" x:Name="Scroller" HorizontalScrollBarVisibility="Disabled">
-      <ItemsControl ItemsSource="{Binding Rows}" Margin="40,0,40,40">
+      <ItemsControl x:Name="RowsList" ItemsSource="{Binding Rows}" Margin="40,0,40,40">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
@@ -44,6 +98,24 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </ScrollViewer>
+
+    <!-- Aâ€“Z on name-sorted grids, in the right margin beside the cards. -->
+    <ItemsControl Grid.Row="1" ItemsSource="{x:Static vm:LibraryViewModel.Letters}" HorizontalAlignment="Right"
+                  VerticalAlignment="Center" Margin="0,0,8,0">
+      <ItemsControl.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="ShowsJumpBar" />
+          <Binding Path="!IsEmpty" />
+        </MultiBinding>
+      </ItemsControl.IsVisible>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <Button Classes="jump" Content="{Binding}" ToolTip.Tip="{Binding StringFormat='Jump to {0}'}"
+                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).JumpToCommand}"
+                  CommandParameter="{Binding}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
 
     <TextBlock Grid.Row="1" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                Text="{Binding EmptyMessage}" IsVisible="{Binding IsEmpty}" />

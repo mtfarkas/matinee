@@ -9,6 +9,11 @@ public interface IMediaServer
     Task<IReadOnlyList<MediaItem>> GetLatestAsync(string libraryId, int limit, CancellationToken ct);
     Task<PagedResult<MediaItem>> GetLibraryItemsAsync(MediaLibrary library, LibraryQuery query, int startIndex, int limit, CancellationToken ct);
     Task<PagedResult<MediaItem>> GetCollectionItemsAsync(string collectionId, LibraryQuery query, int startIndex, int limit, CancellationToken ct);
+    /// <summary>Movies and shows from every library, sorted and filtered by <paramref name="query"/> (a genre's grid).</summary>
+    Task<PagedResult<MediaItem>> GetItemsAsync(LibraryQuery query, int startIndex, int limit, CancellationToken ct);
+    /// <summary>The genres, ratings and years under <paramref name="parentId"/> (a library with its
+    /// <paramref name="kind"/>, or a collection with none), or across every library when both are null.</summary>
+    Task<LibraryFilterOptions> GetFilterOptionsAsync(string? parentId, LibraryKind? kind, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct);
     Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct);

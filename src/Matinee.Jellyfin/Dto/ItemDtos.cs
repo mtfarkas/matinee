@@ -47,3 +47,6 @@ internal sealed record TrickplayInfoDto(int Width, int Height, int TileWidth, in
 internal sealed record UserItemDataDto(long PlaybackPositionTicks, bool Played, bool IsFavorite = false);
 
 internal sealed record ItemsResultDto(IReadOnlyList<ItemDto>? Items, int TotalRecordCount);
+
+/// <summary>The legacy <c>Items/Filters</c> reply: the values a parent's items have.</summary>
+internal sealed record QueryFiltersDto(IReadOnlyList<string>? Genres, IReadOnlyList<string>? OfficialRatings, IReadOnlyList<int>? Years);
