@@ -239,12 +239,28 @@ public sealed partial class ShellViewModel : ObservableObject, IBackNavigable, I
     public Task SetFavoriteAsync(MediaItem item, bool favorite) => UserDataCommands.SetFavoriteAsync(_context, item, favorite);
 
     /// <summary>Play straight from a card: the series' remembered tracks, resuming where the server says.</summary>
-    public Task PlayAsync(MediaItem item) => _context.Guard.RunAsync(async () =>
+    public Task PlayAsync(MediaItem item) => LaunchAsync(async () =>
+        await _context.Planner.PlanAsync(item, ResumeChoice.Resume, CancellationToken.None));
+
+    /// <summary>"Play all" or "Shuffle": builds the queue (which may fetch episodes or a collection's members), then
+    /// plays its first item like a card play, with the queue attached so next and autoplay follow it.</summary>
+    public Task PlayQueueAsync(Func<CancellationToken, Task<PlayQueue>> build) => LaunchAsync(async () =>
+    {
+        var queue = await build(CancellationToken.None);
+        if (queue.First is not { } first)
+        {
+            _context.Notify("Nothing to play here.");
+            return null;
+        }
+        var request = await _context.Planner.PlanAsync(first, ResumeChoice.Resume, CancellationToken.None);
+        return request with { Queue = queue };
+    });
+
+    private Task LaunchAsync(Func<Task<PlayRequest?>> plan) => _context.Guard.RunAsync(async () =>
     {
         try
         {
-            var request = await _context.Planner.PlanAsync(item, ResumeChoice.Resume, CancellationToken.None);
-            await _context.Launcher.LaunchAsync(request, CancellationToken.None);
+            if (await plan() is { } request) await _context.Launcher.LaunchAsync(request, CancellationToken.None);
         }
         catch (Exception e) when (ServerErrors.IsUnreachable(e))
         {

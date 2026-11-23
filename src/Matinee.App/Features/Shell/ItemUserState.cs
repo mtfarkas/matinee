@@ -15,6 +15,23 @@ public static class UserDataCommands
     public static Task SetFavoriteAsync(ShellContext context, MediaItem item, bool favorite) =>
         RunAsync(context, item, () => context.UserData.SetFavoriteAsync(item, favorite));
 
+    /// <summary>Several items at once (the hub calls the server one by one and puts back what it couldn't do).</summary>
+    public static Task SetPlayedAsync(ShellContext context, IReadOnlyList<MediaItem> items, bool played) => context.Guard.RunAsync(async () =>
+    {
+        try
+        {
+            await context.UserData.SetPlayedAsync(items, played);
+        }
+        catch (Exception e) when (ServerErrors.IsUnreachable(e))
+        {
+            context.Notify($"Can't reach {context.ServerName}.");
+        }
+        catch (Exception e) when (e is not Jellyfin.AuthExpiredException)
+        {
+            context.Notify(played ? "Couldn't mark those episodes watched." : "Couldn't mark those episodes unwatched.");
+        }
+    });
+
     private static Task RunAsync(ShellContext context, MediaItem item, Func<Task> update) => context.Guard.RunAsync(async () =>
     {
         try

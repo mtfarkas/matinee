@@ -157,6 +157,30 @@ public sealed class PlayerViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task MediaNextFollowsAPlayAllQueue()
+    {
+        var film2 = Movie() with { Id = "movie2", Name = "Film 2" };
+        var queue = PlayQueue.Of([S2E1, Movie(), film2], shuffle: false);
+        var request = new PlayRequest(S2E1, Source(S2E1.Id), new TrackSelection(1, 3), TimeSpan.Zero) { Queue = queue };
+        var vm = new PlayerViewModel(request,
+            p => new PlaybackSession(p, _server, new PlaybackPlanner(_server, _memory, () => AppSettings.Default.DefaultTracks),
+                _memory, _settings.Load, _time, a => a()),
+            _settings, _time, a => a());
+        await vm.StartAsync(_player);
+        Assert.True(vm.HasNextEpisode); // the last episode of the show, but not of the queue
+
+        vm.HandleMediaCommand(PlayerCommand.NextEpisode);
+        await vm.PlayNextEpisodeCommand.ExecutionTask!;
+
+        Assert.Equal("Film", vm.Title);
+        Assert.True(vm.HasNextEpisode);
+        _time.Advance(TimeSpan.FromSeconds(1)); // past the media-command gate
+        await vm.PlayNextEpisodeCommand.ExecuteAsync(null);
+        Assert.Equal("Film 2", vm.Title);
+        Assert.False(vm.HasNextEpisode);
+    }
+
+    [Fact]
     public async Task NoNextEpisodeOnLastOrMovie()
     {
         foreach (var item in new[] { S2E1, Movie() })

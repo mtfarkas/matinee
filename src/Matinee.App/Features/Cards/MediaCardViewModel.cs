@@ -27,9 +27,13 @@ public sealed partial class MediaCardViewModel : ObservableObject
 {
     private readonly ICardActions _actions;
 
+    private readonly Func<Task>? _markWatchedUpToHere;
+
+    /// <param name="markWatchedUpToHere">An episode on its season page: marks it and every episode before it.</param>
     public MediaCardViewModel(MediaItem item, CardShape shape, ICardActions actions, string? subtitle = null, string? title = null,
-        bool isCurrent = false)
+        bool isCurrent = false, Func<Task>? markWatchedUpToHere = null)
     {
+        _markWatchedUpToHere = markWatchedUpToHere;
         Item = item;
         IsCurrent = isCurrent;
         Shape = shape;
@@ -102,4 +106,9 @@ public sealed partial class MediaCardViewModel : ObservableObject
 
     [RelayCommand]
     private Task ToggleFavoriteAsync() => _actions.SetFavoriteAsync(Shown, !IsFavorite);
+
+    public bool CanMarkWatchedUpToHere => _markWatchedUpToHere is not null;
+
+    [RelayCommand]
+    private Task MarkWatchedUpToHereAsync() => _markWatchedUpToHere?.Invoke() ?? Task.CompletedTask;
 }

@@ -84,6 +84,21 @@
         <shell:ItemToggles DataContext="{Binding UserState}" VerticalAlignment="Center"
                            IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).UserState,
                                        Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <!-- A collection plays as a queue: its list as sorted and filtered, shows expanded into their episodes. -->
+        <Button Classes="quiet" Command="{Binding PlayAllCommand}" IsVisible="{Binding CanPlayAll}" VerticalAlignment="Center"
+                ToolTip.Tip="Play everything in this list, in order">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Path Classes="toolbar" Data="{StaticResource IconPlay}" />
+            <TextBlock Text="Play all" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="quiet" Command="{Binding ShuffleCommand}" IsVisible="{Binding CanPlayAll}" VerticalAlignment="Center"
+                ToolTip.Tip="Play everything in this list in a random order">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Path Classes="toolbar" Data="{StaticResource IconShuffle}" />
+            <TextBlock Text="Shuffle" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
       </StackPanel>
     </DockPanel>
 

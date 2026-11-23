@@ -101,6 +101,7 @@ public sealed class PlaybackSession
     public async Task StartAsync(PlayRequest request, CancellationToken ct)
     {
         _ended = false;
+        if (request.Queue is not null) Queue = request.Queue;
         Current = request;
         Tracks = request.Tracks;
         Segments = [];
@@ -288,7 +289,7 @@ public sealed class PlaybackSession
 
         var episodes = _episodes is null ? [] : await _episodes;
         if (Superseded(generation)) return;
-        var next = NextEpisodeResolver.Next(episodes, Current.Item.Id);
+        var next = NextAfterCurrent(episodes);
         if (next is null)
         {
             Finished?.Invoke();
@@ -325,7 +326,17 @@ public sealed class PlaybackSession
 
     /// <summary>The episode after the current one, at any point (the one autoplay would pick). Null for movies, the
     /// last episode, or while the episode list hasn't loaded.</summary>
-    public MediaItem? NextEpisode => NextEpisodeResolver.Next(Episodes, Current.Item.Id);
+    public MediaItem? NextEpisode => NextAfterCurrent(Episodes);
+
+    /// <summary>The "Play all" or "Shuffle" being played, if any. Kept across switches; dropped when the user picks
+    /// something that isn't in it (the episode menu), so the show's aired order takes over again.</summary>
+    public PlayQueue? Queue { get; private set; }
+
+    /// <summary>The queue's next item while the current one is queued (null at its end), else the show's next episode.</summary>
+    private MediaItem? NextAfterCurrent(IReadOnlyList<MediaItem> episodes) =>
+        Queue is { } queue && queue.Contains(Current.Item.Id)
+            ? queue.After(Current.Item.Id)
+            : NextEpisodeResolver.Next(episodes, Current.Item.Id);
 
     /// <summary>Plays <see cref="NextEpisode"/> now, wherever the position is. Nothing without one, or while a switch
     /// is already running.</summary>
@@ -351,6 +362,7 @@ public sealed class PlaybackSession
         if (_switching || _stopped) return;
         _switching = true;
         _generation++;
+        if (Queue is { } queue && !queue.Contains(episode.Id)) Queue = null;
         try
         {
             StopCountdown();

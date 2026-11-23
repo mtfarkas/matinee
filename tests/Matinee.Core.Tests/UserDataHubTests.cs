@@ -26,6 +26,58 @@ public sealed class UserDataHubTests
         Assert.Contains("SetPlayedAsync(ep-1, True)", _server.Calls);
     }
 
+    private static MediaItem Ep(string id, bool played = false) => new(id, id, MediaItemKind.Episode, "s1", "Show", 1, 1, null, null, played);
+
+    [Fact]
+    public async Task BatchAnnouncesEveryItemAtOnceThenCallsTheServerOneByOne()
+    {
+        var gate = new TaskCompletionSource();
+        _server.BeforeCall = (_, _) => gate.Task;
+        var hub = new UserDataHub(_server);
+        var seen = new List<UserDataChange>();
+        hub.Changed += seen.Add;
+
+        var call = hub.SetPlayedAsync([Ep("a"), Ep("b"), Ep("c")], true);
+
+        Assert.Equal(["a", "b", "c"], seen.Select(c => c.ItemId));
+        Assert.All(seen, c => Assert.True(c.Played));
+        Assert.Single(_server.Calls); // the second waits for the first
+        gate.SetResult();
+        await call;
+        Assert.Equal(["SetPlayedAsync(a, True)", "SetPlayedAsync(b, True)", "SetPlayedAsync(c, True)"], _server.Calls);
+    }
+
+    [Fact]
+    public async Task BatchFailurePutsBackOnlyWhatWasntDone()
+    {
+        var calls = 0;
+        _server.BeforeCall = (_, _) => ++calls == 2 ? Task.FromException(new HttpRequestException("down")) : Task.CompletedTask;
+        var hub = new UserDataHub(_server);
+        var seen = new List<UserDataChange>();
+        hub.Changed += seen.Add;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => hub.SetPlayedAsync([Ep("a"), Ep("b"), Ep("c", played: true)], true));
+
+        Assert.Equal(
+            [
+                new UserDataChange("a", true, null), new UserDataChange("b", true, null), new UserDataChange("c", true, null),
+                new UserDataChange("b", false, null), new UserDataChange("c", true, null),
+            ],
+            seen);
+        Assert.Equal(5, hub.Version);
+    }
+
+    [Fact]
+    public async Task EmptyBatchDoesNothing()
+    {
+        var hub = new UserDataHub(_server);
+
+        await hub.SetPlayedAsync([], true);
+
+        Assert.Equal(0, hub.Version);
+        Assert.Empty(_server.Calls);
+    }
+
     [Fact]
     public async Task FailureRevertsForEverySubscriber()
     {

@@ -22,7 +22,10 @@ to feel like a good native app: quick to open, light on resources, out of the wa
   - **Filter** a library or collection by genre (several at once), year or decade, and rating; the server does the
     filtering, so long lists still page quickly.
   - **A–Z jump bar** beside name-sorted grids.
-- **Watched and favorites** from any poster (right-click) or an item's page.
+  - **Play all / Shuffle** a show, a season or a collection (in its current sort and filters, shows expanded into
+    their episodes). Autoplay, the next-episode button, Shift+N and the media "next" key move through the list.
+- **Watched and favorites** from any poster (right-click) or an item's page. A show's or season's watched button
+  marks every episode in it, and "Mark watched up to here" on an episode marks it and everything before it.
 - **Direct play through mpv**, with hardware decoding and mpv's own GPU renderer, so picture quality and HDR are as
   good as plain mpv.
   - **Choose the version** when an item has several (a 4K HDR remux and a 1080p copy, say), labelled by name,
