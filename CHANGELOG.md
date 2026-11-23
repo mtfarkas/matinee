@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.11.0](https://github.com/mtfarkas/matinee/compare/v0.10.0...v0.11.0) (2026-11-23)
+
+
+### Features
+
+* cast and crew, ratings, ends-at, trailers and similar titles on the details page ([3a920e3](https://github.com/mtfarkas/matinee/commit/3a920e3c939f90a2017daa46c38bc2f5b23ef4e8))
+* **details:** version picker for items with several media sources ([#33](https://github.com/mtfarkas/matinee/issues/33)) ([d98454a](https://github.com/mtfarkas/matinee/commit/d98454af0ba7e89acb82b97b264a139376752296))
+* filter flyout and A-Z jump bar on library grids ([53d48b3](https://github.com/mtfarkas/matinee/commit/53d48b30cb40f4c49ddd66593c67c5aac53e5c81))
+* genre, year and rating filters in library queries ([375991d](https://github.com/mtfarkas/matinee/commit/375991d3c70a5b6c3621361e7d7797847a4a1156))
+* **jellyfin:** people, ratings, tagline, studios and trailers on the details call; similar, local trailers and person titles ([f01bb4a](https://github.com/mtfarkas/matinee/commit/f01bb4aeffa4527ba23a735ab343a8adc86af190))
+* library filters and A-Z jump bar (part of [#35](https://github.com/mtfarkas/matinee/issues/35)) ([4d9fcf4](https://github.com/mtfarkas/matinee/commit/4d9fcf48bff86851fef44a4c8503974cc43a4a9b))
+* new app icon, plus the ticket mark in About ([5c6834f](https://github.com/mtfarkas/matinee/commit/5c6834f8e86d71c15235792c1488685ab7de9c37))
+* new app icon, plus the ticket mark in About ([035fae8](https://github.com/mtfarkas/matinee/commit/035fae8d4728d55545368a75c44558237255d156))
+* play all, shuffle and mark watched up to here ([3ff000b](https://github.com/mtfarkas/matinee/commit/3ff000b73d105aaaee454e159fcce530a572094b)), closes [#35](https://github.com/mtfarkas/matinee/issues/35)
+* play all, shuffle and mark watched up to here (closes [#35](https://github.com/mtfarkas/matinee/issues/35)) ([0218fc9](https://github.com/mtfarkas/matinee/commit/0218fc9129a4c15baa1e37465dd5d5dbb2c9e46c))
+* playback info overlay on I and the player's info button ([349f293](https://github.com/mtfarkas/matinee/commit/349f2939320f1a1a6166c44c839e068d538c23e6))
+* **playback:** map every media source and match versions across episodes ([#33](https://github.com/mtfarkas/matinee/issues/33)) ([cb3a1b9](https://github.com/mtfarkas/matinee/commit/cb3a1b962a3eec7e4ffd248dedd65f300889f4d9))
+* **player:** auto-skip intros and credits, with an undo ([e9b402d](https://github.com/mtfarkas/matinee/commit/e9b402d22ca1e68699bbc3b61a7c8b0dd4a74f1b))
+* **player:** chapter keys, percent seek, track cycling and a describable key map ([527f42a](https://github.com/mtfarkas/matinee/commit/527f42a153469888226a5dfc3d0162061d3f4bf1))
+* **player:** chapter keys, percent seek, track cycling, key help and auto-skip ([021a40c](https://github.com/mtfarkas/matinee/commit/021a40c27ea6715e769e3662ec6a77c61b223373))
+* **player:** key help card, chapter buttons and the auto-skip note in the overlay; docs ([bf3839b](https://github.com/mtfarkas/matinee/commit/bf3839b8787b28420b881bdfadf37e0cf6df7452))
+* **player:** media keys, media command gate and a bridge for system media controls ([9931ded](https://github.com/mtfarkas/matinee/commit/9931ded34255248a66cb1c494875bb4925132db0)), closes [#32](https://github.com/mtfarkas/matinee/issues/32)
+* richer details pages with cast, ratings, trailers and similar titles (Closes [#34](https://github.com/mtfarkas/matinee/issues/34)) ([fc30f24](https://github.com/mtfarkas/matinee/commit/fc30f242c71ace5bfd840f06e2b7d428272cbffe))
+* subtitle style card with a live preview on the Settings page ([751ee21](https://github.com/mtfarkas/matinee/commit/751ee2156ecfb75c44b62c412b3b49806c173734))
+* subtitle style settings, mpv mapping and playback stats ([6dbe96e](https://github.com/mtfarkas/matinee/commit/6dbe96ee4180c56f80180ae981e83a7ba3210715))
+* subtitle styling and a playback info overlay (closes [#37](https://github.com/mtfarkas/matinee/issues/37)) ([93aba09](https://github.com/mtfarkas/matinee/commit/93aba09b525ed0a638b5af1de4e166a2a7239c03))
+* Windows media integration (SMTC, media keys, taskbar buttons) ([0103e8c](https://github.com/mtfarkas/matinee/commit/0103e8c1cbd101963dd503e7bf1b275cace42d0c))
+* **windows:** media flyout, lock screen and taskbar buttons for the player ([079a9ec](https://github.com/mtfarkas/matinee/commit/079a9ec930cd072b11efc7032e03f6a0b1f2ca35)), closes [#32](https://github.com/mtfarkas/matinee/issues/32)
+
+
+### Bug fixes
+
+* play specials inside the season they aired in ([bb85aa3](https://github.com/mtfarkas/matinee/commit/bb85aa36115779a502920e170f761ac6e663d420))
+* play specials inside the season they aired in ([da0c5df](https://github.com/mtfarkas/matinee/commit/da0c5df8f673da84399d163423f726696831fa22))
+* **previews:** draw each preview at its own position ([fc1097d](https://github.com/mtfarkas/matinee/commit/fc1097d850cc31667fcbc6d4ad279f4edd1a6b1b))
+
 ## [0.10.0](https://github.com/mtfarkas/matinee/compare/v0.9.0...v0.10.0) (2026-11-22)
 
 
