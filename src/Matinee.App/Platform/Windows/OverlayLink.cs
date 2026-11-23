@@ -107,13 +107,15 @@ public sealed class OverlayLink : IDisposable
                 // Avalonia's SetFocus follows on the button-down. A click on the video while another app is in front:
                 // the overlay never activates itself, and Avalonia's SetFocus only activates it inside Matinee, so the
                 // keyboard would stay with that app. Matinee received this click, so Windows lets it come to the
-                // foreground.
-                _activation.OverlayMouseActivate(bringForward: () =>
+                // foreground. Answered MA_NOACTIVATE: see ActivationTracker.OverlayMouseActivate for why the default
+                // answer could swallow the click.
+                var answer = _activation.OverlayMouseActivate(bringForward: () =>
                 {
                     var foreground = Win32.GetForegroundWindow();
                     if (foreground != _mainHwnd && foreground != _overlayHwnd) Win32.SetForegroundWindow(_mainHwnd);
                 });
-                break;
+                handled = true;
+                return answer;
             case Win32.WM_ACTIVATE when (wParam & 0xFFFF) == Win32.WA_INACTIVE:
                 _activation.OverlayDeactivated();
                 // The overlay lost activation to another app: let the main frame paint inactive now.
