@@ -190,5 +190,10 @@ public sealed class PlayerEpisodeMenuViewTests : IDisposable
         var label = Assert.Single(labels, t => t.Text?.Contains("Kikuchi") == true);
         Assert.True(label.TextLayout.WidthIncludingTrailingWhitespace <= label.Bounds.Width + 0.5, "the name is cut off");
         Assert.Contains("Remastered Dialogue and Effects Mix", label.Text);
+        // The menu opens whole: no sideways scroll hiding part of the audio column.
+        var presenter = ((Control)((Flyout)button.Flyout).Content!).FindAncestorOfType<FlyoutPresenter>()!;
+        var scroll = presenter.GetVisualDescendants().OfType<ScrollViewer>().First();
+        Assert.True(scroll.Extent.Width <= scroll.Viewport.Width + 0.5,
+            $"the menu is {scroll.Extent.Width:0} wide in a {scroll.Viewport.Width:0} view");
     }
 }
