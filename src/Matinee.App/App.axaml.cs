@@ -32,6 +32,15 @@ public partial class App : Application
             };
             var window = new MainWindow { DataContext = services.Root, UiState = services.UiState };
             desktop.MainWindow = window;
+            if (OperatingSystem.IsWindows())
+            {
+                var mediaControls = new Platform.Windows.WindowsMediaControls(window, services.Log.Write);
+                services.MediaControls = mediaControls;
+                window.Closed += (_, _) =>
+                {
+                    if (OperatingSystem.IsWindows()) mediaControls.Dispose();
+                };
+            }
             services.Exit = () => desktop.Shutdown();
             StartupTrace.HomeInteractive += () => StartupTrace.WriteIfEnabled(services.Environment.DataDirectory);
             window.Opened += (_, _) =>

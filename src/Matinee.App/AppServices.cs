@@ -87,6 +87,10 @@ public sealed class AppServices
 
     private readonly Platform.IKeepAwake? _keepAwake = OperatingSystem.IsWindows() ? new Platform.Windows.WindowsKeepAwake() : null;
 
+    /// <summary>The system's media controls (media flyout, media keys, taskbar buttons), set by the app once the main
+    /// window exists; null in tests. Each player started afterwards drives them.</summary>
+    public Platform.IMediaControls? MediaControls { get; set; }
+
     /// <summary>Null where updating isn't supported (not Windows) and in tests that don't pass one.</summary>
     public UpdateService? Updates { get; }
 
@@ -222,6 +226,9 @@ public sealed class AppServices
             TrickplayFactory = (r, p) => CreatePreviews(server, r, p),
         };
         player.Failed += message => Log.Write("playback", message);
+        if (MediaControls is { } controls)
+            MediaControlsBridge.Attach(player, controls,
+                (image, ct) => ImageLoader.GetBytesAsync(image, MediaControlsBridge.ArtworkWidth, ct));
         return player;
     }
 
