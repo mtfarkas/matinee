@@ -1,4 +1,9 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Matinee.App.Features.Player;
 using Matinee.Core;
 using Matinee.Core.Playback;
@@ -306,5 +311,29 @@ public sealed class PlayerMoreControlsTests : IDisposable
         Assert.Null(vm.AutoSkippedLabel);
         Assert.Equal("Skip intro", vm.SkipLabel);
         Assert.Empty(_player.Seeks);
+    }
+
+    [AvaloniaFact]
+    public async Task KeyHelpCardShowsEveryRowAndAClickClosesIt()
+    {
+        var vm = await Started();
+        var overlay = new PlayerOverlayWindow { DataContext = vm, Width = 1280, Height = 720 };
+        overlay.Show();
+        vm.ToggleKeyHelpCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        var card = overlay.GetVisualDescendants().OfType<KeyHelpView>().Single();
+        Assert.True(card.IsVisible);
+        var rows = card.GetVisualDescendants().OfType<ItemsControl>().Single().ItemsView.Count;
+        Assert.Equal(PlayerKeys.Help().Count, rows);
+
+        overlay.MouseDown(new Avalonia.Point(640, 360), MouseButton.Left);
+        overlay.MouseUp(new Avalonia.Point(640, 360), MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.IsKeyHelpOpen);
+        Assert.False(card.IsVisible);
+        overlay.AllowClose = true;
+        overlay.Close();
     }
 }

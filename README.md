@@ -36,7 +36,10 @@ to feel like a good native app: quick to open, light on resources, out of the wa
     resolution, HDR, codec and size. Matinee never transcodes, so this is the fix when one copy won't play; the next
     episode plays the same kind of version.
   - Pause, seek, volume, fullscreen; chapter and intro/credits marks on the progress bar.
-  - "Skip intro" / "Skip credits" from Jellyfin's media segments or chapter names.
+  - "Skip intro" / "Skip credits" from Jellyfin's media segments or chapter names, or **skipped automatically** (a
+    setting: intros, or intros and credits) with an undo for a few seconds.
+  - **Chapter** keys and buttons, number keys that jump to 0–90 %, and keys that cycle audio and subtitle tracks.
+  - Press **?** (or the keyboard button) for the list of keys over the video.
   - Audio and subtitle switching while playing, **remembered per show** (by language and track title, not track
     number) and picked again on the next episode.
   - Next-episode autoplay after a short countdown, and a season/episode menu.
@@ -50,7 +53,7 @@ to feel like a good native app: quick to open, light on resources, out of the wa
     picture, with play/pause, next episode and stop (Bluetooth headset buttons work through them too); the taskbar
     thumbnail has play/pause and next-episode buttons.
 - **Settings**: seek step, autoplay, hardware decoding, preview storage, default audio and subtitle languages,
-  subtitle size, network cache, the chapter names that count as intros and credits.
+  subtitle size, network cache, automatic skipping, the chapter names that count as intros and credits.
 - **Light on the server**: images are requested resized, cached, and downloaded a few at a time.
 - **Fast**: an interactive Home in under a second on a fast PC, using about 70 MB of memory while browsing.
 
@@ -63,10 +66,15 @@ to feel like a good native app: quick to open, light on resources, out of the wa
 | Media previous track | Back to the start of this video |
 | Media stop | Stop playback |
 | Left / Right | Seek back / forward by the step |
+| Page Up / Page Down | Previous / next chapter |
+| 0–9 (main row or numpad) | Jump to 0 %, 10 %, … 90 % |
 | Up / Down | Volume up / down |
 | M | Mute |
+| S | Next subtitle track (Off included), remembered for the show |
+| A | Next audio track, remembered for the show |
 | F, F11, double-click | Fullscreen |
-| Esc | Close a menu, then leave fullscreen, then stop playback |
+| ? | Show the keys over the video |
+| Esc | Close a menu or the key list, then leave fullscreen, then stop playback |
 | Z / X | Subtitles 100 ms earlier / later (for this video) |
 | Ctrl+Z / Ctrl+X | Audio 100 ms earlier / later (for this video) |
 
