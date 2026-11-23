@@ -182,7 +182,8 @@ internal sealed unsafe partial class SystemMediaControls : IDisposable
             Clear();
             WinRt.Check(((delegate* unmanaged<nint, long, int>)WinRt.Slot(_controls, RemoveButtonPressed))(_controls, _token));
         }
-        catch (COMException)
+        catch (Exception e) when (e is ExternalException or InvalidCastException or UnauthorizedAccessException
+                                      or ArgumentException)
         {
             // Closing anyway.
         }

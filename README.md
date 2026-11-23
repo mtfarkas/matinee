@@ -33,6 +33,9 @@ to feel like a good native app: quick to open, light on resources, out of the wa
     Turn them off in Settings on a metered connection.
   - Subtitle and audio delay keys for an out-of-sync file.
   - Windows doesn't sleep while a video plays.
+  - **Windows media controls**: the media flyout and the lock screen show the title, the show and episode, and its
+    picture, with play/pause, next episode and stop (Bluetooth headset buttons work through them too); the taskbar
+    thumbnail has play/pause and next-episode buttons.
 - **Settings**: seek step, autoplay, hardware decoding, preview storage, default audio and subtitle languages,
   subtitle size, network cache, the chapter names that count as intros and credits.
 - **Light on the server**: images are requested resized, cached, and downloaded a few at a time.
@@ -43,6 +46,9 @@ to feel like a good native app: quick to open, light on resources, out of the wa
 | Key | Action |
 |---|---|
 | Space, K, media play/pause | Pause / resume |
+| Shift+N, media next track | Next episode |
+| Media previous track | Back to the start of this video |
+| Media stop | Stop playback |
 | Left / Right | Seek back / forward by the step |
 | Up / Down | Volume up / down |
 | M | Mute |

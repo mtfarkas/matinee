@@ -152,8 +152,7 @@ internal sealed unsafe partial class ThumbBar : IDisposable
     public void Dispose()
     {
         if (_taskbar == 0) return;
-        Win32Properties.RemoveWndProcHookCallback(_window, _hook);
-        if (_added && _visible) Hide();
+        Win32Properties.RemoveWndProcHookCallback(_window, _hook); // the buttons go with the window's taskbar button
         WinRt.Release(_taskbar);
         _taskbar = 0;
         _icons?.Dispose();
