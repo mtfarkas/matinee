@@ -286,7 +286,7 @@ public sealed class AppServices
         return MpvPlayer.Create(
             new ChildWindowSurface(videoWindow, ColorspaceHint),
             new PlayerOptions(settings.HardwareDecoding, settings.SubtitleScale, settings.CacheMiB,
-                Log: line => Log.Write("mpv", line)),
+                Log: line => Log.Write("mpv", line), SubtitleStyle: settings.SubtitleStyle),
             action => Dispatcher.UIThread.Post(action));
     }
 

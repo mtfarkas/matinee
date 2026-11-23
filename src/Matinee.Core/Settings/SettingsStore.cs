@@ -73,6 +73,7 @@ internal sealed class SettingsFile
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? HardwareDecoding { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? SeekBarPreviews { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? SubtitleScale { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SubtitleStyleFile? SubtitleStyle { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? CacheMiB { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PreviewStorageMiB { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Volume { get; set; }
@@ -92,6 +93,7 @@ internal sealed class SettingsFile
             HardwareDecoding = s.HardwareDecoding == d.HardwareDecoding ? null : s.HardwareDecoding,
             SeekBarPreviews = s.SeekBarPreviews == d.SeekBarPreviews ? null : s.SeekBarPreviews,
             SubtitleScale = s.SubtitleScale.Equals(d.SubtitleScale) ? null : s.SubtitleScale,
+            SubtitleStyle = SubtitleStyleFile.From(s.SubtitleStyle),
             CacheMiB = s.CacheMiB == d.CacheMiB ? null : s.CacheMiB,
             PreviewStorageMiB = s.PreviewStorageMiB == d.PreviewStorageMiB ? null : s.PreviewStorageMiB,
             Volume = s.Volume == d.Volume ? null : s.Volume,
@@ -114,6 +116,7 @@ internal sealed class SettingsFile
             SeekBarPreviews = SeekBarPreviews ?? d.SeekBarPreviews,
             SubtitleScale = Math.Clamp(SubtitleScale is { } scale && double.IsFinite(scale) ? scale : d.SubtitleScale,
                 SettingsLimits.MinSubtitleScale, SettingsLimits.MaxSubtitleScale),
+            SubtitleStyle = SubtitleStyle?.ToStyle() ?? d.SubtitleStyle,
             CacheMiB = Math.Clamp(CacheMiB ?? d.CacheMiB, SettingsLimits.MinCacheMiB, SettingsLimits.MaxCacheMiB),
             PreviewStorageMiB = Math.Clamp(PreviewStorageMiB ?? d.PreviewStorageMiB,
                 SettingsLimits.MinPreviewStorageMiB, SettingsLimits.MaxPreviewStorageMiB),
@@ -121,5 +124,54 @@ internal sealed class SettingsFile
             IntroKeywords = IntroKeywords is null ? d.IntroKeywords : Segments.ChapterKeywords.Normalize(IntroKeywords),
             OutroKeywords = OutroKeywords is null ? d.OutroKeywords : Segments.ChapterKeywords.Normalize(OutroKeywords),
         };
+    }
+}
+
+/// <summary>The file's shape of a <see cref="Settings.SubtitleStyle"/>: sparse like <see cref="SettingsFile"/> (only the
+/// members the user changed are written; the whole object is left out when none is).</summary>
+internal sealed class SubtitleStyleFile
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Font { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? TextColor { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? OutlineColor { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? OutlineSize { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? ShadowOffset { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? BackgroundBox { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? Position { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? OverrideEmbedded { get; set; }
+
+    /// <summary>Null when the style is the default.</summary>
+    public static SubtitleStyleFile? From(SubtitleStyle s)
+    {
+        var d = Settings.SubtitleStyle.Default;
+        if (s == d) return null;
+        return new()
+        {
+            Font = s.Font == d.Font ? null : s.Font,
+            TextColor = s.TextColor == d.TextColor ? null : s.TextColor,
+            OutlineColor = s.OutlineColor == d.OutlineColor ? null : s.OutlineColor,
+            OutlineSize = s.OutlineSize.Equals(d.OutlineSize) ? null : s.OutlineSize,
+            ShadowOffset = s.ShadowOffset.Equals(d.ShadowOffset) ? null : s.ShadowOffset,
+            BackgroundBox = s.BackgroundBox == d.BackgroundBox ? null : s.BackgroundBox,
+            Position = s.Position.Equals(d.Position) ? null : s.Position,
+            OverrideEmbedded = s.OverrideEmbedded == d.OverrideEmbedded ? null : s.OverrideEmbedded,
+        };
+    }
+
+    /// <summary>Missing members get their defaults; every value is clamped (<see cref="Settings.SubtitleStyle.Normalize"/>).</summary>
+    public SubtitleStyle ToStyle()
+    {
+        var d = Settings.SubtitleStyle.Default;
+        return new SubtitleStyle
+        {
+            Font = Font ?? d.Font,
+            TextColor = TextColor ?? d.TextColor,
+            OutlineColor = OutlineColor ?? d.OutlineColor,
+            OutlineSize = OutlineSize ?? d.OutlineSize,
+            ShadowOffset = ShadowOffset ?? d.ShadowOffset,
+            BackgroundBox = BackgroundBox ?? d.BackgroundBox,
+            Position = Position ?? d.Position,
+            OverrideEmbedded = OverrideEmbedded ?? d.OverrideEmbedded,
+        }.Normalize();
     }
 }

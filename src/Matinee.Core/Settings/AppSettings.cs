@@ -24,6 +24,9 @@ public sealed record AppSettings
     /// <summary>mpv <c>sub-scale</c>.</summary>
     public double SubtitleScale { get; init; } = 1.0;
 
+    /// <summary>Font, colours, outline, shadow, box and position of text subtitles (mpv <c>sub-*</c>).</summary>
+    public SubtitleStyle SubtitleStyle { get; init; } = SubtitleStyle.Default;
+
     /// <summary>mpv <c>demuxer-max-bytes</c>, in MiB: the forward network cache.</summary>
     public int CacheMiB { get; init; } = 300;
 
@@ -50,6 +53,7 @@ public sealed record AppSettings
         && HardwareDecoding == other.HardwareDecoding
         && SeekBarPreviews == other.SeekBarPreviews
         && SubtitleScale.Equals(other.SubtitleScale)
+        && SubtitleStyle == other.SubtitleStyle
         && CacheMiB == other.CacheMiB
         && PreviewStorageMiB == other.PreviewStorageMiB
         && Volume == other.Volume

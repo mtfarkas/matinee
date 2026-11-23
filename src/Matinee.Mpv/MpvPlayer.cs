@@ -112,10 +112,11 @@ public sealed class MpvPlayer : IPlayer
             ("cache", "yes"),
             ("demuxer-max-bytes", $"{options.CacheMiB}MiB"),
             ("demuxer-max-back-bytes", "64MiB"),
-            ("sub-scale", options.SubtitleScale.ToString(CultureInfo.InvariantCulture)),
             ("volume-max", "100"),
         ];
         foreach (var (name, value) in settings) mpv.SetOption(name, value);
+        foreach (var (name, value) in SubtitleOptions.For(options.SubtitleStyle ?? Core.Settings.SubtitleStyle.Default, options.SubtitleScale))
+            mpv.SetOption(name, value);
         if (options.NullAudio) mpv.SetOption("ao", "null");
     }
 
@@ -202,6 +203,50 @@ public sealed class MpvPlayer : IPlayer
     public void SelectSubtitle(int? serverIndex)
     {
         if (Snapshot() is ({ } media, var tracks)) TrySetProperty("sid", SubtitleId(serverIndex, media, tracks));
+    }
+
+    // ReadStats runs on a timer thread: the handle must not be destroyed under it.
+    private readonly Lock _readGate = new();
+
+    public PlaybackStats ReadStats()
+    {
+        lock (_readGate)
+        {
+            return Volatile.Read(ref _disposed) != 0 || Destroyed ? PlaybackStats.Empty : ReadStatsCore();
+        }
+    }
+
+    private PlaybackStats ReadStatsCore()
+    {
+        try
+        {
+            return new PlaybackStats
+            {
+                Container = _mpv.GetString("file-format"),
+                VideoCodec = _mpv.GetString("video-format"),
+                Width = Int("video-params/w"),
+                Height = Int("video-params/h"),
+                Gamma = _mpv.GetString("video-params/gamma"),
+                Primaries = _mpv.GetString("video-params/primaries"),
+                Fps = Positive(_mpv.GetDouble("container-fps")) ?? Positive(_mpv.GetDouble("estimated-vf-fps")),
+                HardwareDecoder = _mpv.GetString("hwdec-current"),
+                DroppedFrames = _mpv.GetInt64("frame-drop-count"),
+                DecoderDroppedFrames = _mpv.GetInt64("decoder-frame-drop-count"),
+                DelayedFrames = _mpv.GetInt64("vo-delayed-frame-count"),
+                AudioCodec = _mpv.GetString("audio-codec-name"),
+                AudioChannels = Int("audio-params/channel-count"),
+                AudioLayout = _mpv.GetString("audio-params/hr-channels"),
+                VideoBitrate = _mpv.GetInt64("video-bitrate"),
+                AudioBitrate = _mpv.GetInt64("audio-bitrate"),
+            };
+        }
+        catch (ObjectDisposedException)
+        {
+            return PlaybackStats.Empty; // closed while reading
+        }
+
+        int? Int(string name) => _mpv.GetInt64(name) is { } v ? (int)v : null;
+        static double? Positive(double? v) => v is > 0 && double.IsFinite(v.Value) ? v : null;
     }
 
     private (PlayerMedia? Media, IReadOnlyList<MpvTrack> Tracks) Snapshot()
@@ -445,7 +490,7 @@ public sealed class MpvPlayer : IPlayer
 
     private void Destroy()
     {
-        _mpv.Dispose();
+        lock (_readGate) _mpv.Dispose();
         Volatile.Write(ref _destroyed, true);
     }
 }
