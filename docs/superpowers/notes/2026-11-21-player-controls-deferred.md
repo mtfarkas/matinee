@@ -1,6 +1,6 @@
 # Player controls (next episode, pin, idle hide) — deferred
 
-**Status:** 3 manual checks waiting on the owner, 5 minor findings open. Plan:
+**Status:** 3 manual checks waiting on the owner, 4 minor findings open (minor 4 done). Plan:
 `docs/superpowers/plans/2026-11-21-player-controls.md`.
 
 ## Manual checks (owner)
@@ -24,7 +24,8 @@
 3. **No test for the episode list arriving after start.** `tests/Matinee.App.Tests/PlayerViewModelTests.cs`.
    `HasNextEpisode` should flip false→true when `GetEpisodesAsync` completes late; the code path (`Changed` →
    `OnSessionChanged`) exists but is untested. Fix: hold the fake's episodes with a `TaskCompletionSource`.
-4. **The media "next track" key isn't mapped.** `PlayerKeys.Map`. `Key.MediaNextTrack` → `PlayerCommand.NextEpisode`
+4. **Done** in `docs/superpowers/plans/2026-11-23-windows-media-integration.md` (issue #32): media next track →
+   next episode. **The media "next track" key isn't mapped.** `PlayerKeys.Map`. `Key.MediaNextTrack` → `PlayerCommand.NextEpisode`
    would be expected (play/pause is mapped). Not in the spec.
 5. **Idle-hide trade-off.** `PlayerOverlayView.axaml` (`TitleArea`, `TopButtons`, `BottomContent`). The controls now
    hide while the pointer rests on a faded strip just next to a button; resting on the button itself keeps them.
