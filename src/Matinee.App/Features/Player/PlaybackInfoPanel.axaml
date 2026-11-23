@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:p="using:Matinee.App.Features.Player"
+             x:Class="Matinee.App.Features.Player.PlaybackInfoPanel"
+             x:DataType="p:PlaybackInfoViewModel"
+             IsHitTestVisible="False">
+  <!-- The playback info overlay: label / value rows on a dark translucent card, tabular digits so counts don't jitter. -->
+  <Border Background="#B3000000" CornerRadius="{DynamicResource CardRadius}" Padding="16,12" MaxWidth="520">
+    <StackPanel Spacing="6">
+      <TextBlock Text="Playback info" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+      <ItemsControl x:Name="Rows" ItemsSource="{Binding Lines}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="p:InfoLine">
+            <Grid ColumnDefinitions="96,*" Margin="0,2">
+              <TextBlock Classes="caption" Text="{Binding Label}" />
+              <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{DynamicResource TextBrush}" FontFeatures="+tnum"
+                         TextWrapping="Wrap" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -90,4 +90,8 @@ public interface IPlayer : IAsyncDisposable
 
     /// <summary>Null turns subtitles off.</summary>
     void SelectSubtitle(int? serverIndex);
+
+    /// <summary>Codecs, decoder and frame counts now, for the playback info overlay. Callable from any thread; may
+    /// block briefly on the player, so not from the UI thread.</summary>
+    PlaybackStats ReadStats() => PlaybackStats.Empty;
 }

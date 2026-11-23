@@ -20,6 +20,7 @@ public class PlayerKeysTests
     [InlineData(Key.MediaNextTrack, PlayerCommand.NextEpisode)]
     [InlineData(Key.MediaStop, PlayerCommand.Stop)]
     [InlineData(Key.MediaPreviousTrack, PlayerCommand.Restart)]
+    [InlineData(Key.I, PlayerCommand.ToggleInfo)]
     public void KeysMapToCommands(Key key, PlayerCommand expected) => Assert.Equal(expected, PlayerKeys.Map(key, KeyModifiers.None));
 
     [Fact]
@@ -36,7 +37,7 @@ public class PlayerKeysTests
     public void UnmappedKeyIsNull()
     {
         Assert.Null(PlayerKeys.Map(Key.Q, KeyModifiers.None));
-        Assert.Null(PlayerKeys.Map(Key.I, KeyModifiers.None)); // issue #37's
+        Assert.Null(PlayerKeys.Map(Key.J, KeyModifiers.None));
         Assert.Null(PlayerKeys.Map(Key.F, KeyModifiers.Control));
         Assert.Null(PlayerKeys.Map(Key.Right, KeyModifiers.Alt));
     }

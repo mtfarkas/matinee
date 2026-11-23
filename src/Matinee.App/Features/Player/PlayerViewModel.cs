@@ -51,6 +51,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _post = post ?? UiContext.Capture().AsPost();
         _seekStep = TimeSpan.FromSeconds(Math.Max(1, settings.Load().SeekStepSeconds));
         _mediaGate = new MediaCommandGate(time);
+        Info = new PlaybackInfoViewModel(time, _post) { Read = ReadInfo };
         Tracks.Picked += OnTrackPicked;
         SeekStepLabel = ((int)_seekStep.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
         ShowItem(request);
@@ -231,6 +232,7 @@ public sealed partial class PlayerViewModel : ObservableObject
             case PlayerCommand.SubtitleDelayUp: ShiftSubtitleDelay(1); break;
             case PlayerCommand.AudioDelayDown: ShiftAudioDelay(-1); break;
             case PlayerCommand.AudioDelayUp: ShiftAudioDelay(1); break;
+            case PlayerCommand.ToggleInfo: Info.Toggle(); break;
             case PlayerCommand.NextEpisode:
                 if (PlayNextEpisodeCommand.CanExecute(null)) PlayNextEpisodeCommand.Execute(null);
                 break;
@@ -280,6 +282,24 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     [RelayCommand]
     private void TogglePin() => IsPinned = !IsPinned;
+
+    [RelayCommand]
+    private void ToggleInfo() => Info.Toggle();
+
+    // ---- Playback info overlay ----
+
+    /// <summary>The playback info overlay (<c>I</c>).</summary>
+    public PlaybackInfoViewModel Info { get; }
+
+    // The version playing, for the info overlay's timer thread (set on the UI thread).
+    private PlaybackSource? _infoSource;
+
+    private IReadOnlyList<InfoLine>? ReadInfo()
+    {
+        var player = _player;
+        if (player is null || Volatile.Read(ref _infoSource) is not { } source || IsLoading) return null;
+        return PlaybackInfo.Lines(player.ReadStats(), player.State, source);
+    }
 
     [RelayCommand]
     private void Skip() => _session?.Skip();
@@ -344,6 +364,7 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     private async Task CloseOnceAsync(string? failure)
     {
+        Info.Dispose();
         _hideTimer?.Dispose();
         _noticeTimer?.Dispose();
         _autoSkipTimer?.Dispose();
@@ -684,6 +705,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     private void ShowItem(PlayRequest request)
     {
         var item = request.Item;
+        Volatile.Write(ref _infoSource, request.Source);
         CurrentItem = item;
         HasChapters = request.Source.Chapters.Count >= 2;
         IsEpisode = item.Kind == MediaItemKind.Episode;

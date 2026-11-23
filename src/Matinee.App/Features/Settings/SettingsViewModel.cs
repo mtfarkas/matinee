@@ -60,6 +60,12 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
 
     public IReadOnlyList<SubtitleMode> SubtitleModes { get; } = [SubtitleMode.Off, SubtitleMode.ForcedOnly, SubtitleMode.Full];
 
+    private SubtitleStyleSettings? _subtitleStyle;
+
+    /// <summary>The "Subtitle style" card.</summary>
+    public SubtitleStyleSettings SubtitleStyle =>
+        _subtitleStyle ??= new SubtitleStyleSettings(change => Save(s => s with { SubtitleStyle = change(s.SubtitleStyle) }));
+
     public string ServerName => context.Account?.ServerName ?? context.ServerName;
     public string UserName => context.Account?.UserName ?? "";
     public string ServerAddress => context.Account?.ServerAddress ?? "";
@@ -120,6 +126,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
             PreviewStorageChoices = WithValue(PreviewStorageSizes, s.PreviewStorageMiB);
             PreviewStorageMiB = s.PreviewStorageMiB;
             ShowKeywords(s.IntroKeywords, s.OutroKeywords);
+            SubtitleStyle.Load(s.SubtitleStyle, s.SubtitleScale);
             AutoSkip = s.AutoSkip;
         }
         finally
@@ -158,7 +165,11 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
         Save(s => s with { PreviewStorageMiB = value });
         context.Previews?.TrimAsync(value * 1024L * 1024); // in the background: it can delete thousands of files
     }
-    partial void OnSubtitleSizePercentChanged(int value) => Save(s => s with { SubtitleScale = value / 100.0 });
+    partial void OnSubtitleSizePercentChanged(int value)
+    {
+        SubtitleStyle.PreviewScale = value / 100.0;
+        Save(s => s with { SubtitleScale = value / 100.0 });
+    }
 
     partial void OnAudioLanguageChanged(LanguageOption? value)
     {

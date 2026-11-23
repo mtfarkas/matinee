@@ -111,7 +111,7 @@ public static class Labels
         _ => null,
     };
 
-    private static string? DynamicRange(string? range) => range switch
+    internal static string? DynamicRange(string? range) => range switch
     {
         null or "" or "SDR" or "Unknown" => null,
         _ when range.StartsWith("DOVI", StringComparison.OrdinalIgnoreCase) => "Dolby Vision",
@@ -119,7 +119,7 @@ public static class Labels
         _ => range,
     };
 
-    private static string? VideoCodec(string? codec) => codec?.ToLowerInvariant() switch
+    internal static string? VideoCodec(string? codec) => codec?.ToLowerInvariant() switch
     {
         null or "" => null,
         "hevc" or "h265" => "HEVC",

@@ -156,6 +156,10 @@
                 ToolTip.Tip="Keep on top" IsVisible="{Binding !IsFullscreen}">
           <Path Classes="icon" Data="{StaticResource IconPin}" />
         </Button>
+        <Button x:Name="InfoButton" Classes="player" Classes.pinned="{Binding Info.IsOpen}" Command="{Binding ToggleInfoCommand}"
+                ToolTip.Tip="Playback info (I)">
+          <Path Classes="icon" Data="{StaticResource IconInfo}" />
+        </Button>
         <Button x:Name="EpisodesButton" Classes="player" ToolTip.Tip="Episodes" IsVisible="{Binding IsEpisode}">
           <Path Classes="icon" Data="{StaticResource IconEpisodes}" />
           <Button.Flyout>
@@ -248,6 +252,10 @@
         <TextBlock Classes="onVideo" Text="{Binding BufferingLabel}" />
       </Border>
     </StackPanel>
+
+    <!-- Playback info (I): top left under the title, shown with or without the controls. -->
+    <p:PlaybackInfoPanel DataContext="{Binding Info}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="28,96,0,0"
+                         IsVisible="{Binding IsOpen}" />
 
     <!-- "Subtitle delay +200 ms": near the top, even with the controls hidden; fades on its own. -->
     <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,88,0,0" IsHitTestVisible="False"

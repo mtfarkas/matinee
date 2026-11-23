@@ -48,12 +48,17 @@ to feel like a good native app: quick to open, light on resources, out of the wa
     the file's keyframes (no transcoding work for the server). They're kept on disk, so a rewatch has them at once.
     Turn them off in Settings on a metered connection.
   - Subtitle and audio delay keys for an out-of-sync file.
+  - **Playback info** (I, or the info button): container, codecs, resolution, HDR, frame rate, whether hardware
+    decoding is on, dropped and delayed frames, audio channels, bitrate, cache and the version playing. Handy for
+    telling whether your PC keeps up, and worth a screenshot in a bug report.
   - Windows doesn't sleep while a video plays.
   - **Windows media controls**: the media flyout and the lock screen show the title, the show and episode, and its
     picture, with play/pause, next episode and stop (Bluetooth headset buttons work through them too); the taskbar
     thumbnail has play/pause and next-episode buttons.
 - **Settings**: seek step, autoplay, hardware decoding, preview storage, default audio and subtitle languages,
-  subtitle size, network cache, automatic skipping, the chapter names that count as intros and credits.
+  subtitle size and style (font, colours, outline, shadow, background box, position, with a preview; styled ASS
+  subtitles keep their own look unless you choose otherwise), network cache, automatic skipping, the chapter names
+  that count as intros and credits.
 - **Light on the server**: images are requested resized, cached, and downloaded a few at a time.
 - **Fast**: an interactive Home in under a second on a fast PC, using about 70 MB of memory while browsing.
 
@@ -77,6 +82,7 @@ to feel like a good native app: quick to open, light on resources, out of the wa
 | Esc | Close a menu or the key list, then leave fullscreen, then stop playback |
 | Z / X | Subtitles 100 ms earlier / later (for this video) |
 | Ctrl+Z / Ctrl+X | Audio 100 ms earlier / later (for this video) |
+| I | Show / hide playback info |
 
 A single click on the video never pauses.
 

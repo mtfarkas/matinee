@@ -18,6 +18,8 @@ public enum PlayerCommand
     SeekPercent0, SeekPercent10, SeekPercent20, SeekPercent30, SeekPercent40,
     SeekPercent50, SeekPercent60, SeekPercent70, SeekPercent80, SeekPercent90,
     CycleSubtitles, CycleAudio, ShowKeyHelp,
+    /// <summary>Show or hide the playback info overlay (codecs, decoder, dropped frames).</summary>
+    ToggleInfo,
 }
 
 /// <summary>One key of the player's map.</summary>
@@ -71,6 +73,7 @@ public static class PlayerKeys
             new(Key.MediaNextTrack, none, PlayerCommand.NextEpisode),
             new(Key.MediaPreviousTrack, none, PlayerCommand.Restart),
             new(Key.MediaStop, none, PlayerCommand.Stop),
+            new(Key.I, none, PlayerCommand.ToggleInfo),
             new(Key.OemQuestion, KeyModifiers.Shift, PlayerCommand.ShowKeyHelp),
             new(Key.Escape, none, PlayerCommand.Escape),
             new(Key.Left, KeyModifiers.Alt, PlayerCommand.Back),
@@ -123,6 +126,7 @@ public static class PlayerKeys
         [PlayerCommand.NextEpisode] = "Next episode",
         [PlayerCommand.Restart] = "Restart this video",
         [PlayerCommand.Stop] = "Stop",
+        [PlayerCommand.ToggleInfo] = "Show / hide playback info",
         [PlayerCommand.ShowKeyHelp] = "Show these keys",
         [PlayerCommand.Escape] = "Close a menu, leave fullscreen, or close the player",
         [PlayerCommand.Back] = "Close the player",
