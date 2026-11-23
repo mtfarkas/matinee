@@ -97,4 +97,28 @@ public sealed partial class PlayerViewModel
 
     private static TrackOption NextOf(IList<TrackOption> options, TrackOption? selected) =>
         options[(options.IndexOf(selected!) + 1) % options.Count];
+
+    // ---- Auto-skip ----
+
+    private static readonly TimeSpan AutoSkippedNoteFor = TimeSpan.FromSeconds(5);
+    private ITimer? _autoSkipTimer;
+
+    /// <summary>"Skipped intro" / "Skipped credits" with an Undo button, for a few seconds after an auto-skip.</summary>
+    [ObservableProperty] public partial string? AutoSkippedLabel { get; private set; }
+
+    private void OnAutoSkipped(Core.SkipSegment segment)
+    {
+        AutoSkippedLabel = segment.Kind == Core.SegmentKind.Intro ? "Skipped intro" : "Skipped credits";
+        _autoSkipTimer?.Dispose();
+        _autoSkipTimer = _time.CreateTimer(_ => _post(() => AutoSkippedLabel = null), null, AutoSkippedNoteFor,
+            Timeout.InfiniteTimeSpan);
+    }
+
+    [RelayCommand]
+    private void UndoAutoSkip()
+    {
+        _autoSkipTimer?.Dispose();
+        AutoSkippedLabel = null;
+        _session?.UndoAutoSkip();
+    }
 }

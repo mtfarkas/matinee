@@ -263,4 +263,48 @@ public sealed class PlayerMoreControlsTests : IDisposable
 
         Assert.True(vm.ControlsVisible);
     }
+
+    // ---- Auto-skip ----
+
+    [Fact]
+    public async Task AutoSkipShowsANoteWithUndo()
+    {
+        await _settings.SaveAsync(AppSettings.Default with { AutoSkip = AutoSkipMode.IntroAndCredits }, CancellationToken.None);
+        _server.Segments = _ =>
+        [
+            new SkipSegment(SegmentKind.Intro, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(3)),
+            new SkipSegment(SegmentKind.Outro, TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(22)),
+        ];
+        var vm = await Started();
+
+        At(TimeSpan.FromMinutes(1));
+        Assert.Equal("Skipped intro", vm.AutoSkippedLabel);
+        Assert.Null(vm.SkipLabel);
+
+        vm.UndoAutoSkipCommand.Execute(null);
+        Assert.Equal([TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(1)], _player.Seeks);
+        Assert.Null(vm.AutoSkippedLabel);
+        At(TimeSpan.FromMinutes(1));
+        Assert.Equal("Skip intro", vm.SkipLabel);
+
+        At(TimeSpan.FromMinutes(20));
+        Assert.Equal("Skipped credits", vm.AutoSkippedLabel);
+        _time.Advance(TimeSpan.FromSeconds(4.9));
+        Assert.NotNull(vm.AutoSkippedLabel);
+        _time.Advance(TimeSpan.FromSeconds(0.2));
+        Assert.Null(vm.AutoSkippedLabel);
+    }
+
+    [Fact]
+    public async Task NoAutoSkipByDefault()
+    {
+        _server.Segments = _ => [new SkipSegment(SegmentKind.Intro, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(3))];
+        var vm = await Started();
+
+        At(TimeSpan.FromMinutes(2));
+
+        Assert.Null(vm.AutoSkippedLabel);
+        Assert.Equal("Skip intro", vm.SkipLabel);
+        Assert.Empty(_player.Seeks);
+    }
 }

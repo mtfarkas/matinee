@@ -41,6 +41,9 @@ public sealed record AppSettings
 
     public Segments.ChapterKeywords ChapterKeywords => new(IntroKeywords, OutroKeywords);
 
+    /// <summary>Which segments the player skips by itself instead of offering the skip button.</summary>
+    public AutoSkipMode AutoSkip { get; init; } = AutoSkipMode.Off;
+
     // Value equality, lists included (a record would compare the lists by reference).
     public bool Equals(AppSettings? other) =>
         other is not null
@@ -54,11 +57,15 @@ public sealed record AppSettings
         && PreviewStorageMiB == other.PreviewStorageMiB
         && Volume == other.Volume
         && IntroKeywords.SequenceEqual(other.IntroKeywords)
-        && OutroKeywords.SequenceEqual(other.OutroKeywords);
+        && OutroKeywords.SequenceEqual(other.OutroKeywords)
+        && AutoSkip == other.AutoSkip;
 
     public override int GetHashCode() =>
-        HashCode.Combine(HashCode.Combine(DefaultTracks, SeekStepSeconds, AutoplayNext, HardwareDecoding, SeekBarPreviews, SubtitleScale, CacheMiB, Volume), PreviewStorageMiB);
+        HashCode.Combine(HashCode.Combine(DefaultTracks, SeekStepSeconds, AutoplayNext, HardwareDecoding, SeekBarPreviews, SubtitleScale, CacheMiB, Volume), PreviewStorageMiB, AutoSkip);
 }
+
+/// <summary>What the player skips by itself: nothing (the skip button only), intros, or intros and credits.</summary>
+public enum AutoSkipMode { Off, Intro, IntroAndCredits }
 
 /// <summary>The range every setting is clamped to when loaded (a hand edit or an older version can hold anything).</summary>
 public static class SettingsLimits

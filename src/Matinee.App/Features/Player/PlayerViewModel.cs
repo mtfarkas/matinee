@@ -156,6 +156,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _player = player;
         _session = _createSession(player);
         _session.Changed += OnSessionChanged;
+        _session.AutoSkipped += OnAutoSkipped;
         _session.Finished += () => PendingClose = CloseCoreAsync(null);
         _session.Failed += message => PendingClose = CloseCoreAsync(message);
         player.StateChanged += OnStateChanged;
@@ -345,6 +346,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         _hideTimer?.Dispose();
         _noticeTimer?.Dispose();
+        _autoSkipTimer?.Dispose();
         KeepAwake?.Set(false);
         StopPreviews(); // not awaited: nothing they make reaches this view model any more, and closing must not wait on them
         if (_session is not null) await _session.StopAsync();

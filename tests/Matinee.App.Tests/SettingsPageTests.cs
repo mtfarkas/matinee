@@ -330,4 +330,19 @@ public sealed class SettingsPageTests : IDisposable
         Assert.True(returned, "the setting waited for the deletes");
         Assert.True(cache.TotalBytes() <= 50L * 1024 * 1024);
     }
+
+    [Fact]
+    public async Task AutoSkipLoadsAndSaves()
+    {
+        await _f.Settings.SaveAsync(AppSettings.Default with { AutoSkip = AutoSkipMode.Intro }, CancellationToken.None);
+        var page = await Loaded();
+        Assert.Equal(AutoSkipMode.Intro, page.AutoSkip);
+        Assert.Equal([AutoSkipMode.Off, AutoSkipMode.Intro, AutoSkipMode.IntroAndCredits], page.AutoSkipModes);
+
+        page.AutoSkip = AutoSkipMode.IntroAndCredits;
+
+        Assert.Equal(AutoSkipMode.IntroAndCredits, (await Saved(page)).AutoSkip);
+        Assert.Equal("Intro and credits", Labels.AutoSkipMode(AutoSkipMode.IntroAndCredits));
+        Assert.Equal("Off", Labels.AutoSkipMode(AutoSkipMode.Off));
+    }
 }

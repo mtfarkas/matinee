@@ -242,4 +242,19 @@ public sealed class SettingsStoreTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "settings.json"), """{ "PreviewStorageMiB": 1 }""");
         Assert.Equal(SettingsLimits.MinPreviewStorageMiB, new SettingsStore(_dir).Load().PreviewStorageMiB);
     }
+
+    [Fact]
+    public async Task AutoSkipDefaultsOffRoundTripsAndFallsBackWhenUnknown()
+    {
+        var store = new SettingsStore(_dir);
+        Assert.Equal(AutoSkipMode.Off, store.Load().AutoSkip);
+
+        await store.SaveAsync(AppSettings.Default with { AutoSkip = AutoSkipMode.IntroAndCredits }, CancellationToken.None);
+        Assert.Contains("\"IntroAndCredits\"", await File.ReadAllTextAsync(Path.Combine(_dir, "settings.json")));
+        Assert.Equal(AutoSkipMode.IntroAndCredits, new SettingsStore(_dir).Load().AutoSkip);
+        Assert.NotEqual(AppSettings.Default, new SettingsStore(_dir).Load());
+
+        await File.WriteAllTextAsync(Path.Combine(_dir, "settings.json"), """{ "AutoSkip": 7 }""");
+        Assert.Equal(AutoSkipMode.Off, new SettingsStore(_dir).Load().AutoSkip);
+    }
 }
