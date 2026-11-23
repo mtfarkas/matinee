@@ -20,6 +20,7 @@ public class PlayerKeysTests
     [InlineData(Key.MediaNextTrack, PlayerCommand.NextEpisode)]
     [InlineData(Key.MediaStop, PlayerCommand.Stop)]
     [InlineData(Key.MediaPreviousTrack, PlayerCommand.Restart)]
+    [InlineData(Key.I, PlayerCommand.ToggleInfo)]
     public void KeysMapToCommands(Key key, PlayerCommand expected) => Assert.Equal(expected, PlayerKeys.Map(key, KeyModifiers.None));
 
     [Fact]

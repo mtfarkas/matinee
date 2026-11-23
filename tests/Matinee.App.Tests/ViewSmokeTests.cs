@@ -126,6 +126,29 @@ public sealed class ViewSmokeTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task PlaybackInfoPanelShowsThePlayersNumbers()
+    {
+        using var f = new PlayerFixture();
+        f.Player.Stats = new Core.Playback.PlaybackStats { VideoCodec = "hevc", Width = 3840, Height = 2160, HardwareDecoder = "d3d11va" };
+        var player = f.CreatePlayer(new Core.Playback.PlayRequest(PlayerFixture.Movie, ShellFixture.Source("movie-1"),
+            new Core.TrackSelection(1, null), TimeSpan.Zero));
+        await player.StartWithAsync(0);
+        var window = new Window { Width = 1280, Height = 720, Content = new Features.Player.PlayerOverlayView { DataContext = player } };
+        window.Show();
+
+        var info = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(ToolTip.GetTip(b), "Playback info (I)"));
+        info.Command!.Execute(null);
+        await Wait.Until(() =>
+        {
+            Dispatcher.UIThread.RunJobs();
+            return window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Hardware (d3d11va)");
+        }, "the info rows");
+
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "HEVC · 3840×2160");
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task NextEpisodeButtonLooksDisabledOnTheLastEpisode()
     {
         // Fluent doesn't dim a disabled button's content, and the player icons set their own stroke.

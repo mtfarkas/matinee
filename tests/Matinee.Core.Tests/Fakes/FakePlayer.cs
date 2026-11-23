@@ -8,6 +8,17 @@ public sealed class FakePlayer : IPlayer
 {
     public PlayerState State { get; set; } = PlayerState.Initial;
 
+    /// <summary>What <see cref="ReadStats"/> returns; <see cref="StatsReads"/> counts the reads.</summary>
+    public PlaybackStats Stats { get; set; } = PlaybackStats.Empty;
+    public int StatsReads => Volatile.Read(ref _statsReads);
+    private int _statsReads;
+
+    public PlaybackStats ReadStats()
+    {
+        Interlocked.Increment(ref _statsReads);
+        return Stats;
+    }
+
     public event Action<PlayerState>? StateChanged;
     public event Action? Ended;
     public event Action<string>? Failed;

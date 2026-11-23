@@ -12,6 +12,8 @@ public enum PlayerCommand
     Restart,
     /// <summary>Resume / pause outright, not toggled (the media flyout says which).</summary>
     Play, Pause,
+    /// <summary>Show or hide the playback info overlay (codecs, decoder, dropped frames).</summary>
+    ToggleInfo,
 }
 
 /// <summary>The player's keyboard map. Keys with modifiers are left alone (Alt+Tab, Ctrl+…), except Alt+Left, which is
@@ -45,6 +47,7 @@ public static class PlayerKeys
             Key.Escape => PlayerCommand.Escape,
             Key.Z => PlayerCommand.SubtitleDelayDown,
             Key.X => PlayerCommand.SubtitleDelayUp,
+            Key.I => PlayerCommand.ToggleInfo,
             _ => null,
         },
         _ => null,
