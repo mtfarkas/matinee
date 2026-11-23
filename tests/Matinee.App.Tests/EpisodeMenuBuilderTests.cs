@@ -33,6 +33,27 @@ public sealed class EpisodeMenuBuilderTests
     }
 
     [Fact]
+    public void PlacedSpecialIsListedInItsSeasonAndInSpecials()
+    {
+        var special = Ep("sp", 0, 4) with { Placement = new SpecialPlacement(2, null, 2) };
+        var menu = EpisodeMenuBuilder.Build([Ep("a", 2, 1), Ep("b", 2, 2), special], "a");
+
+        Assert.Equal(["sp"], menu[0].Episodes.Select(e => e.Episode.Id));
+        Assert.Equal("S0 E4", menu[0].Episodes[0].Code);
+        Assert.Equal(["a", "sp", "b"], menu[1].Episodes.Select(e => e.Episode.Id));
+        Assert.Equal("Special", menu[1].Episodes[1].Code);
+    }
+
+    [Fact]
+    public void CurrentPlacedSpecialExpandsOnlyItsSeason()
+    {
+        var special = Ep("sp", 0, 4) with { Placement = new SpecialPlacement(2, null, 2) };
+        var menu = EpisodeMenuBuilder.Build([Ep("a", 1, 1), Ep("b", 2, 2), special], "sp");
+
+        Assert.Equal(["Season 2"], menu.Where(g => g.IsExpanded).Select(g => g.Title));
+    }
+
+    [Fact]
     public void EntryCarriesCodeNameOverviewImageAndState()
     {
         var landscape = new ImageRef("e", ImageKind.Thumb, "t");

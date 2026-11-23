@@ -391,6 +391,17 @@ public sealed class DetailsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task EpisodeRowIncludesSpecialsPlacedInItsSeason()
+    {
+        var special = Ep("sp", "Videl's Crisis", 0, 7, "season-0") with { Placement = new SpecialPlacement(2, null, 2) };
+        _f.Server.Episodes = _ => [Ep("b", "B", 2, 1, "season-2"), Ep("c", "C", 2, 2, "season-2"), special];
+        var vm = await EpisodePage(Ep("c", "C", 2, 2, "season-2"));
+
+        Assert.Equal(["S2 E1 · B", "Special · Videl's Crisis", "S2 E2 · C"], vm.SeasonEpisodes.Select(c => c.Title));
+        Assert.Equal(2, vm.CurrentEpisodeIndex);
+    }
+
+    [Fact]
     public async Task EpisodesWithoutSeasonIdMatchByNumber()
     {
         _f.Server.Episodes = _ => [Ep("a", "A", 1, 1), Ep("c", "C", 2, 2), Ep("b", "B", 2, 1), Ep("d", "D", 3, 1)];

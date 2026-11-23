@@ -100,6 +100,37 @@ public sealed class SeriesViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SeasonPlacesSpecialsWhereTheyAired()
+    {
+        _f.Server.Seasons = _ => [Season(0), Season(2)];
+        var special = Ep("sp", 0, 7) with { Name = "Videl's Crisis", Placement = new SpecialPlacement(2, null, 3) };
+        _f.Server.Episodes = _ => [Ep("s2e3", 2, 3), special, Ep("s2e1", 2, 1), Ep("s2e2", 2, 2)];
+        var series = await Loaded();
+
+        series.Seasons[1].OpenCommand.Execute(null);
+        var season = Assert.IsType<SeasonViewModel>(_shell.Pages.Current);
+        await season.CurrentLoad!;
+
+        Assert.Equal(["s2e1", "s2e2", "sp", "s2e3"], season.Episodes.Select(e => e.Item.Id));
+        Assert.Equal("Special · Videl's Crisis", season.Episodes[2].Title);
+    }
+
+    [Fact]
+    public async Task SpecialsSeasonKeepsSpecialNumbers()
+    {
+        _f.Server.Seasons = _ => [Season(0), Season(2)];
+        var special = Ep("sp", 0, 7) with { Placement = new SpecialPlacement(2, null, 3) };
+        _f.Server.Episodes = _ => [Ep("s2e1", 2, 1), special];
+        var series = await Loaded();
+
+        series.Seasons[0].OpenCommand.Execute(null);
+        var season = Assert.IsType<SeasonViewModel>(_shell.Pages.Current);
+        await season.CurrentLoad!;
+
+        Assert.Equal(["E7 · Episode sp"], season.Episodes.Select(e => e.Title));
+    }
+
+    [Fact]
     public async Task EpisodesFetchedOncePerSeries()
     {
         _f.Server.Seasons = _ => [Season(1), Season(2)];

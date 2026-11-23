@@ -5,6 +5,7 @@ using Matinee.App.Features.Cards;
 using Matinee.App.Features.Shell;
 using Matinee.App.Formatting;
 using Matinee.Core;
+using Matinee.Core.Episodes;
 using Matinee.Core.Playback;
 
 namespace Matinee.App.Features.Details;
@@ -143,14 +144,14 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         try
         {
             var all = await Server.GetEpisodesAsync(seriesId, ct);
-            var inSeason = all.Where(e => Item.SeasonId is not null && e.SeasonId is not null
+            var inSeason = all.Where(e => (Item.SeasonId is not null && e.SeasonId is not null
                 ? e.SeasonId == Item.SeasonId
-                : e.SeasonNumber == Item.SeasonNumber);
-            var ordered = Features.Series.SeasonEpisodes.Order(inSeason);
+                : e.SeasonNumber == Item.SeasonNumber) || AiredOrder.IsPlacedIn(e, Item.SeasonNumber));
+            var ordered = AiredOrder.Sort(inSeason, usePlacement: Item.SeasonNumber != AiredOrder.SpecialsSeason);
             if (generation != _generation) return; // a newer load has taken over
             SeasonEpisodes.Clear();
             foreach (var e in ordered)
-                SeasonEpisodes.Add(new MediaCardViewModel(e, CardShape.Landscape, actions, title: Labels.CodeAndName(e), isCurrent: e.Id == Item.Id));
+                SeasonEpisodes.Add(new MediaCardViewModel(e, CardShape.Landscape, actions, title: AiredOrder.IsPlacedIn(e, Item.SeasonNumber) ? Labels.SpecialAndName(e) : Labels.CodeAndName(e), isCurrent: e.Id == Item.Id));
             var current = ordered.ToList().FindIndex(e => e.Id == Item.Id);
             HasSeasonEpisodes = SeasonEpisodes.Count >= 2;
             CurrentEpisodeIndex = current >= 0 ? current : null;

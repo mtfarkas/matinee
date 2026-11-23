@@ -47,8 +47,14 @@ internal static class ItemMapper
             dto.UserData?.IsFavorite ?? false,
             kind == MediaItemKind.Episode ? dto.SeasonId : null,
             kind == MediaItemKind.Episode ? dto.SeasonName : null,
-            dto.Overview);
+            dto.Overview,
+            kind == MediaItemKind.Episode ? Placement(dto) : null);
     }
+
+    private static SpecialPlacement? Placement(ItemDto dto) =>
+        dto.AirsBeforeSeasonNumber is null && dto.AirsAfterSeasonNumber is null
+            ? null
+            : new SpecialPlacement(dto.AirsBeforeSeasonNumber, dto.AirsAfterSeasonNumber, dto.AirsBeforeEpisodeNumber);
 
     public static IReadOnlyList<MediaItem> ToItems(IEnumerable<ItemDto>? dtos) => dtos?.Select(ToItem).ToList() ?? [];
 

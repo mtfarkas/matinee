@@ -5,6 +5,7 @@ using Matinee.App.Features.Cards;
 using Matinee.App.Features.Shell;
 using Matinee.App.Formatting;
 using Matinee.Core;
+using Matinee.Core.Episodes;
 
 namespace Matinee.App.Features.Series;
 
@@ -118,12 +119,13 @@ public sealed partial class SeasonViewModel(
         var allEpisodes = await seriesEpisodes(ct);
         if (generation != _generation) return; // a newer load has taken over
         _loadedEpisodes = allEpisodes;
-        var episodes = SeasonEpisodes.Order(allEpisodes.Where(e => e.SeasonNumber == Season.SeasonNumber));
+        var episodes = AiredOrder.Season(allEpisodes, Season.SeasonNumber);
 
         Episodes.Clear();
         foreach (var episode in episodes)
         {
-            Episodes.Add(new MediaCardViewModel(episode, CardShape.Landscape, shell, Labels.TimeLeft(episode), Labels.NumberAndName(episode)));
+            Episodes.Add(new MediaCardViewModel(episode, CardShape.Landscape, shell, Labels.TimeLeft(episode),
+                AiredOrder.IsPlacedIn(episode, Season.SeasonNumber) ? Labels.SpecialAndName(episode) : Labels.NumberAndName(episode)));
         }
         NextToWatch = episodes.FirstOrDefault(e => !e.Played);
         HasNoEpisodes = episodes.Count == 0;

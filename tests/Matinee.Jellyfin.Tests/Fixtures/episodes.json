@@ -2,7 +2,7 @@
   "Items": [
     { "Name": "Pilot", "Id": "ep-101", "RunTimeTicks": 26400000000, "IndexNumber": 1, "ParentIndexNumber": 1, "Type": "Episode", "Overview": "The lights come back over the fjord.", "SeriesId": "series-1", "SeriesName": "Northern Lights", "ImageTags": { "Primary": "e1" }, "SeriesPrimaryImageTag": "sp1", "ParentBackdropItemId": "series-1", "ParentBackdropImageTags": ["sb1"], "UserData": { "PlaybackPositionTicks": 0, "Played": true } },
     { "Name": "Second Light", "Id": "ep-102", "RunTimeTicks": 25800000000, "IndexNumber": 2, "ParentIndexNumber": 1, "Type": "Episode", "SeriesId": "series-1", "SeriesName": "Northern Lights", "ImageTags": {}, "SeriesPrimaryImageTag": "sp1", "ParentThumbItemId": "series-1", "ParentThumbImageTag": "st1", "UserData": { "PlaybackPositionTicks": 0, "Played": false } },
-    { "Name": "Behind the Lights", "Id": "ep-001", "IndexNumber": 1, "ParentIndexNumber": 0, "Type": "Episode", "SeriesId": "series-1", "SeriesName": "Northern Lights", "UserData": { "PlaybackPositionTicks": 0, "Played": false } }
+    { "Name": "Behind the Lights", "Id": "ep-001", "IndexNumber": 1, "ParentIndexNumber": 0, "AirsBeforeSeasonNumber": 1, "AirsBeforeEpisodeNumber": 2, "Type": "Episode", "SeriesId": "series-1", "SeriesName": "Northern Lights", "UserData": { "PlaybackPositionTicks": 0, "Played": false } }
   ],
   "TotalRecordCount": 3,
   "StartIndex": 0

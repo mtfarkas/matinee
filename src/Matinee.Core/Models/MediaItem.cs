@@ -21,7 +21,13 @@ public sealed record MediaItem(
     bool IsFavorite = false,
     string? SeasonId = null,
     string? SeasonName = null,
-    string? Overview = null);
+    string? Overview = null,
+    SpecialPlacement? Placement = null);
+
+/// <summary>Where a special (season 0) airs within the numbered seasons, as the server's metadata says: before episode
+/// <see cref="AirsBeforeEpisode"/> of season <see cref="AirsBeforeSeason"/> (or before that whole season), or after
+/// season <see cref="AirsAfterSeason"/>. See <see cref="Episodes.AiredOrder"/>.</summary>
+public sealed record SpecialPlacement(int? AirsBeforeSeason, int? AirsAfterSeason, int? AirsBeforeEpisode);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount);
 
