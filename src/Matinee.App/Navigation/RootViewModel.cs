@@ -91,8 +91,9 @@ public sealed partial class RootViewModel(
     public partial bool IsFullscreenPlayback { get; private set; }
 
     /// <summary>The layout without Matinee's custom title bar: the system's title bar (the window title says what's
-    /// playing), the back button at the top of the rail and in the player. On for Linux; Windows keeps its own bar.</summary>
-    public bool UseSystemTitleBar { get; init; } = OperatingSystem.IsLinux();
+    /// playing), the back button at the top of the rail and in the player. Off for now: the custom title bar stays
+    /// until the planned switch to the system one on Windows.</summary>
+    public bool UseSystemTitleBar { get; init; }
 
     /// <summary>Matinee's own title bar row (hidden in fullscreen playback).</summary>
     public bool ShowsCustomTitleBar => !UseSystemTitleBar && !IsFullscreenPlayback;

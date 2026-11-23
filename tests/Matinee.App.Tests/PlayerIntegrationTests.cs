@@ -28,10 +28,7 @@ public sealed class PlayerFixture : IDisposable
     public RootViewModel Root { get; }
     public ShellViewModel ShellVm { get; private set; } = null!;
     public PlayerLauncher Launcher { get; }
-    public Func<VideoTarget, IPlayer> PlayerFactory { get; set; }
-
-    /// <summary>The target the last player was started with.</summary>
-    public VideoTarget? LastTarget { get; private set; }
+    public Func<nint, IPlayer> PlayerFactory { get; set; }
 
     public static readonly MediaItem Movie = ShellFixture.Item("movie-1");
 
@@ -66,11 +63,7 @@ public sealed class PlayerFixture : IDisposable
                 Shell.Settings.Load, TimeProvider.System, OnUi), Shell.Settings, TimeProvider.System, OnUi)
         {
             ShowsBackButton = Root.UseSystemTitleBar,
-            PlayerFactory = target =>
-            {
-                LastTarget = target;
-                return Task.FromResult(PlayerFactory(target));
-            },
+            PlayerFactory = hwnd => PlayerFactory(hwnd),
         };
         _players.Add(player);
         return player;
@@ -87,12 +80,12 @@ public sealed class PlayerFixture : IDisposable
     }
 
     /// <summary>Launches the movie and starts its player (the headless platform never creates the video window).</summary>
-    public async Task<PlayerViewModel> PlayAsync(VideoTarget? target = null)
+    public async Task<PlayerViewModel> PlayAsync()
     {
         await Launcher.LaunchAsync(new PlayRequest(Movie, ShellFixture.Source(Movie.Id), new TrackSelection(1, null), TimeSpan.Zero),
             CancellationToken.None);
         var player = Root.Player!;
-        await player.StartWithAsync(target ?? new NativeWindowTarget(0));
+        await player.StartWithAsync(0);
         return player;
     }
 
@@ -230,63 +223,14 @@ public sealed class PlayerIntegrationTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task StartWithPassesTheTargetToTheFactory()
-    {
-        await _f.OpenDetailsAsync();
-        var target = new NativeWindowTarget(42);
-
-        await _f.PlayAsync(target);
-
-        Assert.Same(target, _f.LastTarget);
-    }
-
-    [AvaloniaFact]
-    public async Task ClosingWhileThePlayerIsBeingCreatedDisposesIt()
-    {
-        // Linux: the factory waits for the GL view; the user may close (Esc, back) before it returns.
-        await _f.OpenDetailsAsync();
-        var created = new TaskCompletionSource<IPlayer>();
-        await _f.Launcher.LaunchAsync(new PlayRequest(PlayerFixture.Movie, ShellFixture.Source(PlayerFixture.Movie.Id),
-            new TrackSelection(1, null), TimeSpan.Zero), CancellationToken.None);
-        var player = _f.Root.Player!;
-        var vm = new PlayerViewModel(new PlayRequest(PlayerFixture.Movie, ShellFixture.Source(PlayerFixture.Movie.Id),
-            new TrackSelection(1, null), TimeSpan.Zero), _ => throw new InvalidOperationException("no session expected"),
-            _f.Shell.Settings, TimeProvider.System, a => a())
-        {
-            PlayerFactory = _ => created.Task,
-        };
-
-        var start = vm.StartWithAsync(new NativeWindowTarget(0));
-        await vm.CloseAsync();
-        created.SetResult(_f.Player);
-        await start;
-
-        Assert.Equal(1, _f.Player.DisposeCount);
-        Assert.Empty(_f.Player.Loads);
-        await player.CloseAsync();
-    }
-
-    [AvaloniaFact]
     public async Task SecondStartIsIgnored()
     {
         await _f.OpenDetailsAsync();
         var player = await _f.PlayAsync();
 
-        await player.StartWithAsync(new NativeWindowTarget(7));
+        await player.StartWithAsync(7);
 
         Assert.Single(_f.Player.Loads);
-    }
-
-    [AvaloniaFact]
-    public async Task VideoOutputFailureClosesWithMessage()
-    {
-        await _f.OpenDetailsAsync();
-        _f.PlayerFactory = _ => throw new Mpv.VideoOutputException("no OpenGL");
-
-        await _f.PlayAsync();
-
-        Assert.Null(_f.Root.Player);
-        Assert.Equal("Can't play: video output isn't available (no OpenGL).", _f.Root.Notice);
     }
 
     [AvaloniaFact]

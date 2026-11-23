@@ -8,7 +8,7 @@ public class ProcessMemoryTests
     [Trait("Job", "Windows")]
     public void PrivateWorkingSetIsBetweenZeroAndTheWholeWorkingSet()
     {
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return;
+        if (!OperatingSystem.IsWindows()) return;
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         process.Refresh();
 

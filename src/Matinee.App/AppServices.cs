@@ -30,25 +30,14 @@ public sealed record AppEnvironment(
     HttpMessageHandler ApiHandler,
     HttpMessageHandler ImageHandler,
     TimeProvider Time,
-    Func<Action<string, Exception>, UpdateService?>? CreateUpdates = null,
-    Func<Action<string, Exception>, Platform.IKeepAwake?>? CreateKeepAwake = null)
+    Func<Action<string, Exception>, UpdateService?>? CreateUpdates = null)
 {
     public static AppEnvironment ForCurrentUser()
     {
-        // ~/.local/share/Matinee on Linux (~/.var/app/<id>/data/Matinee inside the Flatpak).
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Matinee runs on Windows.");
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Matinee");
-        if (OperatingSystem.IsWindows())
-        {
-            var keepAwake = new WindowsKeepAwake();
-            return new AppEnvironment(data, new DpapiSecretStore(data), CreateHandler(), CreateHandler(), TimeProvider.System,
-                log => UpdateServiceFactory.CreateForCurrentUser(data, TimeProvider.System, log),
-                _ => keepAwake);
-        }
-        if (OperatingSystem.IsLinux())
-            return new AppEnvironment(data, new Platform.Linux.SecretServiceStore(), CreateHandler(), CreateHandler(),
-                TimeProvider.System, CreateUpdates: null, // no in-app updater: Flatpak / Flathub update the app
-                log => Platform.Linux.LinuxKeepAwake.ForSession(e => log("keep-awake", e)));
-        throw new PlatformNotSupportedException("Matinee runs on Windows and Linux.");
+        return new AppEnvironment(data, new DpapiSecretStore(data), CreateHandler(), CreateHandler(), TimeProvider.System,
+            log => UpdateServiceFactory.CreateForCurrentUser(data, TimeProvider.System, log));
     }
 
     private static SocketsHttpHandler CreateHandler() => new()
@@ -78,7 +67,6 @@ public sealed class AppServices
         TrackMemory = new TrackMemoryStore(env.DataDirectory);
         UiState = new UiStateStore(env.DataDirectory);
         Secrets = env.Secrets;
-        if (Secrets is Platform.Linux.SecretServiceStore keyring) keyring.Log = line => Log.Write("secrets", line);
         Api = new HttpClient(env.ApiHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
         Images = new HttpClient(env.ImageHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
         Client = new JellyfinClientInfo(System.Environment.MachineName, Accounts.DeviceId, AppVersion);
@@ -89,7 +77,6 @@ public sealed class AppServices
             new DisplayTrackedCache<string, Bitmap>(48L * 1024 * 1024, b => (long)b.PixelSize.Width * b.PixelSize.Height * 4));
         RemoteImage.Loader = ImageLoader;
         Updates = env.CreateUpdates?.Invoke(Log.Write);
-        _keepAwake = env.CreateKeepAwake?.Invoke(Log.Write);
         if (Updates is not null)
         {
             // Created here (on the UI thread, which the banner captures); the first check only starts in StartUpdates.
@@ -99,7 +86,7 @@ public sealed class AppServices
         }
     }
 
-    private readonly Platform.IKeepAwake? _keepAwake;
+    private readonly Platform.IKeepAwake? _keepAwake = OperatingSystem.IsWindows() ? new Platform.Windows.WindowsKeepAwake() : null;
 
     /// <summary>Null where updating isn't supported (not Windows) and in tests that don't pass one.</summary>
     public UpdateService? Updates { get; }
@@ -168,7 +155,7 @@ public sealed class AppServices
         }
         else
         {
-            Root.ShowLogin(token is null ? Secrets.UnavailableNotice : null);
+            Root.ShowLogin(null);
         }
     }
 
@@ -230,7 +217,7 @@ public sealed class AppServices
             p => new PlaybackSession(p, server, planner, TrackMemory, Settings.Load, Time),
             Settings, Time)
         {
-            PlayerFactory = CreateMpvPlayerAsync,
+            PlayerFactory = CreateMpvPlayer,
             ShowsBackButton = Root.UseSystemTitleBar,
             KeepAwake = _keepAwake,
             TrickplayFactory = (r, p) => CreatePreviews(server, r, p),
@@ -287,35 +274,14 @@ public sealed class AppServices
     internal static Func<int, int, bool> SameSheet(TrickplayManifest tiles, PreviewSlots slots) =>
         (hovered, other) => tiles.SameSheet(slots.Middle(hovered), slots.Middle(other));
 
-    /// <summary>Windows: mpv draws into the native window itself. Linux: mpv renders through the GL view, whose
-    /// render context is created before the player starts and freed before mpv is destroyed.</summary>
-    private async Task<IPlayer> CreateMpvPlayerAsync(VideoTarget target)
+    private IPlayer CreateMpvPlayer(nint videoWindow)
     {
         var settings = Settings.Load();
-        var options = new PlayerOptions(settings.HardwareDecoding, settings.SubtitleScale, settings.CacheMiB,
-            Log: line => Log.Write("mpv", line));
-        void Post(Action action) => Dispatcher.UIThread.Post(action);
-        switch (target)
-        {
-            case NativeWindowTarget window:
-                return MpvPlayer.Create(new ChildWindowSurface(window.Handle, ColorspaceHint), options, Post);
-            case GlVideoTarget gl:
-                var surface = new OpenGlSurface();
-                var player = MpvPlayer.Create(surface, options, Post);
-                surface.Release = () => new ValueTask<bool>(gl.View.DetachAsync());
-                try
-                {
-                    await gl.View.AttachAsync(surface);
-                }
-                catch
-                {
-                    await player.DisposeAsync();
-                    throw;
-                }
-                return player;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(target), target, "Unknown video target.");
-        }
+        return MpvPlayer.Create(
+            new ChildWindowSurface(videoWindow, ColorspaceHint),
+            new PlayerOptions(settings.HardwareDecoding, settings.SubtitleScale, settings.CacheMiB,
+                Log: line => Log.Write("mpv", line)),
+            action => Dispatcher.UIThread.Post(action));
     }
 
     private ObservableObject CreateShell()

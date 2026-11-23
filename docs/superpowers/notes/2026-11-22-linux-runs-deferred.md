@@ -1,5 +1,10 @@
 # Linux support PR 1 ("Matinee runs on Linux"): checks and deferred items
 
+**Status (2026-11-23): closed, shelved.** Linux support was dropped (owner) and PR 1's Linux-only code removed
+(branch `claude/remove-linux-support`), so items 2–6 and 8–12 no longer apply; they stay here as history for whoever
+picks Linux up again. Item 7 is done: PR #25's CI was green on its first run. Item 13 (the system title bar on
+Windows) is still the owner's plan; the switch is kept for it.
+
 **Status (2026-11-22):** open — CI not yet run on GitHub (item 7) and the deferred items below; all owner checks done.
 Plan: `docs/superpowers/plans/2026-11-22-linux-runs.md`, design `docs/superpowers/specs/2026-11-22-linux-support-design.md`.
 Final review (Opus, 2026-11-22): 4 findings fixed before the PR (the keyring test session isolated from the real

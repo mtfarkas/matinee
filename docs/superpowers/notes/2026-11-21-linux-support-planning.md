@@ -1,5 +1,8 @@
 # Linux support: planning so far
 
+**Status (2026-11-23): shelved.** Linux support is dropped until there's real demand; see the design doc's "Shelved"
+note. The rest of this note is history.
+
 **Status (2026-11-22):** planning in progress, no design approved yet. Decided: **Flatpak** packaging; spike done
 (`docs/superpowers/spikes/2026-11-21-linux-video.md`): Linux video via mpv render API in `OpenGlControlBase` on EGL,
 and **Linux uses the system title bar** (owner). Next: pick the build approach, then the design doc

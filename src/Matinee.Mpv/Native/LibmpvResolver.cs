@@ -4,8 +4,9 @@ using System.Runtime.InteropServices;
 namespace Matinee.Mpv;
 
 /// <summary>
-/// Where libmpv comes from on each OS. The imports name the Windows DLL (<c>libmpv-2.dll</c>, bundled and pinned); on
-/// Linux the system's (or the Flatpak's) <c>libmpv.so.2</c> is loaded instead, or the dev symlink <c>libmpv.so</c>.
+/// Where libmpv comes from on each OS. The imports name the Windows DLL (<c>libmpv-2.dll</c>, bundled and pinned). On
+/// Linux the system's <c>libmpv.so.2</c> (or the dev symlink <c>libmpv.so</c>) is loaded instead: Matinee ships for
+/// Windows only, but the Mpv and App tests run on the Ubuntu CI runner, so Windows minutes go only to what needs Windows.
 /// </summary>
 internal static class LibmpvResolver
 {

@@ -110,7 +110,7 @@ Security problems: see [SECURITY.md](SECURITY.md) rather than opening a public i
 
 ## Known limits
 
-- Windows only. A Linux version is planned; macOS isn't.
+- Windows only. Linux may come if there's demand; macOS isn't planned.
 - Jellyfin only (the code keeps the server behind an interface, but no other server is supported).
 - No transcoding, by design: a file your PC can't decode won't play.
 
