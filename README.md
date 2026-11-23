@@ -19,6 +19,10 @@ to feel like a good native app: quick to open, light on resources, out of the wa
 - **Sign in** with username and password, or with Quick Connect. Jellyfin's default port is tried if you leave it out.
 - **Browse** your libraries from a sidebar: Home (Next Up, Continue Watching, Recently added), poster grids, series →
   season → episode pages, collections, and search. Sort and filter each library; each grid remembers its choice.
+- **Rich details pages** for movies and episodes: the tagline, audience and critic ratings, an "Ends at" time, genres
+  and studios, and the cast and crew with photos. Click a person to see their other movies and shows in your library.
+  A **Trailer** button plays a local trailer in the player, or opens the web trailer (YouTube) in your browser. Movies
+  get a "More like this" row.
 - **Watched and favorites** from any poster (right-click) or an item's page.
 - **Direct play through mpv**, with hardware decoding and mpv's own GPU renderer, so picture quality and HDR are as
   good as plain mpv.
