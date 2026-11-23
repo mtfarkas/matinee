@@ -69,6 +69,54 @@ public static class Labels
         _ => $"{bitsPerSecond.Value / 1000} kbps",
     };
 
+    /// <summary>One version of an item for the version picker: "Remux · 4K · Dolby Vision · HEVC · 58.2 GB" (the
+    /// server's name, resolution, dynamic range unless SDR, video codec, file size). Missing parts are dropped.</summary>
+    public static string Version(MediaVersion version) =>
+        string.Join(" · ", new[]
+        {
+            string.IsNullOrWhiteSpace(version.Name) ? null : version.Name.Trim(),
+            Resolution(version.Width, version.Height),
+            DynamicRange(version.VideoRange),
+            VideoCodec(version.VideoCodec),
+            FileSize(version.Size),
+        }.Where(p => !string.IsNullOrEmpty(p)));
+
+    // By width first, so wide (scope) frames still read as the resolution people know them by.
+    private static string? Resolution(int? width, int? height) => (width, height) switch
+    {
+        ( >= 3200, _) => "4K",
+        ( >= 1800, _) => "1080p",
+        ( >= 1200, _) => "720p",
+        (_, { } h and > 0) => $"{h}p",
+        _ => null,
+    };
+
+    private static string? DynamicRange(string? range) => range switch
+    {
+        null or "" or "SDR" or "Unknown" => null,
+        _ when range.StartsWith("DOVI", StringComparison.OrdinalIgnoreCase) => "Dolby Vision",
+        "HDR10Plus" => "HDR10+",
+        _ => range,
+    };
+
+    private static string? VideoCodec(string? codec) => codec?.ToLowerInvariant() switch
+    {
+        null or "" => null,
+        "hevc" or "h265" => "HEVC",
+        "h264" or "avc" => "H.264",
+        "mpeg2video" => "MPEG-2",
+        "mpeg4" => "MPEG-4",
+        var other => other.ToUpperInvariant(),
+    };
+
+    /// <summary>"58.2 GB", "850 MB" (decimal units, as file managers show sizes), or null.</summary>
+    private static string? FileSize(long? bytes) => bytes switch
+    {
+        null or <= 0 => null,
+        >= 1_000_000_000 => (bytes.Value / 1_000_000_000.0).ToString("0.#", CultureInfo.InvariantCulture) + " GB",
+        _ => $"{Math.Max(1, bytes.Value / 1_000_000)} MB",
+    };
+
     /// <summary>"Buffering · 12 s buffered · 3.4 MB/s" while playback is stalled, null otherwise. A missing part is
     /// dropped; below 1 MB/s the speed reads "850 kB/s" (decimal units).</summary>
     public static string? Buffering(bool stalled, TimeSpan? ahead, double? bytesPerSecond)

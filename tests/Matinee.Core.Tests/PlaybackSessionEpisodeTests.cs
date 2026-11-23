@@ -193,6 +193,28 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
         Assert.Equal(2, Player.Loads.Count);
     }
 
+    private static PlaybackSource Version(string itemId, int height) => Source(itemId) with
+    {
+        MediaSourceId = $"{itemId}-{height}",
+        StreamUri = new Uri($"http://fake/Videos/{itemId}/stream?static=true&mediaSourceId={itemId}-{height}"),
+        Version = new MediaVersion(null, height * 16 / 9, height, "hevc", "SDR", null, "mkv"),
+    };
+
+    [Fact]
+    public async Task NextEpisodePlaysTheVersionLikeTheOnePlaying()
+    {
+        Server.Versions = id => [Version(id, 2160), Version(id, 1080)];
+        var session = Session();
+        await session.StartAsync(Request(E1, Version("ep1", 1080)), CancellationToken.None);
+        At(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(24));
+
+        await session.PlayNextEpisodeAsync();
+
+        Assert.Equal("ep2-1080", session.Current.Source.MediaSourceId);
+        Assert.Contains("mediaSourceId=ep2-1080", Player.Loads[^1].StreamUri.ToString());
+        Assert.Equal("ep2-1080", Server.Reports.Last(r => r.ItemId == "ep2").MediaSourceId);
+    }
+
     [Fact]
     public async Task PlayNextEpisodeTwiceLoadsOnce()
     {
@@ -380,7 +402,7 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
         var session = await Play(E1);
         string? failure = null;
         session.Failed += m => failure = m;
-        Server.Throws[nameof(IMediaServer.GetPlaybackSourceAsync)] = new HttpRequestException("down");
+        Server.Throws[nameof(IMediaServer.GetPlaybackSourcesAsync)] = new HttpRequestException("down");
 
         await session.PlayEpisodeAsync(E2, CancellationToken.None);
 
@@ -406,7 +428,7 @@ public sealed class PlaybackSessionEpisodeTests : PlaybackSessionTestBase
     {
         var session = await Play(E1);
         var plan = new TaskCompletionSource();
-        Server.BeforeCall = (member, _) => member == nameof(IMediaServer.GetPlaybackSourceAsync) ? plan.Task : Task.CompletedTask;
+        Server.BeforeCall = (member, _) => member == nameof(IMediaServer.GetPlaybackSourcesAsync) ? plan.Task : Task.CompletedTask;
         string? failure = null;
         session.Failed += m => failure = m;
 

@@ -76,8 +76,8 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
     }
 
     /// <summary>Always the original file via the static stream URL: never a transcode.</summary>
-    public async Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct) =>
-        ItemMapper.ToPlaybackSource(await GetFullItemAsync(itemId, ct).ConfigureAwait(false), session.ServerUri, AuthorizationHeader);
+    public async Task<IReadOnlyList<PlaybackSource>> GetPlaybackSourcesAsync(string itemId, CancellationToken ct) =>
+        ItemMapper.ToPlaybackSources(await GetFullItemAsync(itemId, ct).ConfigureAwait(false), session.ServerUri, AuthorizationHeader);
 
     private Task<ItemDto> GetFullItemAsync(string itemId, CancellationToken ct) =>
         GetAsync($"Items/{Esc(itemId)}?userId={UserId}&fields=MediaSources,MediaStreams,Chapters,Overview,Genres,Trickplay",

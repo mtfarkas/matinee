@@ -35,6 +35,104 @@ public sealed class DetailsViewModelTests : IDisposable
         return vm;
     }
 
+    private static readonly AudioTrack Ger = new(1, "ger", "Deutsch - AAC", true);
+    private static readonly AudioTrack EngStereo = new(2, "eng", "English - AAC", false);
+
+    private static PlaybackSource UhdSource(string id) => Source(id) with
+    {
+        MediaSourceId = "ms-4k",
+        Version = new MediaVersion("Remux", 3840, 2160, "hevc", "HDR10", 58_200_000_000, "mkv"),
+        Bitrate = 71_000_000,
+    };
+
+    private static PlaybackSource HdSource(string id) => Source(id) with
+    {
+        MediaSourceId = "ms-hd",
+        StreamUri = new Uri($"http://fake/Videos/{id}/stream?mediaSourceId=ms-hd"),
+        Version = new MediaVersion(null, 1920, 1080, "h264", "SDR", 9_800_000_000, "mp4"),
+        Bitrate = 11_000_000,
+        AudioTracks = [Ger, EngStereo],
+        SubtitleTracks = [EngFull],
+    };
+
+    private async Task<DetailsViewModel> LoadedWithVersions(MediaItem item)
+    {
+        _f.Server.Details = _ => new MediaItemDetails(item, null, null, [], null, UhdSource(item.Id), [UhdSource(item.Id), HdSource(item.Id)]);
+        var vm = new DetailsViewModel(item, _f.Context);
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        return vm;
+    }
+
+    [Fact]
+    public async Task OneVersionHidesThePicker()
+    {
+        var vm = await Loaded(Movie());
+
+        Assert.False(vm.HasVersions);
+    }
+
+    [Fact]
+    public async Task VersionsAreListedWithTheFirstSelected()
+    {
+        var vm = await LoadedWithVersions(Movie());
+
+        Assert.True(vm.HasVersions);
+        Assert.Equal(["Remux · 4K · HDR10 · HEVC · 58.2 GB", "1080p · H.264 · 9.8 GB"], vm.Versions.Select(v => v.Label));
+        Assert.Equal("ms-4k", vm.SelectedVersion?.Source.MediaSourceId);
+        Assert.Contains("71 Mbps", vm.Meta);
+    }
+
+    [Fact]
+    public async Task SwitchingVersionReloadsTracksKeepingThePickByLanguage()
+    {
+        var vm = await LoadedWithVersions(Movie());
+        vm.Tracks.SelectedAudio = vm.Tracks.AudioOptions.Single(o => o.Audio == Eng);
+        vm.Tracks.SelectedSubtitle = vm.Tracks.SubtitleOptions.Single(o => o.Subtitle == EngFull);
+
+        vm.SelectedVersion = vm.Versions[1];
+
+        Assert.Equal([Ger, EngStereo], vm.Tracks.AudioOptions.Select(o => o.Audio));
+        Assert.Same(EngStereo, vm.Tracks.SelectedAudio?.Audio);
+        Assert.Same(EngFull, vm.Tracks.SelectedSubtitle?.Subtitle);
+        Assert.Contains("11 Mbps", vm.Meta);
+    }
+
+    [Fact]
+    public async Task ChosenVersionIsWhatPlays()
+    {
+        var vm = await LoadedWithVersions(Movie());
+        vm.SelectedVersion = vm.Versions[1];
+
+        await vm.PlayCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(_f.Launcher.Requests);
+        Assert.Equal("ms-hd", request.Source.MediaSourceId);
+        Assert.Equal(EngStereo.Index, request.Tracks.AudioIndex);
+    }
+
+    [Fact]
+    public async Task ReloadKeepsTheChosenVersion()
+    {
+        var vm = await LoadedWithVersions(Movie());
+        vm.SelectedVersion = vm.Versions[1];
+
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+
+        Assert.Equal("ms-hd", vm.SelectedVersion?.Source.MediaSourceId);
+        Assert.Equal([Ger, EngStereo], vm.Tracks.AudioOptions.Select(o => o.Audio));
+    }
+
+    [Fact]
+    public async Task SwitchingVersionOfAnEpisodeDoesNotChangeTheSeriesMemory()
+    {
+        _f.Memory.Set("series-1", new TrackPreference("jpn", SubtitleMode.Off, null));
+        var vm = await LoadedWithVersions(Episode());
+
+        vm.SelectedVersion = vm.Versions[1];
+
+        Assert.Equal("jpn", _f.Memory.Get("series-1")?.AudioLanguage);
+    }
+
     [Fact]
     public async Task PreselectsFromSeriesMemory()
     {

@@ -80,6 +80,12 @@
           <TextBlock Classes="muted" Text="{Binding UnplayableMessage}"
                      IsVisible="{Binding UnplayableMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
+          <!-- Version picker: only for items with several media sources ("Remux · 4K · Dolby Vision · HEVC · 58.2 GB"). -->
+          <StackPanel x:Name="VersionPicker" Spacing="6" IsVisible="{Binding HasVersions}">
+            <TextBlock Classes="caption" Text="Version" />
+            <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" />
+          </StackPanel>
+
           <!-- Track pickers -->
           <Grid ColumnDefinitions="*,16,*" IsVisible="{Binding CanPlay}">
             <StackPanel Grid.Column="0" Spacing="6">

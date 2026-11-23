@@ -41,6 +41,38 @@ public sealed class DetailsViewTests : IDisposable
         Assert.Null(page.PendingSave);
     }
 
+    private async Task<(Window, DetailsViewModel)> ShowMovie(params MediaVersion[] versions)
+    {
+        var item = new MediaItem("m-1", "Arrival", MediaItemKind.Movie, null, null, null, null, TimeSpan.FromMinutes(116), null, false);
+        var sources = versions.Select((v, i) => new PlaybackSource(item.Id, $"ms-{i}", new Uri($"http://fake/Videos/m-1/stream?mediaSourceId=ms-{i}"),
+            new Dictionary<string, string>(), 10_000_000, TimeSpan.FromMinutes(116), [Eng], [EngFull], [], Version: v)).ToList();
+        _f.Server.Details = _ => new MediaItemDetails(item, null, null, [], null, sources[0], sources);
+        var page = new DetailsViewModel(item, _f.Context);
+        await page.OnNavigatedToAsync(CancellationToken.None);
+        var window = new Window { Width = 1200, Height = 900, Content = new DetailsView { DataContext = page } };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return (window, page);
+    }
+
+    [AvaloniaFact]
+    public async Task VersionPickerShowsOnlyWithSeveralVersions()
+    {
+        var (one, _) = await ShowMovie(new MediaVersion(null, 1920, 1080, "h264", "SDR", null, null));
+        Assert.False(one.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "VersionPicker").IsVisible);
+        one.Close();
+
+        var (two, page) = await ShowMovie(
+            new MediaVersion(null, 3840, 2160, "hevc", "HDR10", null, null), new MediaVersion(null, 1920, 1080, "h264", "SDR", null, null));
+        var picker = two.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "VersionPicker");
+        Assert.True(picker.IsVisible);
+        var combo = picker.GetVisualDescendants().OfType<ComboBox>().Single();
+        Assert.Equal(2, combo.ItemCount);
+        Assert.Same(page.Versions[0], combo.SelectedItem);
+        two.Close();
+        Dispatcher.UIThread.RunJobs();
+    }
+
     [AvaloniaFact]
     public async Task EpisodePageShowsShowAndSeasonLinks()
     {

@@ -13,7 +13,9 @@ public interface IMediaServer
     Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct);
     Task<MediaItemDetails> GetItemDetailsAsync(string itemId, CancellationToken ct);
     Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct);
-    Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct);
+    /// <summary>Every version (media source) of an item, in the server's order, the default first. Throws
+    /// <see cref="InvalidDataException"/> when there's none.</summary>
+    Task<IReadOnlyList<PlaybackSource>> GetPlaybackSourcesAsync(string itemId, CancellationToken ct);
     Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct);
     Task<byte[]> GetTrickplayTileAsync(string itemId, string mediaSourceId, int width, int tileIndex, CancellationToken ct);
     Task SetPlayedAsync(string itemId, bool played, CancellationToken ct);

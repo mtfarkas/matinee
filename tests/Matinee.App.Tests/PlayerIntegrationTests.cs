@@ -284,7 +284,7 @@ public sealed class KeyRoutingTests : IDisposable
     {
         var details = await _f.OpenDetailsAsync();
         var window = Window();
-        var combo = window.GetVisualDescendants().OfType<ComboBox>().First();
+        var combo = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible);
         combo.Focus();
         combo.IsDropDownOpen = true;
         Dispatcher.UIThread.RunJobs();
@@ -301,7 +301,7 @@ public sealed class KeyRoutingTests : IDisposable
     {
         await _f.OpenDetailsAsync();
         var window = Window();
-        window.GetVisualDescendants().OfType<ComboBox>().First().Focus();
+        window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible).Focus();
 
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         Dispatcher.UIThread.RunJobs();
@@ -314,7 +314,7 @@ public sealed class KeyRoutingTests : IDisposable
     {
         var details = await _f.OpenDetailsAsync();
         var window = Window();
-        window.GetVisualDescendants().OfType<ComboBox>().First().Focus();
+        window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible).Focus();
         await _f.PlayAsync();
         Dispatcher.UIThread.RunJobs();
 
@@ -334,7 +334,7 @@ public sealed class KeyRoutingTests : IDisposable
         // reach it as text.
         await _f.OpenDetailsAsync();
         var window = Window();
-        var combo = window.GetVisualDescendants().OfType<ComboBox>().First();
+        var combo = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible);
         combo.Focus();
         Assert.Same(combo, window.FocusManager!.GetFocusedElement());
 

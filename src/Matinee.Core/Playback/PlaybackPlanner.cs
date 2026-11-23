@@ -8,16 +8,19 @@ namespace Matinee.Core.Playback;
 /// </summary>
 public sealed class PlaybackPlanner(IMediaServer server, TrackMemoryStore memory, Func<TrackPreference> defaults)
 {
-    public async Task<PlayRequest> PlanAsync(MediaItem item, ResumeChoice resume, CancellationToken ct)
+    /// <summary>Fetches the item's versions and plays the server's first, or with <paramref name="like"/> (the version
+    /// playing before, e.g. the previous episode) the one most like it.</summary>
+    public async Task<PlayRequest> PlanAsync(MediaItem item, ResumeChoice resume, CancellationToken ct, PlaybackSource? like = null)
     {
-        var source = await server.GetPlaybackSourceAsync(item.Id, ct).ConfigureAwait(false);
-        return Plan(item, source, resume);
+        var sources = await server.GetPlaybackSourcesAsync(item.Id, ct).ConfigureAwait(false);
+        return Plan(item, MediaVersions.Closest(sources, like), resume);
     }
 
-    /// <summary>For callers that already have the source (the details page).</summary>
-    public PlayRequest Plan(MediaItem item, PlaybackSource source, ResumeChoice resume)
+    /// <summary>For callers that already have the source (the details page). <paramref name="keep"/>, when given, is a
+    /// pick to carry over (by language) ahead of the series' memory, e.g. when the user switches version.</summary>
+    public PlayRequest Plan(MediaItem item, PlaybackSource source, ResumeChoice resume, TrackPreference? keep = null)
     {
-        var remembered = item.SeriesKey() is { } seriesId ? memory.Get(seriesId) : null;
+        var remembered = keep ?? (item.SeriesKey() is { } seriesId ? memory.Get(seriesId) : null);
         var tracks = TrackSelector.Select(source.AudioTracks, source.SubtitleTracks, remembered, defaults());
         var start = resume == ResumeChoice.Resume ? item.ResumePosition ?? TimeSpan.Zero : TimeSpan.Zero;
         return new PlayRequest(item, source, tracks, start);
