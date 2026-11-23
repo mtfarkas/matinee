@@ -11,7 +11,7 @@ public class JellyfinServerPlaybackTests
     {
         var (server, stub) = Create();
         stub.EnqueueOk(Fixture("item-full.json"));
-        return (await server.GetPlaybackSourceAsync("ep-205", CancellationToken.None), stub);
+        return ((await server.GetPlaybackSourcesAsync("ep-205", CancellationToken.None))[0], stub);
     }
 
     private static readonly PlaybackReport Report = new("ep-205", "ms-205", TimeSpan.FromSeconds(90), true, 1, null);
@@ -90,7 +90,7 @@ public class JellyfinServerPlaybackTests
         var (server, stub) = Create();
         stub.EnqueueOk("""{"Id":"x","Name":"x","Type":"Movie","MediaSources":[]}""");
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => server.GetPlaybackSourceAsync("x", CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => server.GetPlaybackSourcesAsync("x", CancellationToken.None));
     }
 
     [Fact]
@@ -185,7 +185,7 @@ public class JellyfinServerPlaybackTests
         var json = Fixture("item-full.json");
         stub.EnqueueOk("{" + TrickplayJson + json[(json.IndexOf('{') + 1)..]);
 
-        var source = await server.GetPlaybackSourceAsync("ep-205", CancellationToken.None);
+        var source = (await server.GetPlaybackSourcesAsync("ep-205", CancellationToken.None))[0];
 
         Assert.Equal(new Core.Trickplay.TrickplayManifest(320, 180, 10, 10, 132, TimeSpan.FromSeconds(10)), source.Trickplay);
     }

@@ -1,6 +1,13 @@
 namespace Matinee.Jellyfin.Dto;
 
-internal sealed record MediaSourceDto(string Id, long? Bitrate, long? RunTimeTicks, IReadOnlyList<MediaStreamDto>? MediaStreams);
+internal sealed record MediaSourceDto(
+    string Id,
+    long? Bitrate,
+    long? RunTimeTicks,
+    IReadOnlyList<MediaStreamDto>? MediaStreams,
+    string? Name = null,
+    long? Size = null,
+    string? Container = null);
 
 internal sealed record MediaStreamDto(
     int Index,
@@ -12,7 +19,11 @@ internal sealed record MediaStreamDto(
     bool IsDefault,
     bool IsForced,
     bool IsExternal,
-    string? DeliveryUrl);
+    string? DeliveryUrl,
+    int? Width = null,
+    int? Height = null,
+    string? VideoRange = null,
+    string? VideoRangeType = null);
 
 internal sealed record ChapterDto(long StartPositionTicks, string? Name);
 

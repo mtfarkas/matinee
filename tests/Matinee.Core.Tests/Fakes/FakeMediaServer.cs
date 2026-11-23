@@ -20,6 +20,12 @@ public sealed class FakeMediaServer : IMediaServer
     public Func<string, IReadOnlyList<MediaItem>> Seasons { get; set; } = _ => [];
     public Func<string, MediaItemDetails> Details { get; set; } = id => throw new InvalidOperationException($"No details for {id}");
     public Func<string, PlaybackSource> Sources { get; set; } = id => throw new InvalidOperationException($"No source for {id}");
+
+    /// <summary>Every version of an item; by default just <see cref="Sources"/>' one.</summary>
+    public Func<string, IReadOnlyList<PlaybackSource>> Versions { get; set; }
+
+    public FakeMediaServer() => Versions = id => [Sources(id)];
+
     public Func<string, IReadOnlyList<SkipSegment>> Segments { get; set; } = _ => [];
     public Func<string, IReadOnlyList<MediaItem>> Search { get; set; } = _ => [];
 
@@ -54,8 +60,8 @@ public sealed class FakeMediaServer : IMediaServer
         Run(nameof(GetItemDetailsAsync), itemId, () => Details(itemId), ct);
     public Task<IReadOnlyList<MediaItem>> SearchAsync(string query, int limit, CancellationToken ct) =>
         Run(nameof(SearchAsync), $"{query}, {limit}", () => Search(query), ct);
-    public Task<PlaybackSource> GetPlaybackSourceAsync(string itemId, CancellationToken ct) =>
-        Run(nameof(GetPlaybackSourceAsync), itemId, () => Sources(itemId), ct);
+    public Task<IReadOnlyList<PlaybackSource>> GetPlaybackSourcesAsync(string itemId, CancellationToken ct) =>
+        Run(nameof(GetPlaybackSourcesAsync), itemId, () => Versions(itemId), ct);
     public Task<IReadOnlyList<SkipSegment>> GetSegmentsAsync(string itemId, CancellationToken ct) =>
         Run(nameof(GetSegmentsAsync), itemId, () => Segments(itemId), ct);
 

@@ -1,0 +1,36 @@
+{
+  "Name": "Arrival",
+  "Id": "movie-9",
+  "Type": "Movie",
+  "RunTimeTicks": 69600000000,
+  "MediaSources": [
+    {
+      "Id": "ms-4k",
+      "Name": "Arrival - 2160p Remux",
+      "Container": "mkv",
+      "Size": 62500000000,
+      "Bitrate": 71000000,
+      "MediaStreams": [
+        { "Codec": "hevc", "Type": "Video", "Index": 0, "IsDefault": true, "IsForced": false, "IsExternal": false, "Width": 3840, "Height": 2160, "VideoRange": "HDR", "VideoRangeType": "DOVIWithHDR10" },
+        { "Codec": "truehd", "Language": "eng", "Type": "Audio", "Index": 1, "IsDefault": true, "IsForced": false, "IsExternal": false, "DisplayTitle": "English - TrueHD - 7.1" },
+        { "Codec": "subrip", "Language": "eng", "Type": "Subtitle", "Index": 2, "IsDefault": false, "IsForced": false, "IsExternal": false, "DisplayTitle": "English - SUBRIP" }
+      ]
+    },
+    {
+      "Id": "ms-1080",
+      "Name": "Arrival - 1080p",
+      "Container": "mp4",
+      "Size": 9800000000,
+      "Bitrate": 11000000,
+      "MediaStreams": [
+        { "Codec": "h264", "Type": "Video", "Index": 0, "IsDefault": true, "IsForced": false, "IsExternal": false, "Width": 1920, "Height": 800, "VideoRange": "SDR", "VideoRangeType": "SDR" },
+        { "Codec": "aac", "Language": "ger", "Type": "Audio", "Index": 1, "IsDefault": true, "IsForced": false, "IsExternal": false, "DisplayTitle": "Deutsch - AAC - Stereo" },
+        { "Codec": "aac", "Language": "eng", "Type": "Audio", "Index": 2, "IsDefault": false, "IsForced": false, "IsExternal": false, "DisplayTitle": "English - AAC - Stereo" },
+        { "Codec": "srt", "Language": "eng", "Type": "Subtitle", "Index": 3, "IsDefault": false, "IsForced": false, "IsExternal": true, "DisplayTitle": "English - SRT - External" }
+      ]
+    }
+  ],
+  "Trickplay": {
+    "ms-1080": { "320": { "Width": 320, "Height": 134, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 696, "Interval": 10000, "Bandwidth": 1 } }
+  }
+}

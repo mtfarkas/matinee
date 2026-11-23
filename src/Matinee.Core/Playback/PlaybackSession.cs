@@ -363,7 +363,7 @@ public sealed class PlaybackSession
             PlayRequest request;
             try
             {
-                request = await _planner.PlanAsync(episode, ResumeChoice.Resume, ct);
+                request = await _planner.PlanAsync(episode, ResumeChoice.Resume, ct, like: Current.Source);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

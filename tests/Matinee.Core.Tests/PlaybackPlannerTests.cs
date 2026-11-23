@@ -82,8 +82,44 @@ public sealed class PlaybackPlannerTests : IDisposable
     {
         var request = await Planner().PlanAsync(Episode(), ResumeChoice.Resume, CancellationToken.None);
 
-        Assert.Equal(["GetPlaybackSourceAsync(item)"], _server.Calls);
+        Assert.Equal(["GetPlaybackSourcesAsync(item)"], _server.Calls);
         Assert.Same(Source, request.Source);
         Assert.Equal("item", request.Item.Id);
+    }
+
+    private static PlaybackSource Version(string id, int height, string? name = null) => Source with
+    {
+        MediaSourceId = id,
+        Version = new MediaVersion(name, height * 16 / 9, height, "hevc", "SDR", null, "mkv"),
+    };
+
+    [Fact]
+    public async Task PlanAsyncTakesTheFirstVersionWithoutAHint()
+    {
+        _server.Versions = _ => [Version("4k", 2160), Version("hd", 1080)];
+
+        var request = await Planner().PlanAsync(Episode(), ResumeChoice.Resume, CancellationToken.None);
+
+        Assert.Equal("4k", request.Source.MediaSourceId);
+    }
+
+    [Fact]
+    public async Task PlanAsyncTakesTheVersionLikeTheHint()
+    {
+        _server.Versions = _ => [Version("4k", 2160), Version("hd", 1080)];
+
+        var request = await Planner().PlanAsync(Episode(), ResumeChoice.Resume, CancellationToken.None, like: Version("prev", 1080));
+
+        Assert.Equal("hd", request.Source.MediaSourceId);
+    }
+
+    [Fact]
+    public void KeptPickWinsOverMemoryAndDefaults()
+    {
+        _memory.Set("series-1", new TrackPreference("ger", SubtitleMode.Off, null));
+
+        var request = Planner().Plan(Episode(), Source, ResumeChoice.Resume, keep: new TrackPreference("jpn", SubtitleMode.Full, "eng"));
+
+        Assert.Equal(new TrackSelection(2, 3), request.Tracks);
     }
 }

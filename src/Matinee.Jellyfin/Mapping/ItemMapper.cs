@@ -58,13 +58,18 @@ internal static class ItemMapper
 
     public static IReadOnlyList<MediaItem> ToItems(IEnumerable<ItemDto>? dtos) => dtos?.Select(ToItem).ToList() ?? [];
 
-    public static MediaItemDetails ToDetails(ItemDto dto, Uri server, string authorizationHeader) => new(
-        ToItem(dto),
-        dto.Overview,
-        dto.ProductionYear,
-        dto.Genres ?? [],
-        dto.OfficialRating,
-        dto.MediaSources is { Count: > 0 } ? ToPlaybackSource(dto, server, authorizationHeader) : null);
+    public static MediaItemDetails ToDetails(ItemDto dto, Uri server, string authorizationHeader)
+    {
+        IReadOnlyList<PlaybackSource> versions = dto.MediaSources is { Count: > 0 } ? ToPlaybackSources(dto, server, authorizationHeader) : [];
+        return new MediaItemDetails(
+            ToItem(dto),
+            dto.Overview,
+            dto.ProductionYear,
+            dto.Genres ?? [],
+            dto.OfficialRating,
+            versions.Count > 0 ? versions[0] : null,
+            versions);
+    }
 
     // --- Image refs: a ref exists only when the server listed a tag for it. ---
 
@@ -98,13 +103,15 @@ internal static class ItemMapper
             ? new ImageRef(id, ImageKind.Backdrop, tag)
             : null;
 
-    /// <summary>Maps an item with its first media source to a direct-play source. The token goes only into
-    /// <paramref name="authorizationHeader"/>; no URI built here carries it.</summary>
-    public static PlaybackSource ToPlaybackSource(ItemDto dto, Uri server, string authorizationHeader)
-    {
-        var source = dto.MediaSources is { Count: > 0 } sources
-            ? sources[0]
+    /// <summary>Maps each of an item's media sources (versions), in the server's order, to a direct-play source. The
+    /// token goes only into <paramref name="authorizationHeader"/>; no URI built here carries it.</summary>
+    public static IReadOnlyList<PlaybackSource> ToPlaybackSources(ItemDto dto, Uri server, string authorizationHeader) =>
+        dto.MediaSources is { Count: > 0 } sources
+            ? sources.Select(s => ToPlaybackSource(dto, s, server, authorizationHeader)).ToList()
             : throw new InvalidDataException($"Item {dto.Id} has no media sources.");
+
+    private static PlaybackSource ToPlaybackSource(ItemDto dto, MediaSourceDto source, Uri server, string authorizationHeader)
+    {
         var streams = source.MediaStreams ?? [];
         var itemId = Uri.EscapeDataString(dto.Id);
         var sourceId = Uri.EscapeDataString(source.Id);
@@ -133,8 +140,18 @@ internal static class ItemMapper
             audio,
             subtitles,
             chapters,
-            Trickplay(dto, source.Id));
+            Trickplay(dto, source.Id),
+            Version(source, streams.FirstOrDefault(s => s.Type == "Video")));
     }
+
+    private static MediaVersion Version(MediaSourceDto source, MediaStreamDto? video) => new(
+        string.IsNullOrWhiteSpace(source.Name) ? null : source.Name,
+        video?.Width,
+        video?.Height,
+        video?.Codec,
+        video?.VideoRangeType is { Length: > 0 } type && type != "Unknown" ? type : video?.VideoRange,
+        source.Size,
+        source.Container);
 
     /// <summary>The playing source's trickplay entry with the width closest to the 320 px previews.</summary>
     private static Core.Trickplay.TrickplayManifest? Trickplay(ItemDto dto, string sourceId)

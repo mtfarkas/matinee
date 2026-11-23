@@ -198,7 +198,7 @@ public sealed class HomeViewModelTests : IDisposable
     {
         _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, seriesId: "s")];
         var home = await Loaded();
-        _f.Server.Throws["GetPlaybackSourceAsync"] = new InvalidDataException("Item ep-1 has no media sources.");
+        _f.Server.Throws["GetPlaybackSourcesAsync"] = new InvalidDataException("Item ep-1 has no media sources.");
 
         await home.NextUp[0].PlayCommand.ExecuteAsync(null);
 
@@ -211,7 +211,7 @@ public sealed class HomeViewModelTests : IDisposable
     {
         _f.Server.NextUp = [ShellFixture.Item("ep-1", MediaItemKind.Episode, seriesId: "s")];
         var home = await Loaded();
-        _f.Server.Throws["GetPlaybackSourceAsync"] = new HttpRequestException("down");
+        _f.Server.Throws["GetPlaybackSourcesAsync"] = new HttpRequestException("down");
 
         await home.NextUp[0].PlayCommand.ExecuteAsync(null);
 
