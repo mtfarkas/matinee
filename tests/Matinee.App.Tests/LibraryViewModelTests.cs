@@ -221,6 +221,217 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal([1234], restored);
     }
 
+    private static readonly LibraryFilterOptions Options = new(["Action", "Drama"], ["PG", "R"], [2021, 2019, 1994]);
+
+    [Fact]
+    public async Task FilterChoicesComeFromTheServerForThisLibrary()
+    {
+        _f.Server.FilterOptions = _ => Options;
+
+        var vm = await Loaded(Create());
+        await vm.PendingFilterOptions!;
+
+        Assert.Contains("GetFilterOptionsAsync(lib-movies, Movies)", _f.Server.Calls);
+        Assert.Equal(["Action", "Drama"], vm.GenreChoices.Select(c => c.Label));
+        Assert.Equal(["PG", "R"], vm.RatingChoices.Select(c => c.Label));
+        Assert.Equal(["Any year", "2020s", "2021", "2010s", "2019", "1990s", "1994"], vm.YearChoices.Select(c => c.Label));
+        Assert.Null(vm.SelectedYearChoice!.Range);
+    }
+
+    [Fact]
+    public async Task CheckingAGenreReloadsFilteredAndSaves()
+    {
+        _f.Server.FilterOptions = _ => Options;
+        var vm = await Loaded(Create());
+        await vm.PendingFilterOptions!;
+
+        vm.GenreChoices[1].IsChecked = true;
+        await vm.CurrentLoad!;
+        vm.RatingChoices[0].IsChecked = true;
+        await vm.CurrentLoad!;
+        vm.SelectedYearChoice = vm.YearChoices.Single(c => c.Label == "1990s");
+        await vm.CurrentLoad!;
+
+        var expected = LibraryQuery.Default with { Genres = ["Drama"], OfficialRatings = ["PG"], Years = YearRange.Decade(1990) };
+        Assert.Equal(expected, _queries[^1]);
+        Assert.Equal(expected, _f.Context.UiState.QueryFor("lib-movies"));
+        Assert.Equal(3, vm.FilterCount);
+        Assert.True(vm.HasFilters);
+    }
+
+    [Fact]
+    public async Task SavedFiltersShowCheckedEvenWhenTheServerNoLongerHasThem()
+    {
+        _f.Server.FilterOptions = _ => Options;
+        await _f.Context.UiState.SaveQuery("lib-movies", LibraryQuery.Default with { Genres = ["Drama", "Western"], Years = YearRange.Single(1994) });
+
+        var vm = await Loaded(Create());
+        await vm.PendingFilterOptions!;
+
+        Assert.Equal(["Western", "Action", "Drama"], vm.GenreChoices.Select(c => c.Label));
+        Assert.Equal([true, false, true], vm.GenreChoices.Select(c => c.IsChecked));
+        Assert.Equal("1994", vm.SelectedYearChoice!.Label);
+        Assert.Equal(LibraryQuery.Default with { Genres = ["Drama", "Western"], Years = YearRange.Single(1994) }, _queries[0]);
+    }
+
+    [Fact]
+    public async Task ClearFiltersKeepsSortAndToggles()
+    {
+        _f.Server.FilterOptions = _ => Options;
+        await _f.Context.UiState.SaveQuery("lib-movies",
+            new LibraryQuery(LibrarySort.Rating, true, true, false) { Genres = ["Drama"], OfficialRatings = ["R"], Years = YearRange.Decade(2010) });
+        var vm = await Loaded(Create());
+        await vm.PendingFilterOptions!;
+
+        vm.ClearFiltersCommand.Execute(null);
+        await vm.CurrentLoad!;
+
+        Assert.Equal(new LibraryQuery(LibrarySort.Rating, true, true, false), _queries[^1]);
+        Assert.All(vm.GenreChoices.Concat(vm.RatingChoices), c => Assert.False(c.IsChecked));
+        Assert.Null(vm.SelectedYearChoice!.Range);
+        Assert.False(vm.HasFilters);
+        Assert.Equal(2, _queries.Count); // one reload for the whole clear
+    }
+
+    [Fact]
+    public async Task FilteredEmptyMessage()
+    {
+        _f.Server.LibraryPage = (_, query, start, count) => query.HasFilters ? new([], 0) : Page("m", 30, start, count);
+        _f.Server.FilterOptions = _ => Options;
+        var vm = await Loaded(Create());
+        await vm.PendingFilterOptions!;
+
+        vm.GenreChoices[0].IsChecked = true;
+        await vm.CurrentLoad!;
+
+        Assert.True(vm.IsEmpty);
+        Assert.Equal("Nothing matches these filters.", vm.EmptyMessage);
+    }
+
+    [Fact]
+    public async Task FailedFilterChoicesDontFailThePageAndRetryOnOpen()
+    {
+        _f.Server.Throws["GetFilterOptionsAsync"] = new HttpRequestException("down");
+        var vm = await Loaded(Create());
+        await vm.PendingFilterOptions!;
+
+        Assert.Null(vm.ErrorMessage);
+        Assert.Empty(vm.GenreChoices);
+
+        _f.Server.Throws.Remove("GetFilterOptionsAsync");
+        _f.Server.FilterOptions = _ => Options;
+        await vm.LoadFilterOptionsAsync();
+
+        Assert.Equal(2, vm.GenreChoices.Count);
+        await vm.LoadFilterOptionsAsync(); // already loaded: no second call
+        Assert.Equal(2, _f.Server.Calls.Count(c => c.StartsWith("GetFilterOptionsAsync")));
+    }
+
+    [Fact]
+    public async Task JumpBarShowsOnlyForNameSort()
+    {
+        var vm = await Loaded(Create());
+        Assert.True(vm.ShowsJumpBar);
+        Assert.Equal(27, LibraryViewModel.Letters.Count);
+        Assert.Equal("#", LibraryViewModel.Letters[0]);
+
+        vm.Sort = LibrarySort.Rating;
+        await vm.CurrentLoad!;
+        Assert.False(vm.ShowsJumpBar);
+    }
+
+    [Fact]
+    public async Task JumpCountsItemsBeforeTheLetterWithTheSameFilters()
+    {
+        _f.Server.LibraryPage = (_, query, start, count) =>
+        {
+            lock (_queries) _queries.Add(query);
+            return query.NameLessThan == "m" ? new PagedResult<MediaItem>(Page("m", 1, 0, 1).Items, 12) : Page("m", 30, start, count);
+        };
+        await _f.Context.UiState.SaveQuery("lib-movies", LibraryQuery.Default with { UnwatchedOnly = true });
+        var vm = await Loaded(Create());
+        var jumps = new List<int>();
+        vm.ScrollToIndex += jumps.Add;
+
+        await vm.JumpToCommand.ExecuteAsync("M");
+
+        Assert.Equal([12], jumps);
+        Assert.Equal(LibraryQuery.Default with { UnwatchedOnly = true, NameLessThan = "m" }, _queries[^1]);
+        Assert.Equal(LibraryQuery.Default with { UnwatchedOnly = true }, _f.Context.UiState.QueryFor("lib-movies"));
+    }
+
+    [Fact]
+    public async Task JumpToHashIsTheTopWithoutAsking()
+    {
+        var vm = await Loaded(Create());
+        var jumps = new List<int>();
+        vm.ScrollToIndex += jumps.Add;
+        var before = _queries.Count;
+
+        await vm.JumpToCommand.ExecuteAsync("#");
+
+        Assert.Equal([0], jumps);
+        Assert.Equal(before, _queries.Count);
+    }
+
+    [Fact]
+    public async Task DescendingJumpCountsFromTheEnd()
+    {
+        _f.Server.LibraryPage = (_, query, start, count) => query.NameLessThan switch
+        {
+            "n" => new PagedResult<MediaItem>(Page("m", 1, 0, 1).Items, 20), // 20 items before "n": 10 after it come first
+            "a" => new PagedResult<MediaItem>(Page("m", 1, 0, 1).Items, 3),
+            _ => Page("m", 30, start, count),
+        };
+        await _f.Context.UiState.SaveQuery("lib-movies", LibraryQuery.Default with { Descending = true });
+        var vm = await Loaded(Create());
+        var jumps = new List<int>();
+        vm.ScrollToIndex += jumps.Add;
+
+        await vm.JumpToCommand.ExecuteAsync("M");
+        await vm.JumpToCommand.ExecuteAsync("#");
+
+        Assert.Equal([10, 27], jumps);
+    }
+
+    [Fact]
+    public async Task FailedJumpDoesNothing()
+    {
+        var vm = await Loaded(Create());
+        var jumps = new List<int>();
+        vm.ScrollToIndex += jumps.Add;
+        _f.Server.Throws["GetLibraryItemsAsync"] = new HttpRequestException("down");
+
+        await vm.JumpToCommand.ExecuteAsync("Q");
+
+        Assert.Empty(jumps);
+        Assert.Null(vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task GenreGridAsksEveryLibraryForThatGenreWithTheRememberedSort()
+    {
+        var queries = new List<LibraryQuery>();
+        _f.Server.ItemsPage = (query, start, count) =>
+        {
+            lock (queries) queries.Add(query);
+            return Page("g", 4, start, count);
+        };
+        await _f.Context.UiState.SaveQuery(LibraryViewModel.GenreStateKey,
+            new LibraryQuery(LibrarySort.Rating, true, false, false) { Genres = ["Comedy"], Years = YearRange.Decade(1990) });
+        var shell = new ShellViewModel(_f.Context);
+
+        shell.OpenGenre("Drama");
+        var vm = Assert.IsType<LibraryViewModel>(shell.Pages.Current);
+        await Loaded(vm);
+        await vm.PendingFilterOptions!;
+
+        Assert.Equal("Drama", vm.Title);
+        Assert.Equal(new LibraryQuery(LibrarySort.Rating, true, false, false) { Genres = ["Drama"], Years = YearRange.Decade(1990) }, queries[0]);
+        Assert.Contains("GetFilterOptionsAsync(, )", _f.Server.Calls);
+        Assert.Equal(4, vm.Items.Count);
+    }
+
     [Fact]
     public async Task NewQueryStartsAtTheTop()
     {

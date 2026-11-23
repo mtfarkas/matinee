@@ -19,6 +19,9 @@ to feel like a good native app: quick to open, light on resources, out of the wa
 - **Sign in** with username and password, or with Quick Connect. Jellyfin's default port is tried if you leave it out.
 - **Browse** your libraries from a sidebar: Home (Next Up, Continue Watching, Recently added), poster grids, series →
   season → episode pages, collections, and search. Sort and filter each library; each grid remembers its choice.
+  - **Filter** a library or collection by genre (several at once), year or decade, and rating; the server does the
+    filtering, so long lists still page quickly.
+  - **A–Z jump bar** beside name-sorted grids.
 - **Watched and favorites** from any poster (right-click) or an item's page.
 - **Direct play through mpv**, with hardware decoding and mpv's own GPU renderer, so picture quality and HDR are as
   good as plain mpv.

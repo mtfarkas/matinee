@@ -33,6 +33,36 @@ public sealed class GridRowViewModel(GridRow row, LibraryViewModel owner)
 /// <summary>One entry of the sort dropdown.</summary>
 public sealed record SortOption(LibrarySort Sort, string Label);
 
+/// <summary>A genre or rating checkbox in the filter flyout.</summary>
+public sealed partial class FilterChoice(string label, bool isChecked, Action<FilterChoice> toggled) : ObservableObject
+{
+    private bool _syncing;
+
+    public string Label { get; } = label;
+
+    [ObservableProperty]
+    public partial bool IsChecked { get; set; } = isChecked;
+
+    partial void OnIsCheckedChanged(bool value)
+    {
+        if (!_syncing) toggled(this);
+    }
+
+    /// <summary>Sets the box without counting as a click (Clear filters).</summary>
+    internal void Set(bool value)
+    {
+        _syncing = true;
+        IsChecked = value;
+        _syncing = false;
+    }
+}
+
+/// <summary>An entry of the year list: any year, a decade, or one year (indented under its decade).</summary>
+public sealed record YearChoice(string Label, YearRange? Range)
+{
+    public bool IsYear => Range is { IsDecade: false };
+}
+
 /// <summary>A library's or a collection's items as a virtualized poster grid, paged from the server, sorted and
 /// filtered by the server as the toolbar says. Each grid remembers its own choice.</summary>
 public sealed partial class LibraryViewModel : ServerPageViewModel
@@ -52,36 +82,57 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
 
     public LibraryViewModel(MediaLibrary library, ShellContext context, ShellViewModel shell)
         : this(library.Name, library.Id,
-            (query, start, count, ct) => context.Server.GetLibraryItemsAsync(library, query, start, count, ct), context, shell)
+            (query, start, count, ct) => context.Server.GetLibraryItemsAsync(library, query, start, count, ct), context, shell,
+            ct => context.Server.GetFilterOptionsAsync(library.Id, library.Kind, ct))
     {
     }
 
+    /// <param name="filterOptions">Where the flyout's genres, ratings and years come from; none without it.</param>
+    /// <param name="initial">Replaces the remembered query's filters for this opening (a genre's grid).</param>
     public LibraryViewModel(string title, string stateKey,
-        Func<LibraryQuery, int, int, CancellationToken, Task<PagedResult<MediaItem>>> fetch, ShellContext context, ShellViewModel shell)
+        Func<LibraryQuery, int, int, CancellationToken, Task<PagedResult<MediaItem>>> fetch, ShellContext context, ShellViewModel shell,
+        Func<CancellationToken, Task<LibraryFilterOptions>>? filterOptions = null, Func<LibraryQuery, LibraryQuery>? initial = null)
         : base(context)
     {
         Title = title;
         _stateKey = stateKey;
         _fetch = fetch;
         _shell = shell;
+        _filterOptions = filterOptions;
         var saved = context.UiState.QueryFor(stateKey);
+        if (initial is not null) saved = initial(saved);
         _restoring = true;
         Sort = saved.Sort;
         Descending = saved.Descending;
         UnwatchedOnly = saved.UnwatchedOnly;
         FavoritesOnly = saved.FavoritesOnly;
+        _genres = [.. saved.Genres];
+        _ratings = [.. saved.OfficialRatings];
+        _years = saved.Years;
         _restoring = false;
+        BuildChoices(LibraryFilterOptions.Empty);
         Items = NewSource();
     }
 
     /// <summary>A collection's members, mixed movies and shows.</summary>
     public static LibraryViewModel ForCollection(MediaItem collection, ShellContext context, ShellViewModel shell) =>
         new(collection.Name, collection.Id,
-            (query, start, count, ct) => context.Server.GetCollectionItemsAsync(collection.Id, query, start, count, ct), context, shell)
+            (query, start, count, ct) => context.Server.GetCollectionItemsAsync(collection.Id, query, start, count, ct), context, shell,
+            ct => context.Server.GetFilterOptionsAsync(collection.Id, null, ct))
         {
             Collection = collection,
             UserState = new ItemUserState(context, collection),
         };
+
+    /// <summary>Movies and shows of one genre from every library. Genre grids share one remembered sort and set of
+    /// filters; the genre itself is always the one asked for.</summary>
+    public static LibraryViewModel ForGenre(string genre, ShellContext context, ShellViewModel shell) =>
+        new(genre, GenreStateKey,
+            (query, start, count, ct) => context.Server.GetItemsAsync(query, start, count, ct), context, shell,
+            ct => context.Server.GetFilterOptionsAsync(null, null, ct),
+            saved => saved with { Genres = [genre] });
+
+    public const string GenreStateKey = "genre";
 
     public string Title { get; }
 
@@ -136,16 +187,173 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     [ObservableProperty]
     public partial bool FavoritesOnly { get; set; }
 
-    public LibraryQuery Query => new(Sort, Descending, UnwatchedOnly, FavoritesOnly);
+    public LibraryQuery Query => new(Sort, Descending, UnwatchedOnly, FavoritesOnly)
+    {
+        Genres = [.. _genres], OfficialRatings = [.. _ratings], Years = _years,
+    };
 
     partial void OnSortChanged(LibrarySort value)
     {
+        OnPropertyChanged(nameof(ShowsJumpBar));
         if (_restoring) return;
         _restoring = true;
         Descending = LibraryQuery.DefaultDescending(value);
         _restoring = false;
         QueryChanged();
     }
+
+    // ---- Filters: genre, rating, year ----
+
+    private readonly Func<CancellationToken, Task<LibraryFilterOptions>>? _filterOptions;
+    private readonly List<string> _genres;
+    private readonly List<string> _ratings;
+    private YearRange? _years;
+    private bool _filterOptionsLoaded;
+
+    public ObservableCollection<FilterChoice> GenreChoices { get; } = [];
+    public ObservableCollection<FilterChoice> RatingChoices { get; } = [];
+    public ObservableCollection<YearChoice> YearChoices { get; } = [];
+
+    /// <summary>The year list's selection; setting it filters by that year or decade ("Any year" clears it).</summary>
+    public YearChoice? SelectedYearChoice
+    {
+        get;
+        set
+        {
+            if (value is null || value == field) return;
+            field = value;
+            OnPropertyChanged();
+            if (_restoring || value.Range == _years) return;
+            _years = value.Range;
+            QueryChanged();
+        }
+    }
+
+    public bool HasGenreChoices => GenreChoices.Count > 0;
+    public bool HasRatingChoices => RatingChoices.Count > 0;
+    public bool HasYearChoices => YearChoices.Count > 1;
+
+    /// <summary>How many genres, ratings and years are chosen (the Filter button's badge).</summary>
+    public int FilterCount => Query.FilterCount;
+
+    public bool HasFilters => FilterCount > 0;
+
+    /// <summary>The last fetch of the flyout's choices (tests await it).</summary>
+    internal Task? PendingFilterOptions { get; private set; }
+
+    /// <summary>Fetches the choices unless they're already here. A failure leaves the lists as they are (the chosen
+    /// values stay, so they can still be cleared); the next opening of the flyout asks again.</summary>
+    public Task LoadFilterOptionsAsync()
+    {
+        if (_filterOptionsLoaded || _filterOptions is null) return Task.CompletedTask;
+        if (PendingFilterOptions is { IsCompleted: false } running) return running;
+        return PendingFilterOptions = FetchFilterOptionsAsync(_filterOptions);
+    }
+
+    private async Task FetchFilterOptionsAsync(Func<CancellationToken, Task<LibraryFilterOptions>> fetch)
+    {
+        LibraryFilterOptions options;
+        try
+        {
+            options = await fetch(Lifetime);
+        }
+        catch (Exception)
+        {
+            return; // a convenience: the grid itself shows any outage, and an expired login reaches the guard there
+        }
+        if (Lifetime.IsCancellationRequested) return;
+        _filterOptionsLoaded = true;
+        BuildChoices(options);
+    }
+
+    /// <summary>The server's values, with any chosen value it no longer lists first, so it can still be unchecked.</summary>
+    private void BuildChoices(LibraryFilterOptions options)
+    {
+        Fill(GenreChoices, options.Genres, _genres);
+        Fill(RatingChoices, options.OfficialRatings, _ratings);
+
+        var choices = new List<YearChoice> { new("Any year", null) };
+        foreach (var decade in options.Years.GroupBy(y => YearRange.Decade(y)).OrderByDescending(g => g.Key.From))
+        {
+            choices.Add(new(decade.Key.Label, decade.Key));
+            choices.AddRange(decade.OrderDescending().Select(y => new YearChoice(y.ToString(System.Globalization.CultureInfo.InvariantCulture), YearRange.Single(y))));
+        }
+        if (_years is { } chosen && choices.All(c => c.Range != chosen)) choices.Insert(1, new(chosen.Label, chosen));
+        YearChoices.Clear();
+        foreach (var choice in choices) YearChoices.Add(choice);
+        _restoring = true;
+        SelectedYearChoice = YearChoices.First(c => c.Range == _years);
+        _restoring = false;
+        OnPropertyChanged(nameof(HasGenreChoices));
+        OnPropertyChanged(nameof(HasRatingChoices));
+        OnPropertyChanged(nameof(HasYearChoices));
+    }
+
+    private void Fill(ObservableCollection<FilterChoice> choices, IReadOnlyList<string> offered, List<string> chosen)
+    {
+        choices.Clear();
+        foreach (var value in chosen.Where(v => !offered.Contains(v)).Concat(offered))
+            choices.Add(new FilterChoice(value, chosen.Contains(value), choice => Toggle(chosen, choice)));
+    }
+
+    private void Toggle(List<string> chosen, FilterChoice choice)
+    {
+        if (choice.IsChecked && !chosen.Contains(choice.Label)) chosen.Add(choice.Label);
+        else if (!choice.IsChecked) chosen.Remove(choice.Label);
+        else return;
+        QueryChanged();
+    }
+
+    /// <summary>Drops every genre, rating and year in one reload; sort and the toolbar toggles stay.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ClearFilters()
+    {
+        if (!HasFilters) return;
+        _genres.Clear();
+        _ratings.Clear();
+        _years = null;
+        foreach (var choice in GenreChoices.Concat(RatingChoices)) choice.Set(false);
+        _restoring = true;
+        SelectedYearChoice = YearChoices.FirstOrDefault(c => c.Range is null);
+        _restoring = false;
+        QueryChanged();
+    }
+
+    // ---- A–Z ----
+
+    /// <summary>The jump bar: "#" (digits and symbols) and A–Z.</summary>
+    public static IReadOnlyList<string> Letters { get; } = ["#", .. Enumerable.Range('A', 26).Select(c => ((char)c).ToString())];
+
+    public bool ShowsJumpBar => Sort == LibrarySort.Name;
+
+    /// <summary>Asks the grid to scroll so the item at this index is in the top row.</summary>
+    public event Action<int>? ScrollToIndex;
+
+    /// <summary>Scrolls to the first item at or after <paramref name="letter"/> in the current order. The server
+    /// counts the items sorting before it (same filters); a failure does nothing, it's only a shortcut.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private async Task JumpToAsync(string letter)
+    {
+        var source = Items;
+        // Jellyfin's sort names are lowercase; "#" covers what sorts before "a".
+        var first = letter == "#" ? null : letter.ToLowerInvariant();
+        var after = letter == "#" ? "a" : ((char)(first![0] + 1)).ToString();
+        try
+        {
+            int index;
+            if (!Descending) index = first is null ? 0 : await CountBeforeAsync(first);
+            else index = source.Count - await CountBeforeAsync(after);
+            if (source != Items || Lifetime.IsCancellationRequested) return; // the list changed meanwhile
+            ScrollToIndex?.Invoke(Math.Clamp(index, 0, Math.Max(0, source.Count - 1)));
+        }
+        catch (Exception e) when (e is not Jellyfin.AuthExpiredException)
+        {
+            // Nothing to show: the grid is still there to scroll by hand.
+        }
+    }
+
+    private async Task<int> CountBeforeAsync(string name) =>
+        (await _fetch(Query with { NameLessThan = name }, 0, 1, Lifetime)).TotalCount;
 
     partial void OnDescendingChanged(bool value) => QueryChanged();
     partial void OnUnwatchedOnlyChanged(bool value) => QueryChanged();
@@ -156,11 +364,13 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
         if (_restoring) return;
         Context.UiState.SaveQuery(_stateKey, Query);
         OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(FilterCount));
+        OnPropertyChanged(nameof(HasFilters));
         _fromTop = true; // a different list: its old scroll position means nothing
         ReloadAsync().Forget();
     }
 
-    public string EmptyMessage => (UnwatchedOnly, FavoritesOnly) switch
+    public string EmptyMessage => HasFilters ? "Nothing matches these filters." : (UnwatchedOnly, FavoritesOnly) switch
     {
         (true, true) => "No unwatched favorites here.",
         (true, false) => "Nothing unwatched here.",
@@ -217,6 +427,7 @@ public sealed partial class LibraryViewModel : ServerPageViewModel
     {
         var restoreTo = _fromTop ? 0 : ScrollOffset;
         _fromTop = false;
+        LoadFilterOptionsAsync().Forget(); // alongside the first page; never faults
         if (_queryLifetime is { } previous)
         {
             previous.Cancel();
