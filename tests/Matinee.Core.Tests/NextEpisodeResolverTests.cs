@@ -53,6 +53,32 @@ public class NextEpisodeResolverTests
     }
 
     [Fact]
+    public void PlacedSpecialPlaysInsideItsSeason()
+    {
+        var eps = new[]
+        {
+            E("s2e1", 2, 1), E("s2e2", 2, 2), E("s2e3", 2, 3),
+            E("sp1", 0, 1) with { Placement = new SpecialPlacement(2, null, 3) },
+            E("sp2", 0, 2) with { Placement = new SpecialPlacement(2, null, 3) },
+            E("sp9", 0, 9),
+        };
+
+        Assert.Equal("sp1", NextEpisodeResolver.Next(eps, "s2e2")?.Id);
+        Assert.Equal("sp2", NextEpisodeResolver.Next(eps, "sp1")?.Id);
+        Assert.Equal("s2e3", NextEpisodeResolver.Next(eps, "sp2")?.Id);
+        Assert.Null(NextEpisodeResolver.Next(eps, "s2e3"));
+    }
+
+    [Fact]
+    public void SpecialAfterLastSeasonEndsTheShow()
+    {
+        var eps = new[] { E("s1e1", 1, 1), E("sp", 0, 1) with { Placement = new SpecialPlacement(null, 1, null) } };
+
+        Assert.Equal("sp", NextEpisodeResolver.Next(eps, "s1e1")?.Id);
+        Assert.Null(NextEpisodeResolver.Next(eps, "sp"));
+    }
+
+    [Fact]
     public void NullNumbersSortLast()
     {
         var eps = new[] { E("unknown", null, null), E("s1e1", 1, 1), E("s1e2", 1, 2) };

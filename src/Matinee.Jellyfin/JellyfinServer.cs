@@ -53,7 +53,7 @@ public sealed class JellyfinServer(HttpClient http, JellyfinSession session, Jel
     }
 
     public async Task<IReadOnlyList<MediaItem>> GetEpisodesAsync(string seriesId, CancellationToken ct) =>
-        await GetItemsAsync($"Shows/{Esc(seriesId)}/Episodes?userId={UserId}&fields=UserData,Overview&isMissing=false", ct).ConfigureAwait(false);
+        await GetItemsAsync($"Shows/{Esc(seriesId)}/Episodes?userId={UserId}&fields=UserData,Overview,SpecialEpisodeNumbers&isMissing=false", ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<MediaItem>> GetSeasonsAsync(string seriesId, CancellationToken ct) =>
         await GetItemsAsync($"Shows/{Esc(seriesId)}/Seasons?userId={UserId}&fields=UserData", ct).ConfigureAwait(false);

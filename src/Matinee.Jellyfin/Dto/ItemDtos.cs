@@ -14,6 +14,10 @@ internal sealed class ItemDto
     public string? SeasonName { get; init; }
     public int? ParentIndexNumber { get; init; }
     public int? IndexNumber { get; init; }
+    // Specials only, with fields=SpecialEpisodeNumbers: where the special airs among the numbered seasons.
+    public int? AirsBeforeSeasonNumber { get; init; }
+    public int? AirsAfterSeasonNumber { get; init; }
+    public int? AirsBeforeEpisodeNumber { get; init; }
     public long? RunTimeTicks { get; init; }
     public UserItemDataDto? UserData { get; init; }
 
