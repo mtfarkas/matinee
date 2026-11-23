@@ -136,8 +136,39 @@ public sealed class DetailsViewTests : IDisposable
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
-        var row = window.GetVisualDescendants().OfType<Matinee.App.Features.Cards.CardRow>().Single();
+        var row = window.GetVisualDescendants().OfType<Matinee.App.Features.Cards.CardRow>().Single(r => r.IsEffectivelyVisible);
         Assert.Equal(11 * 336, row.Scroller.Offset.X);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task RichMovieShowsPeopleTrailerInfoAndSimilar()
+    {
+        var item = new MediaItem("m-1", "Arrival", MediaItemKind.Movie, null, null, null, null, TimeSpan.FromMinutes(116), null, false);
+        _f.Server.Similar = _ => [new MediaItem("m-2", "Sicario", MediaItemKind.Movie, null, null, null, null, null, null, false)];
+        _f.Server.Details = _ => new MediaItemDetails(item, "Overview.", 2016, ["Drama"], "PG-13", null)
+        {
+            Tagline = "Why are they here?",
+            CommunityRating = 7.6,
+            Studios = ["FilmNation"],
+            People = [new Person("p-1", "Amy Adams", PersonKind.Actor, "Louise Banks", null)],
+            RemoteTrailers = [new Uri("https://www.youtube.com/watch?v=x")],
+        };
+        var page = new DetailsViewModel(item, _f.Context, new NoActions());
+        await page.OnNavigatedToAsync(CancellationToken.None);
+        await page.PendingSimilar!;
+
+        var window = new Window { Width = 1200, Height = 900, Content = new DetailsView { DataContext = page } };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var view = (DetailsView)window.Content!;
+        Assert.True(view.FindControl<Control>("PeopleRow")!.IsVisible);
+        Assert.True(view.FindControl<Control>("SimilarRow")!.IsVisible);
+        Assert.True(view.FindControl<Control>("TrailerButton")!.IsVisible);
+        Assert.Equal("★ 7.6", view.FindControl<TextBlock>("InfoLine")!.Text);
+        Assert.Equal("Why are they here?", view.FindControl<TextBlock>("Tagline")!.Text);
+        Assert.Contains(window.GetVisualDescendants().OfType<Matinee.App.Features.Cards.PersonCard>(), c => c.IsVisible);
         window.Close();
     }
 }

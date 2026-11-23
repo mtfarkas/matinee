@@ -14,11 +14,20 @@ namespace Matinee.App.Features.Details;
 /// A movie or episode: meta line, overview, audio and subtitle pickers (preselected from the series' memory or the
 /// global defaults), and Resume / Start over. Changing a picker for an episode updates its series' memory; for a
 /// movie the pick applies to this play only. An item with several versions (media sources) gets a version picker; the
-/// chosen one is what plays.
+/// chosen one is what plays. Under that: the tagline, ratings and "ends at", the cast and crew (each opens their
+/// titles), a Trailer button, and for movies a row of similar titles fetched after the page is up.
 /// </summary>
 public sealed partial class DetailsViewModel : ServerPageViewModel
 {
     private PlaybackSource? _source;
+    private readonly Core.Threading.UiContext _ui = Core.Threading.UiContext.Capture();
+    private ITimer? _clock;
+
+    /// <summary>How often "Ends at" is worked out again while the page is open.</summary>
+    internal static readonly TimeSpan ClockInterval = TimeSpan.FromSeconds(30);
+
+    /// <summary>How many similar titles the row asks for.</summary>
+    internal const int SimilarLimit = 12;
 
     private readonly ICardActions? _actions;
     private readonly ShellViewModel? _shell;
@@ -153,7 +162,150 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 
     public string SeasonRowTitle => SeasonLabel ?? "Episodes";
 
-    protected override IEnumerable<MediaCardViewModel> Cards => SeasonEpisodes;
+    protected override IEnumerable<MediaCardViewModel> Cards => SeasonEpisodes.Concat(Similar);
+
+    // --- Issue #34: people, more info, trailers, similar titles ---
+
+    /// <summary>The cast, then directors and writers; each card opens the person's titles.</summary>
+    public ObservableCollection<PersonCardViewModel> People { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasPeople { get; private set; }
+
+    [ObservableProperty]
+    public partial string? Tagline { get; private set; }
+
+    /// <summary>"★ 7.4 · Critics 96% · Ends at 21:43": the parts the item has. "Ends at" only for something playable.</summary>
+    [ObservableProperty]
+    public partial string InfoLine { get; private set; } = "";
+
+    /// <summary>Genres and studios, as labelled lines under the overview.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<DetailFact> Facts { get; private set; } = [];
+
+    /// <summary>A local trailer to play, or a web one to open.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(PlayTrailerCommand))]
+    public partial bool HasTrailer { get; private set; }
+
+    /// <summary>Movies: titles like this one, as posters. Filled after the page is up; a failure hides the row.</summary>
+    public ObservableCollection<MediaCardViewModel> Similar { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasSimilar { get; private set; }
+
+    /// <summary>The fill of <see cref="Similar"/> started by the last load, if any (tests await it).</summary>
+    internal Task? PendingSimilar { get; private set; }
+
+    private void FillExtras(MediaItemDetails details)
+    {
+        People.Clear();
+        foreach (var person in details.People) People.Add(new PersonCardViewModel(person, OpenPerson));
+        HasPeople = People.Count > 0;
+        Tagline = details.Tagline;
+        var facts = new List<DetailFact>();
+        if (details.Genres.Count > 0) facts.Add(new(details.Genres.Count == 1 ? "Genre" : "Genres", string.Join(", ", details.Genres)));
+        if (details.Studios.Count > 0) facts.Add(new(details.Studios.Count == 1 ? "Studio" : "Studios", string.Join(", ", details.Studios)));
+        Facts = facts;
+        HasTrailer = details.LocalTrailerCount > 0 || details.RemoteTrailers.Count > 0;
+    }
+
+    private void OpenPerson(Person person) => _shell?.OpenPerson(person);
+
+    private void UpdateInfoLine()
+    {
+        if (Details is not { } details) return;
+        InfoLine = string.Join(" · ", new[]
+        {
+            Labels.CommunityRating(details.CommunityRating),
+            Labels.CriticRating(details.CriticRating),
+            CanPlay ? Labels.EndsAt(Context.Time.GetLocalNow(), Labels.Remaining(Item)) : "",
+        }.Where(p => p.Length > 0));
+    }
+
+    /// <summary>Keeps "Ends at" current while the page is open; stopped when it leaves the stack.</summary>
+    private void StartClock() =>
+        _clock ??= Context.Time.CreateTimer(_ => _ui.Post(() =>
+        {
+            if (!IsClosed) UpdateInfoLine();
+        }), null, ClockInterval, ClockInterval);
+
+    protected override void OnPageClosed()
+    {
+        _clock?.Dispose();
+        _clock = null;
+    }
+
+    /// <summary>Like the season row: extra, so any failure but cancelling just hides it, and a stale fill is ignored.</summary>
+    private async Task FillSimilarAsync(ICardActions actions, int generation, CancellationToken ct)
+    {
+        try
+        {
+            var items = await Server.GetSimilarAsync(Item.Id, SimilarLimit, ct);
+            if (generation != _generation) return;
+            Similar.Clear();
+            foreach (var item in items) Similar.Add(new MediaCardViewModel(item, CardShape.Poster, actions));
+            HasSimilar = Similar.Count > 0;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception e) when (e is not Jellyfin.AuthExpiredException)
+        {
+            if (generation == _generation) HideSimilar();
+        }
+    }
+
+    private void HideSimilar()
+    {
+        Similar.Clear();
+        HasSimilar = false;
+    }
+
+    /// <summary>The first local trailer, played from the start in the player; with none (or none left on the server),
+    /// the first web trailer in the browser. Trailers are only asked for here, on the click.</summary>
+    [RelayCommand(CanExecute = nameof(HasTrailer))]
+    private Task PlayTrailerAsync() => Context.Guard.RunAsync(async () =>
+    {
+        if (Details is not { } details) return;
+        try
+        {
+            if (details.LocalTrailerCount > 0)
+            {
+                var trailers = await Server.GetLocalTrailersAsync(Item.Id, Lifetime);
+                if (trailers.Count > 0)
+                {
+                    var request = await Context.Planner.PlanAsync(trailers[0], ResumeChoice.StartOver, Lifetime);
+                    await Context.Launcher.LaunchAsync(request, Lifetime);
+                    return;
+                }
+            }
+            if (details.RemoteTrailers.Count > 0)
+            {
+                if (Context.OpenUrl?.Invoke(details.RemoteTrailers[0]) != true)
+                    Context.Notify("Couldn't open the trailer in your browser.");
+                return;
+            }
+            Context.Notify("The trailer is no longer on the server.");
+        }
+        catch (OperationCanceledException) when (Lifetime.IsCancellationRequested)
+        {
+            // The page closed while the server answered.
+        }
+        catch (Exception e) when (ServerErrors.IsUnreachable(e))
+        {
+            Context.Notify($"Can't reach {Context.ServerName}.");
+        }
+        catch (InvalidDataException)
+        {
+            Context.Notify("The trailer has no playable file.");
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            Context.Notify("Couldn't play the trailer: the server sent an unexpected reply.");
+        }
+    });
 
     /// <summary>The fill of <see cref="SeasonEpisodes"/> started by the last load, if any (tests await it).</summary>
     internal Task? PendingSiblings { get; private set; }
@@ -220,6 +372,7 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
     {
         var generation = ++_generation;
         PendingSiblings = null;
+        PendingSimilar = null;
         var details = await Server.GetItemDetailsAsync(Item.Id, ct);
         Details = details;
         Item = details.Item;
@@ -242,9 +395,17 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
             PendingSiblings = Context.Guard.RunAsync(() => FillSiblingsAsync(new SiblingActions(this, actions), seriesId, generation, ct));
         else
             HideSiblings();
+        // A reload keeps the row on screen until the new list arrives.
+        if (Item.Kind == MediaItemKind.Movie && _actions is { } cardActions)
+            PendingSimilar = Context.Guard.RunAsync(() => FillSimilarAsync(cardActions, generation, ct));
+        else
+            HideSimilar();
 
+        FillExtras(details);
         CanPlay = _source is not null;
         UnplayableMessage = CanPlay ? null : "This item has no playable file.";
+        UpdateInfoLine();
+        StartClock();
         if (_source is null) return;
 
         Tracks.Load(_source, Context.Planner.Plan(Item, _source, ResumeChoice.Resume).Tracks);

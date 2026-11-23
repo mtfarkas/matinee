@@ -27,7 +27,8 @@ public sealed record ShellContext(
     AccountInfo? Account = null,
     Func<Task>? SignOutAsync = null,
     PreviewDiskCache? Previews = null,
-    Updates.UpdateService? Updates = null);
+    Updates.UpdateService? Updates = null,
+    Func<Uri, bool>? OpenUrl = null);
 
 /// <summary>Who's signed in where, for the account page.</summary>
 public sealed record AccountInfo(string ServerName, string UserName, string ServerAddress);

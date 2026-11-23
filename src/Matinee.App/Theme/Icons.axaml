@@ -16,6 +16,7 @@
   <StreamGeometry x:Key="IconSortDown">M12,5 V19 M6.5,13.5 L12,19 L17.5,13.5</StreamGeometry>
   <StreamGeometry x:Key="IconSortUp">M12,19 V5 M6.5,10.5 L12,5 L17.5,10.5</StreamGeometry>
   <StreamGeometry x:Key="IconHeart">M12,19.5 C6,15.2 3.5,12 3.5,8.8 A4.3,4.3 0 0 1 12,7.2 A4.3,4.3 0 0 1 20.5,8.8 C20.5,12 18,15.2 12,19.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconPerson">M16,8 A4,4 0 1 1 8,8 A4,4 0 1 1 16,8 Z M4.5,20.5 C4.5,16 7.8,13.5 12,13.5 C16.2,13.5 19.5,16 19.5,20.5</StreamGeometry>
   <!-- The watched badge's tick, drawn in the badge's own 20x20 box (centred, stroke inside the circle). -->
   <StreamGeometry x:Key="IconWatched">M5.5,10 L8.5,13 L14.5,7</StreamGeometry>
   <!-- Player -->

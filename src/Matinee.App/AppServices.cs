@@ -309,7 +309,8 @@ public sealed class AppServices
             new AccountInfo(account.ServerName, account.UserName, account.ServerUri.ToString()),
             SignOutAsync,
             Previews,
-            Updates));
+            Updates,
+            Platform.Windows.BrowserLink.Open));
     }
 
     /// <summary>The seek-bar thumbnails Matinee makes, kept between plays (<c>trickplay\</c> in the data directory).</summary>
