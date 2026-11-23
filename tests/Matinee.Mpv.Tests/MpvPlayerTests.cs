@@ -59,7 +59,9 @@ public sealed class MpvPlayerTests : IDisposable
         await Eventually(() => player.State.Position >= TimeSpan.FromSeconds(2), "position >= 2 s");
         await Eventually(() => player.State.Duration is not null, "duration");
         Assert.InRange(player.State.Duration!.Value.TotalSeconds, 5.8, 6.2);
-        Assert.False(player.State.IsPaused);
+        // The load unpauses on file-loaded, but IsPaused follows mpv's "pause" property event, which can arrive after
+        // LoadAsync returns (it raced on the Linux runner). Playing means the event arrives, not that it already has.
+        await Eventually(() => !player.State.IsPaused, "unpaused");
     }
 
     [Fact]

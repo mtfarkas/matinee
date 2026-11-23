@@ -1,6 +1,6 @@
 # Specials placed in seasons: deferred items
 
-**Open:** 1 manual check (owner), 4 follow-ups (all minor). Nothing blocking.
+**Open:** 1 manual check (owner), 5 follow-ups (all minor). Nothing blocking.
 
 The fix: episodes now carry Jellyfin's special placement (`AirsBeforeSeasonNumber`, `AirsAfterSeasonNumber`,
 `AirsBeforeEpisodeNumber`, requested with `fields=SpecialEpisodeNumbers`). `Core/Episodes/AiredOrder.cs` ports
@@ -32,3 +32,11 @@ all use it.
 4. **Open: season card counts leave out placed specials.**
    `src/Matinee.App/Features/Series/SeasonViewModel.cs:155` counts by the episode's own season. Season 2 reads "12
    episodes" while its page lists 15. Fix idea: count with `AiredOrder.Season(...)`.
+5. **Open: another mpv test may race the same way.** `tests/Matinee.Mpv.Tests/MpvPlayerTests.cs:153`
+   (`NewLoadResetsPositionAndDuration`) failed once on main (run 44904974044, win-x64, 2026-11-21). A position or
+   duration event from the first file seems to land after the second load has reset the state. The user notices
+   only red CI. The PR #27 CI run hit the sibling race in `LoadStartsAtRequestedPositionAndKnowsDuration`, where
+   `IsPaused` was checked before mpv's pause event arrived; that one is fixed (it now waits for the event). Fix idea:
+   check whether `_previousFile` is cleared before the old file's last `time-pos`/`duration` events are delivered.
+   Separately, the first wait in `LoadStartsAtRequestedPositionAndKnowsDuration` (position >= 2 s) passes at once,
+   because the load already sets `Position` to the start point, so it doesn't prove the seek happened.
