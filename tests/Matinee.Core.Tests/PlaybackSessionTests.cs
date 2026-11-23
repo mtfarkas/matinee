@@ -189,6 +189,99 @@ public sealed class PlaybackSessionTests : PlaybackSessionTestBase
         Assert.Equal([TimeSpan.FromSeconds(90)], Player.Seeks);
     }
 
+    private static readonly SkipSegment Intro = new(SegmentKind.Intro, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90));
+    private static readonly SkipSegment Outro = new(SegmentKind.Outro, TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(22));
+
+    private async Task<(PlaybackSession Session, List<SkipSegment> Skipped)> AutoSkipping(AutoSkipMode mode)
+    {
+        Settings = Settings with { AutoSkip = mode };
+        Server.Segments = _ => [Intro, Outro];
+        var session = Session();
+        var skipped = new List<SkipSegment>();
+        session.AutoSkipped += skipped.Add;
+        await session.StartAsync(Request(Episode()), CancellationToken.None);
+        return (session, skipped);
+    }
+
+    [Fact]
+    public async Task AutoSkipOffOnlyOffersTheButton()
+    {
+        var (session, skipped) = await AutoSkipping(AutoSkipMode.Off);
+        At(TimeSpan.FromSeconds(30));
+
+        Assert.Empty(Player.Seeks);
+        Assert.Empty(skipped);
+        Assert.Equal(Intro, session.ActiveSegment);
+    }
+
+    [Fact]
+    public async Task AutoSkipIntroSkipsIntrosOnly()
+    {
+        var (_, skipped) = await AutoSkipping(AutoSkipMode.Intro);
+
+        At(TimeSpan.FromSeconds(11));
+        Assert.Equal([TimeSpan.FromSeconds(90)], Player.Seeks);
+        Assert.Equal([Intro], skipped);
+
+        At(TimeSpan.FromMinutes(21));
+        Assert.Single(Player.Seeks);
+    }
+
+    [Fact]
+    public async Task AutoSkipIntroAndCreditsSkipsBoth()
+    {
+        var (_, skipped) = await AutoSkipping(AutoSkipMode.IntroAndCredits);
+
+        At(TimeSpan.FromSeconds(11));
+        At(TimeSpan.FromSeconds(91));
+        At(TimeSpan.FromMinutes(20));
+
+        Assert.Equal([TimeSpan.FromSeconds(90), TimeSpan.FromMinutes(22)], Player.Seeks);
+        Assert.Equal([Intro, Outro], skipped);
+    }
+
+    [Fact]
+    public async Task AutoSkipHappensOncePerSegment()
+    {
+        var (session, skipped) = await AutoSkipping(AutoSkipMode.Intro);
+        At(TimeSpan.FromSeconds(11));
+        At(TimeSpan.FromSeconds(12)); // the seek hasn't landed yet
+        At(TimeSpan.FromSeconds(91));
+        At(TimeSpan.FromSeconds(40)); // the user seeks back into it
+
+        Assert.Single(Player.Seeks);
+        Assert.Single(skipped);
+        Assert.Equal(Intro, session.ActiveSegment); // the button instead
+    }
+
+    [Fact]
+    public async Task UndoAutoSkipGoesBackToTheSegmentStart()
+    {
+        var (session, _) = await AutoSkipping(AutoSkipMode.Intro);
+        At(TimeSpan.FromSeconds(11));
+
+        session.UndoAutoSkip();
+        At(Player.State.Position);
+
+        Assert.Equal([TimeSpan.FromSeconds(90), TimeSpan.FromSeconds(10)], Player.Seeks);
+        Assert.Equal(Intro, session.ActiveSegment);
+
+        session.UndoAutoSkip(); // only once
+        Assert.Equal(2, Player.Seeks.Count);
+    }
+
+    [Fact]
+    public async Task AutoSkipStartsOverForTheNextItem()
+    {
+        var (session, skipped) = await AutoSkipping(AutoSkipMode.Intro);
+        At(TimeSpan.FromSeconds(11));
+
+        await session.StartAsync(Request(Episode("ep2", episode: 2)), CancellationToken.None);
+        At(TimeSpan.FromSeconds(11));
+
+        Assert.Equal(2, skipped.Count);
+    }
+
     [Fact]
     public async Task SubtitleSwitchUpdatesSeriesMemoryWithTitle()
     {

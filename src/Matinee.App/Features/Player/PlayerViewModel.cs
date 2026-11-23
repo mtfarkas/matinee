@@ -156,6 +156,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _player = player;
         _session = _createSession(player);
         _session.Changed += OnSessionChanged;
+        _session.AutoSkipped += OnAutoSkipped;
         _session.Finished += () => PendingClose = CloseCoreAsync(null);
         _session.Failed += message => PendingClose = CloseCoreAsync(message);
         player.StateChanged += OnStateChanged;
@@ -190,9 +191,10 @@ public sealed partial class PlayerViewModel : ObservableObject
     }
 
     /// <returns>True when the key belongs to the player.</returns>
-    public bool HandleKey(Key key, KeyModifiers modifiers)
+    /// <param name="symbol">The text the key types (<c>KeyEventArgs.KeySymbol</c>), for keys known by their symbol ("?").</param>
+    public bool HandleKey(Key key, KeyModifiers modifiers, string? symbol = null)
     {
-        if (PlayerKeys.Map(key, modifiers) is not { } command) return false;
+        if (PlayerKeys.Map(key, modifiers, symbol) is not { } command) return false;
         if (!PlayerKeys.IsMediaKey(key) || _mediaGate.Allow(command, MediaCommandSource.Keyboard)) Execute(command);
         return true;
     }
@@ -205,6 +207,11 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     private void Execute(PlayerCommand command)
     {
+        if (PlayerKeys.PercentOf(command) is { } percent)
+        {
+            SeekPercent(percent);
+            return;
+        }
         switch (command)
         {
             case PlayerCommand.TogglePause: TogglePause(); break;
@@ -227,13 +234,19 @@ public sealed partial class PlayerViewModel : ObservableObject
             case PlayerCommand.NextEpisode:
                 if (PlayNextEpisodeCommand.CanExecute(null)) PlayNextEpisodeCommand.Execute(null);
                 break;
+            case PlayerCommand.PreviousChapter: PreviousChapter(); break;
+            case PlayerCommand.NextChapter: NextChapter(); break;
+            case PlayerCommand.CycleSubtitles: CycleSubtitles(); break;
+            case PlayerCommand.CycleAudio: CycleAudio(); break;
+            case PlayerCommand.ShowKeyHelp: ToggleKeyHelp(); break;
         }
     }
 
-    /// <summary>Esc: close an open menu, else leave fullscreen, else close the player.</summary>
+    /// <summary>Esc: close an open menu, else the key help, else leave fullscreen, else close the player.</summary>
     private void Escape()
     {
         if (IsMenuOpen) IsMenuOpen = false;
+        else if (IsKeyHelpOpen) IsKeyHelpOpen = false;
         else if (IsFullscreen) IsFullscreen = false;
         else PendingClose = CloseAsync();
     }
@@ -333,6 +346,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         _hideTimer?.Dispose();
         _noticeTimer?.Dispose();
+        _autoSkipTimer?.Dispose();
         KeepAwake?.Set(false);
         StopPreviews(); // not awaited: nothing they make reaches this view model any more, and closing must not wait on them
         if (_session is not null) await _session.StopAsync();
@@ -452,7 +466,7 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     // ---- Auto-hide ----
 
-    private bool KeepControls => IsPaused || IsMenuOpen || IsPointerOverControls;
+    private bool KeepControls => IsPaused || IsMenuOpen || IsKeyHelpOpen || IsPointerOverControls;
 
     private void ShowControls()
     {
@@ -671,6 +685,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         var item = request.Item;
         CurrentItem = item;
+        HasChapters = request.Source.Chapters.Count >= 2;
         IsEpisode = item.Kind == MediaItemKind.Episode;
         if (IsEpisode)
         {

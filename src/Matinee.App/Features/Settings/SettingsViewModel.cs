@@ -54,6 +54,9 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
         : null;
     [ObservableProperty] public partial string IntroKeywordsText { get; set; } = "";
     [ObservableProperty] public partial string OutroKeywordsText { get; set; } = "";
+    [ObservableProperty] public partial AutoSkipMode AutoSkip { get; set; }
+
+    public IReadOnlyList<AutoSkipMode> AutoSkipModes { get; } = [AutoSkipMode.Off, AutoSkipMode.Intro, AutoSkipMode.IntroAndCredits];
 
     public IReadOnlyList<SubtitleMode> SubtitleModes { get; } = [SubtitleMode.Off, SubtitleMode.ForcedOnly, SubtitleMode.Full];
 
@@ -117,6 +120,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
             PreviewStorageChoices = WithValue(PreviewStorageSizes, s.PreviewStorageMiB);
             PreviewStorageMiB = s.PreviewStorageMiB;
             ShowKeywords(s.IntroKeywords, s.OutroKeywords);
+            AutoSkip = s.AutoSkip;
         }
         finally
         {
@@ -145,6 +149,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     partial void OnHardwareDecodingChanged(bool value) => Save(s => s with { HardwareDecoding = value });
     partial void OnSeekBarPreviewsChanged(bool value) => Save(s => s with { SeekBarPreviews = value });
     partial void OnCacheMiBChanged(int value) => Save(s => s with { CacheMiB = value });
+    partial void OnAutoSkipChanged(AutoSkipMode value) => Save(s => s with { AutoSkip = value });
 
     /// <summary>Saves, and trims the stored thumbnails to the new size at once.</summary>
     partial void OnPreviewStorageMiBChanged(int value)

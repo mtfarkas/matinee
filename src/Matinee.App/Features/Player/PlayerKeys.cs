@@ -1,3 +1,4 @@
+using System.Text;
 using Avalonia.Input;
 
 namespace Matinee.App.Features.Player;
@@ -12,45 +13,187 @@ public enum PlayerCommand
     Restart,
     /// <summary>Resume / pause outright, not toggled (the media flyout says which).</summary>
     Play, Pause,
+    PreviousChapter, NextChapter,
+    /// <summary>Jump to 0 %, 10 %, … 90 % (the number keys). Kept in order: see <see cref="PlayerKeys.PercentOf"/>.</summary>
+    SeekPercent0, SeekPercent10, SeekPercent20, SeekPercent30, SeekPercent40,
+    SeekPercent50, SeekPercent60, SeekPercent70, SeekPercent80, SeekPercent90,
+    CycleSubtitles, CycleAudio, ShowKeyHelp,
 }
 
-/// <summary>The player's keyboard map. Keys with modifiers are left alone (Alt+Tab, Ctrl+…), except Alt+Left, which is
-/// "back" everywhere in the app and closes the player, Ctrl+Z / Ctrl+X, the audio delay, and Shift+N, the next episode.
-/// The media keys: play/pause, next track (next episode), stop, and previous track (restart this video; the player has
-/// no previous episode).</summary>
+/// <summary>One key of the player's map.</summary>
+public sealed record PlayerKeyBinding(Key Key, KeyModifiers Modifiers, PlayerCommand Command);
+
+/// <summary>One row of the key help: the keys ("Space / K") and what they do.</summary>
+public sealed record PlayerKeyHelp(string Keys, string Action);
+
+/// <summary>The player's keyboard map, as a table (<see cref="Bindings"/>) that <see cref="Map"/> looks keys up in and
+/// <see cref="Help"/> describes. Keys with modifiers are left alone (Alt+Tab, Ctrl+…) unless the table lists them:
+/// Alt+Left, which is "back" everywhere in the app and closes the player, Ctrl+Z / Ctrl+X, the audio delay, Shift+N, the
+/// next episode, and Shift+/ (?), the key help. The media keys: play/pause, next track (next episode), stop, and
+/// previous track (restart this video; the player has no previous episode).
+/// To add a key, add a row here and, ideally, a line to <see cref="Descriptions"/>; the help picks it up either way.</summary>
 public static class PlayerKeys
 {
-    public static PlayerCommand? Map(Key key, KeyModifiers modifiers) => modifiers switch
+    public static IReadOnlyList<PlayerKeyBinding> Bindings { get; } = BuildBindings();
+
+    private static List<PlayerKeyBinding> BuildBindings()
     {
-        KeyModifiers.Alt when key == Key.Left => PlayerCommand.Back,
-        KeyModifiers.Shift when key == Key.N => PlayerCommand.NextEpisode,
-        KeyModifiers.Control => key switch
+        const KeyModifiers none = KeyModifiers.None;
+        var list = new List<PlayerKeyBinding>
         {
-            Key.Z => PlayerCommand.AudioDelayDown,
-            Key.X => PlayerCommand.AudioDelayUp,
-            _ => null,
-        },
-        KeyModifiers.None => key switch
+            new(Key.Space, none, PlayerCommand.TogglePause),
+            new(Key.K, none, PlayerCommand.TogglePause),
+            new(Key.MediaPlayPause, none, PlayerCommand.TogglePause),
+            new(Key.Left, none, PlayerCommand.SeekBack),
+            new(Key.Right, none, PlayerCommand.SeekForward),
+            new(Key.PageUp, none, PlayerCommand.PreviousChapter),
+            new(Key.PageDown, none, PlayerCommand.NextChapter),
+        };
+        for (var digit = 0; digit <= 9; digit++)
         {
-            Key.Space or Key.K or Key.MediaPlayPause => PlayerCommand.TogglePause,
-            Key.MediaNextTrack => PlayerCommand.NextEpisode,
-            Key.MediaStop => PlayerCommand.Stop,
-            Key.MediaPreviousTrack => PlayerCommand.Restart,
-            Key.Left => PlayerCommand.SeekBack,
-            Key.Right => PlayerCommand.SeekForward,
-            Key.Up => PlayerCommand.VolumeUp,
-            Key.Down => PlayerCommand.VolumeDown,
-            Key.M => PlayerCommand.ToggleMute,
-            Key.F or Key.F11 => PlayerCommand.ToggleFullscreen,
-            Key.Escape => PlayerCommand.Escape,
-            Key.Z => PlayerCommand.SubtitleDelayDown,
-            Key.X => PlayerCommand.SubtitleDelayUp,
-            _ => null,
-        },
-        _ => null,
-    };
+            list.Add(new(Key.D0 + digit, none, PlayerCommand.SeekPercent0 + digit));
+            list.Add(new(Key.NumPad0 + digit, none, PlayerCommand.SeekPercent0 + digit));
+        }
+        list.AddRange(
+        [
+            new(Key.Up, none, PlayerCommand.VolumeUp),
+            new(Key.Down, none, PlayerCommand.VolumeDown),
+            new(Key.M, none, PlayerCommand.ToggleMute),
+            new(Key.S, none, PlayerCommand.CycleSubtitles),
+            new(Key.A, none, PlayerCommand.CycleAudio),
+            new(Key.Z, none, PlayerCommand.SubtitleDelayDown),
+            new(Key.X, none, PlayerCommand.SubtitleDelayUp),
+            new(Key.Z, KeyModifiers.Control, PlayerCommand.AudioDelayDown),
+            new(Key.X, KeyModifiers.Control, PlayerCommand.AudioDelayUp),
+            new(Key.F, none, PlayerCommand.ToggleFullscreen),
+            new(Key.F11, none, PlayerCommand.ToggleFullscreen),
+            new(Key.N, KeyModifiers.Shift, PlayerCommand.NextEpisode),
+            new(Key.MediaNextTrack, none, PlayerCommand.NextEpisode),
+            new(Key.MediaPreviousTrack, none, PlayerCommand.Restart),
+            new(Key.MediaStop, none, PlayerCommand.Stop),
+            new(Key.OemQuestion, KeyModifiers.Shift, PlayerCommand.ShowKeyHelp),
+            new(Key.Escape, none, PlayerCommand.Escape),
+            new(Key.Left, KeyModifiers.Alt, PlayerCommand.Back),
+        ]);
+        return list;
+    }
+
+    private static readonly Dictionary<(Key, KeyModifiers), PlayerCommand> ByKey =
+        Bindings.ToDictionary(b => (b.Key, b.Modifiers), b => b.Command);
+
+    /// <param name="symbol">The text the key types, when known (<c>KeyEventArgs.KeySymbol</c>): "?" opens the key help on
+    /// layouts where it isn't Shift+/.</param>
+    public static PlayerCommand? Map(Key key, KeyModifiers modifiers, string? symbol = null) =>
+        ByKey.TryGetValue((key, modifiers), out var command) ? command
+        : symbol == "?" ? PlayerCommand.ShowKeyHelp
+        : null;
 
     /// <summary>The keyboard's media keys, which Windows' media controls may also deliver (see <see cref="MediaCommandGate"/>).</summary>
     public static bool IsMediaKey(Key key) =>
         key is Key.MediaPlayPause or Key.MediaNextTrack or Key.MediaPreviousTrack or Key.MediaStop;
+
+    /// <summary>0–90 for the number keys' commands, else null.</summary>
+    public static int? PercentOf(PlayerCommand command) =>
+        command is >= PlayerCommand.SeekPercent0 and <= PlayerCommand.SeekPercent90
+            ? (command - PlayerCommand.SeekPercent0) * 10
+            : null;
+
+    // ---- Help ----
+
+    private const string PercentAction = "Jump to 0–90 %";
+
+    /// <summary>What a command does, for the key help. Commands missing here fall back to <see cref="Humanize"/>.</summary>
+    private static readonly Dictionary<PlayerCommand, string> Descriptions = new()
+    {
+        [PlayerCommand.TogglePause] = "Play / pause",
+        [PlayerCommand.SeekBack] = "Back one step",
+        [PlayerCommand.SeekForward] = "Forward one step",
+        [PlayerCommand.PreviousChapter] = "Previous chapter",
+        [PlayerCommand.NextChapter] = "Next chapter",
+        [PlayerCommand.VolumeUp] = "Volume up",
+        [PlayerCommand.VolumeDown] = "Volume down",
+        [PlayerCommand.ToggleMute] = "Mute",
+        [PlayerCommand.CycleSubtitles] = "Next subtitle track",
+        [PlayerCommand.CycleAudio] = "Next audio track",
+        [PlayerCommand.SubtitleDelayDown] = "Subtitle delay −100 ms",
+        [PlayerCommand.SubtitleDelayUp] = "Subtitle delay +100 ms",
+        [PlayerCommand.AudioDelayDown] = "Audio delay −100 ms",
+        [PlayerCommand.AudioDelayUp] = "Audio delay +100 ms",
+        [PlayerCommand.ToggleFullscreen] = "Fullscreen",
+        [PlayerCommand.NextEpisode] = "Next episode",
+        [PlayerCommand.Restart] = "Restart this video",
+        [PlayerCommand.Stop] = "Stop",
+        [PlayerCommand.ShowKeyHelp] = "Show these keys",
+        [PlayerCommand.Escape] = "Close a menu, leave fullscreen, or close the player",
+        [PlayerCommand.Back] = "Close the player",
+    };
+
+    public static string Describe(PlayerCommand command) =>
+        PercentOf(command) is not null ? PercentAction
+        : Descriptions.TryGetValue(command, out var text) ? text
+        : Humanize(command.ToString());
+
+    /// <summary>"ToggleInfo" → "Toggle info": a readable fallback for a command nobody described.</summary>
+    public static string Humanize(string name)
+    {
+        var text = new StringBuilder();
+        for (var i = 0; i < name.Length; i++)
+        {
+            var c = name[i];
+            var boundary = i > 0 && (char.IsUpper(c) || (char.IsDigit(c) && !char.IsDigit(name[i - 1])));
+            if (boundary) text.Append(' ');
+            text.Append(i > 0 ? char.ToLowerInvariant(c) : c);
+        }
+        return text.ToString();
+    }
+
+    /// <summary>The key help, one row per action in the table's order, its keys joined ("Space / K"). The number keys
+    /// (main row and numpad) are one "0–9" row.</summary>
+    public static IReadOnlyList<PlayerKeyHelp> Help()
+    {
+        var rows = new List<(string Action, List<string> Keys)>();
+        foreach (var binding in Bindings)
+        {
+            var action = Describe(binding.Command);
+            var row = rows.FindIndex(r => r.Action == action);
+            if (row < 0)
+            {
+                rows.Add((action, []));
+                row = rows.Count - 1;
+            }
+            var name = KeyName(binding.Key, binding.Modifiers);
+            if (!rows[row].Keys.Contains(name)) rows[row].Keys.Add(name);
+        }
+        return [.. rows.Select(r => new PlayerKeyHelp(JoinKeys(r.Keys), r.Action))];
+    }
+
+    private static string JoinKeys(List<string> keys) =>
+        keys.Count == 10 && keys.SequenceEqual(Enumerable.Range(0, 10).Select(d => d.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            ? "0–9"
+            : string.Join(" / ", keys);
+
+    /// <summary>"Ctrl+Z", "Page Up", "?" (Shift+/), "7" (main row or numpad).</summary>
+    public static string KeyName(Key key, KeyModifiers modifiers)
+    {
+        if (key == Key.OemQuestion && modifiers == KeyModifiers.Shift) return "?";
+        var name = key switch
+        {
+            >= Key.D0 and <= Key.D9 => ((int)(key - Key.D0)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            >= Key.NumPad0 and <= Key.NumPad9 => ((int)(key - Key.NumPad0)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Key.PageUp => "Page Up",
+            Key.PageDown => "Page Down",
+            Key.Escape => "Esc",
+            Key.MediaPlayPause => "Media play/pause",
+            Key.MediaNextTrack => "Media next",
+            Key.MediaPreviousTrack => "Media previous",
+            Key.MediaStop => "Media stop",
+            Key.OemQuestion => "/",
+            _ => key.ToString(),
+        };
+        var prefix = new StringBuilder();
+        if (modifiers.HasFlag(KeyModifiers.Control)) prefix.Append("Ctrl+");
+        if (modifiers.HasFlag(KeyModifiers.Alt)) prefix.Append("Alt+");
+        if (modifiers.HasFlag(KeyModifiers.Shift)) prefix.Append("Shift+");
+        return prefix + name;
+    }
 }

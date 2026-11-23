@@ -3,6 +3,7 @@
              xmlns:vm="using:Matinee.App.Features.Settings"
              xmlns:fmt="using:Matinee.App.Formatting"
              xmlns:core="using:Matinee.Core"
+             xmlns:settings="using:Matinee.Core.Settings"
              x:Class="Matinee.App.Features.Settings.SettingsView"
              x:DataType="vm:SettingsViewModel">
   <UserControl.Styles>
@@ -184,6 +185,19 @@
             <TextBlock Classes="caption" TextWrapping="Wrap"
                        Text="When the server has no intro markers, chapters with these names get a skip button. Separate names with commas." />
           </StackPanel>
+          <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="Skip automatically" />
+              <TextBlock Classes="caption" Text="Skips without the button, with an undo for a few seconds." />
+            </StackPanel>
+            <ComboBox x:Name="AutoSkipBox" Grid.Column="1" Width="240" ItemsSource="{Binding AutoSkipModes}" SelectedItem="{Binding AutoSkip}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="settings:AutoSkipMode">
+                  <TextBlock Text="{Binding Converter={x:Static fmt:Labels.AutoSkipModeLabel}}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
           <StackPanel Spacing="4">
             <TextBlock Text="Intro chapters" />
             <TextBox x:Name="IntroBox" Text="{Binding IntroKeywordsText}">

@@ -149,6 +149,9 @@
       </StackPanel>
       <StackPanel x:Name="TopButtons" Grid.Column="2" Orientation="Horizontal" Margin="16,14" Spacing="4" VerticalAlignment="Top"
                   Background="Transparent">
+        <Button x:Name="KeyHelpButton" Classes="player" Command="{Binding ToggleKeyHelpCommand}" ToolTip.Tip="Keyboard shortcuts (?)">
+          <Path Classes="icon" Data="{StaticResource IconKeyboard}" />
+        </Button>
         <Button Classes="player" Classes.pinned="{Binding IsPinned}" Command="{Binding TogglePinCommand}"
                 ToolTip.Tip="Keep on top" IsVisible="{Binding !IsFullscreen}">
           <Path Classes="icon" Data="{StaticResource IconPin}" />
@@ -259,6 +262,16 @@
       <TextBlock Text="{Binding SkipLabel}" />
     </Button>
 
+    <!-- After an auto-skip: "Skipped intro" with an undo, where the skip button sits, for a few seconds. -->
+    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,32,128"
+            Background="#99000000" CornerRadius="{DynamicResource ControlRadius}" Padding="14,4,4,4"
+            IsVisible="{Binding AutoSkippedLabel, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Classes="onVideo" Text="{Binding AutoSkippedLabel}" VerticalAlignment="Center" />
+        <Button Classes="plain" Content="Undo" Command="{Binding UndoAutoSkipCommand}" />
+      </StackPanel>
+    </Border>
+
     <!-- Bottom bar: seek bar, then the transport and volume. -->
     <Border x:Name="BottomBar" VerticalAlignment="Bottom" Padding="24,40,24,14" IsVisible="{Binding ControlsVisible}">
       <Border.Background>
@@ -271,7 +284,7 @@
         <p:SeekBar Value="{Binding Progress}" Buffered="{Binding BufferedUntil}" Marks="{Binding Marks}"
                    x:Name="SeekBarControl" HoverCommand="{Binding SeekHoverCommand}"
                    DurationSeconds="{Binding DurationSeconds}" SeekCommand="{Binding SeekToCommand}" />
-        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto">
           <Button Grid.Column="0" Classes="player" Command="{Binding TogglePauseCommand}" ToolTip.Tip="Play/pause (Space)">
             <Panel>
               <Path Classes="icon" Data="{StaticResource IconPlay}" IsVisible="{Binding IsPaused}" />
@@ -290,23 +303,31 @@
               <TextBlock Classes="seekStep" Text="{Binding SeekStepLabel}" />
             </Panel>
           </Button>
-          <Button Grid.Column="3" Classes="player" Command="{Binding PlayNextEpisodeCommand}" ToolTip.Tip="Next episode (Shift+N)"
+          <Button Grid.Column="3" Classes="player" Command="{Binding PreviousChapterCommand}" ToolTip.Tip="Previous chapter (Page Up)"
+                  IsVisible="{Binding HasChapters}">
+            <Path Classes="icon" Data="{StaticResource IconChapterPrevious}" />
+          </Button>
+          <Button Grid.Column="4" Classes="player" Command="{Binding NextChapterCommand}" ToolTip.Tip="Next chapter (Page Down)"
+                  IsVisible="{Binding HasChapters}">
+            <Path Classes="icon" Data="{StaticResource IconChapterNext}" />
+          </Button>
+          <Button Grid.Column="5" Classes="player" Command="{Binding PlayNextEpisodeCommand}" ToolTip.Tip="Next episode (Shift+N)"
                   IsVisible="{Binding IsEpisode}">
             <Path Classes="icon" Data="{StaticResource IconNext}" />
           </Button>
-          <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0" Spacing="4">
+          <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0" Spacing="4">
             <!-- One text, so the position and the duration share a baseline; tabular digits keep it from jittering. -->
             <TextBlock Classes="onVideo" FontFeatures="+tnum"><Run Text="{Binding PositionLabel}" /><Run Text=" / " Foreground="{DynamicResource TextMutedBrush}" /><Run Text="{Binding DurationLabel}" Foreground="{DynamicResource TextMutedBrush}" /></TextBlock>
           </StackPanel>
-          <Button Grid.Column="6" Classes="player" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
+          <Button Grid.Column="8" Classes="player" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
             <Panel>
               <Path Classes="icon" Data="{StaticResource IconVolume}" IsVisible="{Binding !IsMuted}" />
               <Path Classes="icon" Data="{StaticResource IconMute}" IsVisible="{Binding IsMuted}" />
             </Panel>
           </Button>
-          <Slider Grid.Column="7" Width="100" Minimum="0" Maximum="100" Focusable="False" VerticalAlignment="Center"
+          <Slider Grid.Column="9" Width="100" Minimum="0" Maximum="100" Focusable="False" VerticalAlignment="Center"
                   Value="{Binding Volume, Mode=TwoWay}" Margin="4,0,12,0" />
-          <Button Grid.Column="8" Classes="player" Command="{Binding ToggleFullscreenCommand}" ToolTip.Tip="Fullscreen (F)">
+          <Button Grid.Column="10" Classes="player" Command="{Binding ToggleFullscreenCommand}" ToolTip.Tip="Fullscreen (F)">
             <Panel>
               <Path Classes="icon" Data="{StaticResource IconFullscreen}" IsVisible="{Binding !IsFullscreen}" />
               <Path Classes="icon" Data="{StaticResource IconExitFullscreen}" IsVisible="{Binding IsFullscreen}" />
@@ -343,5 +364,8 @@
         </Border>
       </StackPanel>
     </Border>
+
+    <!-- The key map over the video (? or the keyboard button); a click on it closes it. -->
+    <p:KeyHelpView x:Name="KeyHelpCard" IsVisible="{Binding IsKeyHelpOpen}" />
   </Grid>
 </UserControl>
