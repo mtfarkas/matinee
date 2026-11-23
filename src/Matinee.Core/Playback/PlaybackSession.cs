@@ -41,6 +41,9 @@ public sealed class PlaybackSession
     // another item makes anything still running for the old one (the end-of-file handling) stand down.
     private bool _stopped;
     private int _generation;
+    // Auto-skip: the segments of this item already skipped (or undone), so each skips once; and the last one, for undo.
+    private readonly HashSet<SkipSegment> _autoSkipped = [];
+    private SkipSegment? _undoable;
 
     public PlaybackSession(IPlayer player, IMediaServer server, PlaybackPlanner planner, TrackMemoryStore memory,
         Func<AppSettings> settings, TimeProvider time, Action<Action>? post = null)
@@ -108,6 +111,8 @@ public sealed class PlaybackSession
         ActiveSegment = null;
         _serverSegments = null;
         _segmentsResolved = false;
+        _autoSkipped.Clear();
+        _undoable = null;
         Changed?.Invoke();
 
         var generation = _generation;
@@ -233,12 +238,40 @@ public sealed class PlaybackSession
     private void UpdateActiveSegment(TimeSpan position)
     {
         var active = Segments.FirstOrDefault(s => s.Start <= position && position < s.End);
+        if (active is not null && ShouldAutoSkip(active))
+        {
+            _autoSkipped.Add(active);
+            _undoable = active;
+            _player.Seek(active.End);
+            AutoSkipped?.Invoke(active);
+            active = null; // the seek leaves it
+        }
         if (active == ActiveSegment) return;
         ActiveSegment = active;
         Changed?.Invoke();
     }
 
-    /// <summary>Seeks to the end of the active segment; nothing without one. No auto-skip in v1.</summary>
+    private bool ShouldAutoSkip(SkipSegment segment) =>
+        !_autoSkipped.Contains(segment) && (_settings().AutoSkip, segment.Kind) switch
+        {
+            (AutoSkipMode.Intro, SegmentKind.Intro) => true,
+            (AutoSkipMode.IntroAndCredits, _) => true,
+            _ => false,
+        };
+
+    /// <summary>A segment was skipped by itself (the "Auto-skip" setting): the player shows a note with an undo.</summary>
+    public event Action<SkipSegment>? AutoSkipped;
+
+    /// <summary>Goes back to the start of the segment last auto-skipped. It isn't skipped again: the button shows.
+    /// Once per skip.</summary>
+    public void UndoAutoSkip()
+    {
+        if (_undoable is not { } segment) return;
+        _undoable = null;
+        _player.Seek(segment.Start);
+    }
+
+    /// <summary>Seeks to the end of the active segment; nothing without one.</summary>
     public void Skip()
     {
         if (ActiveSegment is { } segment) _player.Seek(segment.End);

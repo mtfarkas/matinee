@@ -162,6 +162,17 @@ public static class Labels
     /// <summary>For XAML: a subtitle mode's label.</summary>
     public static Avalonia.Data.Converters.FuncValueConverter<SubtitleMode, string> SubtitleModeLabel { get; } = new(SubtitleMode);
 
+    /// <summary>"Off", "Intro", "Intro and credits".</summary>
+    public static string AutoSkipMode(Core.Settings.AutoSkipMode mode) => mode switch
+    {
+        Core.Settings.AutoSkipMode.Intro => "Intro",
+        Core.Settings.AutoSkipMode.IntroAndCredits => "Intro and credits",
+        _ => "Off",
+    };
+
+    /// <summary>For XAML: an auto-skip mode's label.</summary>
+    public static Avalonia.Data.Converters.FuncValueConverter<Core.Settings.AutoSkipMode, string> AutoSkipModeLabel { get; } = new(AutoSkipMode);
+
     /// <summary>Watched fraction for a progress bar, or null when there's no resume point or runtime.</summary>
     public static double? Progress(MediaItem item) =>
         item is { ResumePosition: { } resume, Runtime: { } runtime } && resume > TimeSpan.Zero && runtime > TimeSpan.Zero

@@ -79,6 +79,7 @@ internal sealed class SettingsFile
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Volume { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? IntroKeywords { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? OutroKeywords { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AutoSkipMode? AutoSkip { get; set; }
 
     /// <summary>Sparse: a member equal to its default is left out (null, not written), so the file pins only what the
     /// user changed and a later change of a default reaches them.</summary>
@@ -99,6 +100,7 @@ internal sealed class SettingsFile
             Volume = s.Volume == d.Volume ? null : s.Volume,
             IntroKeywords = s.IntroKeywords.SequenceEqual(d.IntroKeywords) ? null : [.. s.IntroKeywords],
             OutroKeywords = s.OutroKeywords.SequenceEqual(d.OutroKeywords) ? null : [.. s.OutroKeywords],
+            AutoSkip = s.AutoSkip == d.AutoSkip ? null : s.AutoSkip,
         };
     }
 
@@ -123,6 +125,7 @@ internal sealed class SettingsFile
             Volume = Math.Clamp(Volume ?? d.Volume, 0, 100),
             IntroKeywords = IntroKeywords is null ? d.IntroKeywords : Segments.ChapterKeywords.Normalize(IntroKeywords),
             OutroKeywords = OutroKeywords is null ? d.OutroKeywords : Segments.ChapterKeywords.Normalize(OutroKeywords),
+            AutoSkip = AutoSkip is { } skip && Enum.IsDefined(skip) ? skip : d.AutoSkip,
         };
     }
 }

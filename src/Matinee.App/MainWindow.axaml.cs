@@ -111,7 +111,7 @@ public partial class MainWindow : Window
         if (Root?.Player is { } player)
         {
             // The player's key map covers Alt+Left too (back closes the player), from either window.
-            if (player.HandleKey(e.Key, e.KeyModifiers)) e.Handled = true;
+            if (player.HandleKey(e.Key, e.KeyModifiers, e.KeySymbol)) e.Handled = true;
             return;
         }
         if (e.Key == Key.Left && e.KeyModifiers == KeyModifiers.Alt && Root?.TryGoBack() == true) e.Handled = true;

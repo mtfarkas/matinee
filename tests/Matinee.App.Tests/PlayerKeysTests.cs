@@ -36,7 +36,8 @@ public class PlayerKeysTests
     [Fact]
     public void UnmappedKeyIsNull()
     {
-        Assert.Null(PlayerKeys.Map(Key.A, KeyModifiers.None));
+        Assert.Null(PlayerKeys.Map(Key.Q, KeyModifiers.None));
+        Assert.Null(PlayerKeys.Map(Key.J, KeyModifiers.None));
         Assert.Null(PlayerKeys.Map(Key.F, KeyModifiers.Control));
         Assert.Null(PlayerKeys.Map(Key.Right, KeyModifiers.Alt));
     }
@@ -66,4 +67,68 @@ public class PlayerKeysTests
     [InlineData(Key.Space, false)]
     [InlineData(Key.N, false)]
     public void MediaKeysAreKnown(Key key, bool expected) => Assert.Equal(expected, PlayerKeys.IsMediaKey(key));
+
+    [Theory]
+    [InlineData(Key.PageUp, PlayerCommand.PreviousChapter)]
+    [InlineData(Key.PageDown, PlayerCommand.NextChapter)]
+    [InlineData(Key.S, PlayerCommand.CycleSubtitles)]
+    [InlineData(Key.A, PlayerCommand.CycleAudio)]
+    public void NewKeysMap(Key key, PlayerCommand expected) => Assert.Equal(expected, PlayerKeys.Map(key, KeyModifiers.None));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(9)]
+    public void NumberKeysJumpToTensOfPercent(int digit)
+    {
+        var expected = PlayerCommand.SeekPercent0 + digit;
+        Assert.Equal(expected, PlayerKeys.Map(Key.D0 + digit, KeyModifiers.None));
+        Assert.Equal(expected, PlayerKeys.Map(Key.NumPad0 + digit, KeyModifiers.None));
+        Assert.Equal(digit * 10, PlayerKeys.PercentOf(expected));
+        Assert.Null(PlayerKeys.Map(Key.D0 + digit, KeyModifiers.Shift));
+    }
+
+    [Fact]
+    public void PercentOfIsNullForOtherCommands() => Assert.Null(PlayerKeys.PercentOf(PlayerCommand.SeekForward));
+
+    [Fact]
+    public void QuestionMarkShowsKeyHelp()
+    {
+        Assert.Equal(PlayerCommand.ShowKeyHelp, PlayerKeys.Map(Key.OemQuestion, KeyModifiers.Shift));
+        // Other layouts type "?" with another key (Shift+comma on Hungarian): the typed symbol counts too.
+        Assert.Equal(PlayerCommand.ShowKeyHelp, PlayerKeys.Map(Key.OemComma, KeyModifiers.Shift, "?"));
+        Assert.Null(PlayerKeys.Map(Key.OemComma, KeyModifiers.Shift, ";"));
+    }
+
+    [Fact]
+    public void MapAgreesWithTheTable()
+    {
+        foreach (var b in PlayerKeys.Bindings) Assert.Equal(b.Command, PlayerKeys.Map(b.Key, b.Modifiers));
+        Assert.Equal(PlayerKeys.Bindings.Count, PlayerKeys.Bindings.Select(b => (b.Key, b.Modifiers)).Distinct().Count());
+    }
+
+    [Fact]
+    public void HelpListsEveryBoundCommandOnce()
+    {
+        var help = PlayerKeys.Help();
+        foreach (var command in PlayerKeys.Bindings.Select(b => b.Command).Distinct())
+            Assert.Single(help, h => h.Action == PlayerKeys.Describe(command));
+    }
+
+    [Fact]
+    public void HelpJoinsKeysOfOneAction()
+    {
+        var help = PlayerKeys.Help();
+        Assert.Contains(new PlayerKeyHelp("Space / K / Media play/pause", "Play / pause"), help);
+        Assert.Contains(new PlayerKeyHelp("0–9", "Jump to 0–90 %"), help);
+        Assert.Contains(new PlayerKeyHelp("Ctrl+Z", "Audio delay −100 ms"), help);
+        Assert.Contains(new PlayerKeyHelp("?", "Show these keys"), help);
+    }
+
+    [Fact]
+    public void UndescribedCommandFallsBackToItsName()
+    {
+        Assert.Equal("Toggle info", PlayerKeys.Humanize("ToggleInfo"));
+        Assert.Equal("Seek percent 30", PlayerKeys.Humanize(nameof(PlayerCommand.SeekPercent30)));
+    }
 }
