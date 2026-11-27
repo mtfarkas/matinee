@@ -14,7 +14,8 @@ internal static class Cli
           release-notes  --body-file FILE --out-file FILE [--manifest FILE] [--platform win-x64]
                          Appends the libmpv source note to a release body.
           release-assets --dir DIR --version VERSION [--public-key FILE]
-                         Writes SHA256SUMS.txt and release.json for the packages in DIR and signs both (.sig) with the
+                         Writes SHA256SUMS.txt and release.json for the packages in DIR, listing the setup exes found
+                         beside the zips, and signs both (.sig) with the
                          PEM key in the RELEASE_SIGNING_KEY environment variable, checked against FILE
                          (default build/release-signing.pub.pem).
         """;
