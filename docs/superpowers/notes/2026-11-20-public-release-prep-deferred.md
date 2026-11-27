@@ -85,11 +85,11 @@ round; open until that PR merges). **Fixed on `fix/pre-public-updater-preview`**
 - 28, 31, 39: developer-only override, short temp paths, a user folder named exactly like a leftover *and* holding
   `matinee-files.txt`; theoretical.
 - 32: a junction inside the install folder; uninstall already refuses to delete through links.
-- 45: a crafted setup exe can make setup allocate a lot of memory and fail; no worse than running any exe a
+- 45 (**Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`).) a crafted setup exe can make setup allocate a lot of memory and fail; no worse than running any exe a
   stranger hands you.
 - 50: a leftover unsigned setup exe could be uploaded; CI builds the release folder from scratch, so it can't happen there.
-- 69: Authenticode signing would break setup; releases aren't signed (your decision).
-- **15: two small checks left for you** (not code): run `Matinee.Updater.exe` with no arguments (expect a dialog
+- 69 (**Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`).) Authenticode signing would break setup; releases aren't signed (your decision).
+- **15: two small checks left for you** (**Removed** by the Inno installer plan, `docs/superpowers/plans/2026-11-27-inno-installer.md`) (not code): run `Matinee.Updater.exe` with no arguments (expect a dialog
   saying `Run Matinee to update it.`), and in setup pick a non-empty folder with Change folder… (expect
   `Pick an empty folder.` and the page again).
 
@@ -131,7 +131,7 @@ Deferred (open):
 ## Go-public checklist (for the owner, in order)
 
 1. **Merge this branch** (`feat/public-release-prep`) and the follow-up PR with the five approved fixes.
-2. **Run item 15's two checks** (self-updater note) on a published `Matinee.Updater.exe`: no arguments → "Run Matinee
+2. **Run item 15's two checks** (**Removed** by the Inno installer plan, `docs/superpowers/plans/2026-11-27-inno-installer.md`; now see `2026-11-27-inno-installer-deferred.md` items 18 and 20) (self-updater note) on a published `Matinee.Updater.exe`: no arguments → "Run Matinee
    to update it."; setup → Change folder… → a non-empty folder → "Pick an empty folder." and the page again.
 3. **Take the screenshots** listed in the README's Screenshots comment (Home, a show's page, the player with its
    controls, a seek-bar preview, Settings), put them in `docs/screenshots/` and link them from the README.

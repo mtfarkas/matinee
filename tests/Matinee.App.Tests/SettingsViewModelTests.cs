@@ -153,16 +153,16 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var json = Encoding.UTF8.GetBytes(
-            $"{{\"schema\":1,\"version\":\"{version}\",\"tag\":\"v{version}\",\"packages\":{{\"win-x64\":{{\"file\":\"m.zip\",\"size\":1,\"sha256\":\"{new string('0', 64)}\"}}}}}}");
+            $"{{\"schema\":1,\"version\":\"{version}\",\"tag\":\"v{version}\",\"packages\":{{\"win-x64\":{{\"file\":\"m.zip\",\"size\":1,\"sha256\":\"{new string('0', 64)}\",\"installer\":{{\"file\":\"s.exe\",\"size\":1,\"sha256\":\"{new string('0', 64)}\"}}}}}}}}");
         var signature = key.SignData(json, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         var source = online ? new StubSource(json, signature) : new StubSource(null, null);
         return new UpdateService(new UpdateChecker(source, key.ExportSubjectPublicKeyInfoPem()), source, new AppVersion(0, 6, 0), "win-x64",
-            Path.GetTempPath(), Path.GetTempPath(), Path.GetTempPath(), new NoLauncher(), new FakeTimeProvider(), (_, _) => { });
+            Path.GetTempPath(), Path.GetTempPath(), Path.GetTempPath(), new FakeInstallRecords(), new NoLauncher(), () => false, new FakeTimeProvider(), (_, _) => { });
     }
 
-    private sealed class NoLauncher : IUpdaterLauncher
+    private sealed class NoLauncher : ISetupLauncher
     {
-        public bool TryLaunch(UpdaterArgs args, string installFolder) => false;
+        public Task<int>? TryStart(string setup, IReadOnlyList<string> args, string installFolder) => null;
     }
 
     [Fact]

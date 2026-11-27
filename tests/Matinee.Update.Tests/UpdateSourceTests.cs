@@ -177,6 +177,14 @@ public sealed class UpdateSourceTests : IDisposable
         Assert.IsType<HttpUpdateSource>(UpdateSources.Resolve("", http));
     }
 
+    [Fact]
+    public void ReleasePageIsTheTagsGithubPage()
+    {
+        Assert.Equal("https://github.com/mtfarkas/matinee/releases/tag/v0.7.0", UpdateSources.ReleasePage("v0.7.0").AbsoluteUri);
+        // The tag comes from the signed manifest, but it is one path segment all the same.
+        Assert.Equal("https://github.com/mtfarkas/matinee/releases/tag/a%2F..%3Fb", UpdateSources.ReleasePage("a/..?b").AbsoluteUri);
+    }
+
     private sealed class UnknownLengthContent(byte[] body) : HttpContent
     {
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>

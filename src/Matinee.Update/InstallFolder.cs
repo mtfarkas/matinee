@@ -1,105 +1,96 @@
 namespace Matinee.Update;
 
-public enum FolderKind
+/// <summary>How the running copy of Matinee got where it is, which decides how it can be updated.</summary>
+public enum InstallKind
 {
-    /// <summary><c>Matinee.exe</c>, a readable file list, and nothing in the folder that the list doesn't name.</summary>
-    Matinee,
+    /// <summary>An unzipped copy (or one run from inside the zip): updates are a download from the release page.</summary>
+    Portable,
 
-    /// <summary>A Matinee install with files of someone else's in it.</summary>
-    Mixed,
+    /// <summary>Set up for this user only: the update setup runs without an admin prompt, also when Matinee closes.</summary>
+    PerUser,
 
-    /// <summary>No readable file list (0.6.0 and earlier) or no <c>Matinee.exe</c>.</summary>
-    NotMatinee,
-
-    /// <summary>The folder doesn't exist.</summary>
-    Missing,
+    /// <summary>Set up for everyone: the update setup asks for admin rights.</summary>
+    AllUsers,
 }
 
 /// <summary>
-/// What counts as a Matinee install folder. The swap renames and deletes whole folders, so a folder is only
-/// <see cref="FolderKind.Matinee"/> when every file in it is accounted for.
+/// Where Inno Setup recorded Matinee as installed: the install folder of its uninstall entry for everyone (HKLM) or
+/// for this user (HKCU). Behind an interface so the kinds can be tested without the registry.
+/// </summary>
+public interface IInstallRecords
+{
+    /// <summary>
+    /// The folder the uninstall entry of <paramref name="kind"/> (<see cref="InstallKind.AllUsers"/> or
+    /// <see cref="InstallKind.PerUser"/>) names, or null when there is none.
+    /// </summary>
+    string? FolderOf(InstallKind kind);
+}
+
+/// <summary>The identity Matinee's Inno Setup script gives every version: kept equal to its <c>#define AppGuid</c> (a test checks).</summary>
+public static class InstallerIdentity
+{
+    /// <summary>The script's <c>AppGuid</c>, without braces. Never change: it ties every version to the same install.</summary>
+    public const string AppGuid = "239CFE4D-EE8A-495A-8B4B-63D604DA2E5C";
+
+    /// <summary>Inno's uninstall key for the app, under HKLM (all users, 64-bit view) or HKCU (only me).</summary>
+    public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{" + AppGuid + "}_is1";
+
+    /// <summary>The value Inno writes the install folder to (no trailing separator).</summary>
+    public const string AppPathValue = "Inno Setup: App Path";
+
+    /// <summary>The standard value Inno also writes it to (with a trailing separator).</summary>
+    public const string InstallLocationValue = "InstallLocation";
+
+    /// <summary>Held by a running Matinee: the uninstaller asks for it to be closed first (the script's <c>RunningMutex</c>).</summary>
+    public const string RunningMutex = "Matinee.Running";
+
+    /// <summary>Created by the uninstaller for its whole run: no install on close while it exists (the script's <c>UninstallingMutex</c>).</summary>
+    public const string UninstallingMutex = "Matinee.Uninstalling";
+
+    /// <summary>Held by a running setup (the script's <c>SetupMutex=</c>): the uninstaller waits for it.</summary>
+    public const string SetupMutex = "Matinee.Setup";
+}
+
+/// <summary>
+/// How an install folder was set up.
 /// </summary>
 public static class InstallFolder
 {
+    /// <summary>Inno Setup's uninstaller, which setup leaves beside <c>Matinee.exe</c>: the sign of an installed copy.</summary>
+    public const string Uninstaller = "unins000.exe";
+
+    /// <summary>
+    /// <see cref="InstallKind.Portable"/> under <paramref name="tempPath"/> (an installed copy zipped up and opened from
+    /// the zip is still a zip) or without the <see cref="Uninstaller"/>. Otherwise the kind whose uninstall entry
+    /// names this folder: all users first, then this user; portable when neither does (a copy of an install, say).
+    /// </summary>
+    public static InstallKind KindOf(string folder, string tempPath, IInstallRecords records)
+    {
+        if (IsUnderTemp(folder, tempPath) || !File.Exists(Path.Combine(folder, Uninstaller))) return InstallKind.Portable;
+        if (SameFolder(records.FolderOf(InstallKind.AllUsers), folder)) return InstallKind.AllUsers;
+        if (SameFolder(records.FolderOf(InstallKind.PerUser), folder)) return InstallKind.PerUser;
+        return InstallKind.Portable;
+    }
+
     private static StringComparison PathComparison =>
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    public static FolderKind Inspect(string folder)
+    /// <summary>True when both name the same folder, whatever the case (on Windows) or a trailing separator.</summary>
+    public static bool SameFolder(string? recorded, string folder)
     {
-        if (!Directory.Exists(folder)) return FolderKind.Missing;
-        if (!File.Exists(Path.Combine(folder, "Matinee.exe"))) return FolderKind.NotMatinee;
-        var list = ReadList(folder);
-        if (list is null) return FolderKind.NotMatinee;
-
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var listed = new HashSet<string>(list.Files, comparer) { FileList.Name };
-        var root = Path.GetFullPath(folder);
+        if (string.IsNullOrWhiteSpace(recorded)) return false;
         try
         {
-            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-            {
-                var relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
-                if (!listed.Contains(relative)) return FolderKind.Mixed;
-            }
+            return Normalise(recorded).Equals(Normalise(folder), PathComparison);
         }
-        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            // Can't see everything in it, so don't treat it as ours.
-            return FolderKind.NotMatinee;
-        }
-
-        return FolderKind.Matinee;
-    }
-
-    /// <summary>The folder's file list, or null if there is none or it can't be read.</summary>
-    public static FileList? ReadList(string folder)
-    {
-        try
-        {
-            return FileList.Read(Path.Combine(folder, FileList.Name));
-        }
-        catch (UpdateCheckException)
-        {
-            return null;
+            return false; // a recorded value that isn't a path names no folder
         }
     }
 
-    /// <summary>
-    /// True if a file can be created and deleted both in the folder and in its parent (the swap renames the
-    /// folder, which needs the parent). A folder or parent that doesn't exist yet is probed at its nearest existing
-    /// ancestor, where it would be created: a fresh install into a missing folder needs no admin rights when that is
-    /// writable.
-    /// </summary>
-    public static bool IsWritable(string folder)
-    {
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        var parent = Path.GetDirectoryName(full);
-        return CanWriteIn(NearestExisting(full)) && (parent is null || CanWriteIn(NearestExisting(parent)));
-    }
-
-    /// <summary>The directory itself if it exists, otherwise its closest ancestor that does (the root at worst).</summary>
-    private static string NearestExisting(string directory)
-    {
-        var current = directory;
-        while (!Directory.Exists(current) && Path.GetDirectoryName(current) is { } up) current = up;
-        return current;
-    }
-
-    private static bool CanWriteIn(string directory)
-    {
-        try
-        {
-            var probe = Path.Combine(directory, $".matinee-probe-{Guid.NewGuid():N}");
-            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
-            {
-            }
-            return true;
-        }
-        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
-        {
-            return false;
-        }
-    }
+    private static string Normalise(string path) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"')));
 
     /// <summary>True if <paramref name="folder"/> is <paramref name="tempPath"/> or inside it.</summary>
     public static bool IsUnderTemp(string folder, string tempPath)
@@ -110,6 +101,7 @@ public static class InstallFolder
         return full.StartsWith(temp + Path.DirectorySeparatorChar, PathComparison);
     }
 
+    /// <summary>True if the folder doesn't exist or has nothing in it.</summary>
     public static bool IsEmptyOrMissing(string folder) =>
         !Directory.Exists(folder) || !Directory.EnumerateFileSystemEntries(folder).Any();
 }

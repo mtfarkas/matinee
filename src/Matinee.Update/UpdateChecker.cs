@@ -29,8 +29,9 @@ public sealed class UpdateChecker(IUpdateSource source, string publicKeyPem)
             var signature = await source.ReadAsync(SignatureName, MaxSignatureBytes, ct).ConfigureAwait(false);
             var manifest = ManifestVerifier.VerifyAndParse(json, signature, publicKeyPem);
 
-            // Never offer a downgrade, and a release without a package for this platform is not an update for it.
-            if (manifest.Version.CompareTo(current) <= 0 || !manifest.Packages.TryGetValue(platform, out var package))
+            // Never offer a downgrade, and a release without a package (or setup exe) for this platform is not an update for it.
+            if (manifest.Version.CompareTo(current) <= 0 || !manifest.Packages.TryGetValue(platform, out var package)
+                || package.Installer is null)
                 return new CheckResult.UpToDate(current);
             return new CheckResult.Available(manifest, package, json, signature);
         }

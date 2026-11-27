@@ -5,7 +5,9 @@
 `docs/superpowers/plans/2026-11-21-pre-public-fixes.md`); their manual Windows checks are open in
 `2026-11-21-pre-public-fixes-deferred.md`. Every other open item is fine for public, with the reason given there.
 
-**Status:** open: 1, 4, 6, 7, 9, 11, 13, 15–18, 20–22, 24–52, 54, 56–58, 60, 69 and 71 (70 done in `f21c4d6`; 3 and 59's CI first
+**Status (2026-11-27):** the custom updater, setup and swap code is gone (Inno installer plan, `docs/superpowers/plans/2026-11-27-inno-installer.md`); items that only concerned it are marked **Removed** below, and the open list that follows is as of 2026-11-21 (so it still names them; skip the Removed ones). Items left open: 24–33, 50, 51, 54, 56–58, 71 and the ones still open that don't say Removed. File and line references into `Matinee.Updater`, `FolderSwap`, `Staging`, `SetupBundle` and `UpdaterArgs` are to deleted code (see git history before the plan's last commit). `Staging.cs` became `PackageCheck.cs` (only `PackageCheck` is left), and `InstallFolder.Inspect`/`ReadList` are gone.
+
+**Old status:** open: 1, 4, 6, 7, 9, 11, 13, 15–18, 20–22, 24–52, 54, 56–58, 60, 69 and 71 (70 done in `f21c4d6`; 3 and 59's CI first
 runs done on PR #15's CI) (55, 72 and 73 done in `b37d381`; the owner's
 manual run, item 59, passed in full on 2026-11-20, and item 15 has two small checks left; build prerequisites
 are 60). Done: 2, 5, 8, 10, 12, 14, 19, 23, 53 and 61–68 (each says which commit), and the parts marked done inside 28, 38 and 58.
@@ -18,7 +20,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
 
 ## From Task 6 (updater exe, update/swap/rollback modes)
 
-1. **ILCompiler version pinned in the updater project.** `src/Matinee.Updater/Matinee.Updater.csproj:14`–`:19` (the `KnownILCompilerPack` line is `:18`). SDK
+1. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **ILCompiler version pinned in the updater project.** `src/Matinee.Updater/Matinee.Updater.csproj:14`–`:19` (the `KnownILCompilerPack` line is `:18`). SDK
    10.0.401 picks `Microsoft.DotNet.ILCompiler` 10.0.12, which has advisory GHSA-p3jp-9v83-76w9, and NuGet audit fails
    the restore. The project raises the pack to 10.0.15 through the SDK's own `KnownILCompilerPack` item. An explicit
    `PackageReference` breaks publish ("PrivateSdkAssemblies ItemGroup is required"). What the user would notice:
@@ -43,7 +45,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
    **Done:** PR #15's CI (run 44823402520, at `cdd641b`) builds and runs them on Linux: Updater 110 passed; Update 119
    passed with 0 skipped, so the Unix-only `ReadOnlyFolderIsNotWritable` and `UnreadableSubfolderIsNotMatinee` and
    the named-mutex `UpdateLock` tests ran and passed there.
-4. **`rollback` mode requires `--result` but never writes it.** `src/Matinee.Update/UpdaterArgs.cs:26` (the required options) and
+4. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`rollback` mode requires `--result` but never writes it.** `src/Matinee.Update/UpdaterArgs.cs:26` (the required options) and
    `src/Matinee.Updater/UpdateFlow.cs:291`–`:293` (`RollBack` passes the temp path; `RunRollback` at `:149` never uses it). The outer updater's temp path stays unused; the exit code is
    the result. What the user would notice: nothing. Fix: drop `--result` from rollback's required options, or have
    `RunRollback` write a marker.
@@ -54,11 +56,11 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
    **Done in Task 7** (`feat(updater): setup and uninstall modes`): `InstallFolder.IsWritable` probes the nearest
    existing ancestor of the folder and of its parent; covered by `InstallFolderTests.MissingFolderUnderAWritableOneIsWritable`
    and `SetupFlowTests.AMissingFolderUnderAWritableOneNeedsNoAdmin`.
-6. **The downgrade check uses the installed file list's version, not `Matinee.exe`'s file version** (spec "Update
+6. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **The downgrade check uses the installed file list's version, not `Matinee.exe`'s file version** (spec "Update
    mode" step 2). `src/Matinee.Updater/UpdateVerification.cs:91` (`TryCheckFolder`: `list.Version >= version`). This follows the controller's ruling: the list is
    written by the same package as the exe, works cross-platform, and the folder must have a valid list to be updated
    at all. What the user would notice: nothing. Fix: none planned; the owner may confirm.
-7. **If the elevated swap succeeds but its result file can't be read, a failed start can't be rolled back.**
+7. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **If the elevated swap succeeds but its result file can't be read, a failed start can't be rolled back.**
    `src/Matinee.Updater/UpdateFlow.cs:251` (the read in `SwapElevated`) and `:310`–`:312` (the message in `RollBack`). What the user would notice: "didn't start, and
    the previous version couldn't be put back" without the folder's path, which is `<install>.old-<version>` beside the
    install. Fix idea: fall back to looking for the newest `<name>.old-*` sibling that is a Matinee folder.
@@ -68,7 +70,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
    between. That attacker could already replace the temp copy of the updater, so this grants nothing new, but the
    helper is meant to trust nothing. What the user would notice: nothing, unless an attacker is present. Fix idea: open
    the zip once with `FileShare.Read`, then hash and extract from that same handle.
-9. **Untested branches.** The staging cleanup in `SwapHere`'s generic catch (`src/Matinee.Updater/UpdateFlow.cs:230`–`:235`); `RunRollback`
+9. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Untested branches.** The staging cleanup in `SwapHere`'s generic catch (`src/Matinee.Updater/UpdateFlow.cs:230`–`:235`); `RunRollback`
    refusing when not elevated (`:151`) or when the install isn't a Matinee folder (`:161`–`:166`); `RunSwap` swallowing
    a failed result write (`:137`–`:144`); the best-effort catch around `Shell.UpdateVersion` (`:92`–`:95`). What the user would notice: nothing today; a regression there
    would go unseen. Fix: add FakeHost tests (a non-elevated host, a mixed install folder, a result path in a missing
@@ -86,7 +88,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
     **Done in Task 7 fix round 1** (`fix(updater): setup only ever removes Matinee's own folders, and rolls back like an
     update`): setup calls `Shell.UpdateVersion` for the registered install (`src/Matinee.Updater/SetupFlow.cs:106`);
     `Register` is only for fresh installs and adopted folders. Covered by `SetupFlowTests.RegisteredOlderInstallIsUpdatedInPlace`.
-11. **Uninstall leaves its temp copy of the updater behind.** `src/Matinee.Updater/UninstallFlow.cs:107`–`:114`
+11. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Uninstall leaves its temp copy of the updater behind.** `src/Matinee.Updater/UninstallFlow.cs:107`–`:114`
     (`RelaunchFromTemp`) copies the updater to `%TEMP%\matinee-uninstall-<guid>\` and runs from there; nothing deletes that copy. What the
     user would notice: an exe of a few MB left in their temp folder until temp is cleaned. Fix idea: schedule its deletion
     with `MoveFileEx(MOVEFILE_DELAY_UNTIL_REBOOT)` in the Windows host, or have it start a short-lived
@@ -103,7 +105,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
     (`:132`; an elevated one is left for the next elevated swap's cleanup). Covered by
     `SetupFlowTests.AFailedStartAfterSetupUpdatesAnInstallRollsBack`, `…ElevatedSetupUpdateRollsBackElevated` and
     `OpenAfterAnUpdateStartsTheNewVersionThenDeletesTheOldOne`.
-13. **Uninstall shows no final confirmation.** `src/Matinee.Updater/UninstallFlow.cs` ends silently after success;
+13. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Uninstall shows no final confirmation.** `src/Matinee.Updater/UninstallFlow.cs` ends silently after success;
     `IUpdaterUi` has no plain message dialog. What the user would notice: the Installed apps list just drops the entry,
     which is what Windows users expect, but nothing says "Matinee was uninstalled". Fix idea: add an `Info` dialog to
     `IUpdaterUi` if the owner wants one.
@@ -117,7 +119,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
 
 ## From Task 8 (the Windows host)
 
-15. **Manual checks of the Windows host, waiting on the owner.** The dialogs are modal and weren't run on the dev
+15. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Manual checks of the Windows host, waiting on the owner.** The dialogs are modal and weren't run on the dev
     machine. `src/Matinee.Updater/Windows/`. Unit tests cover the command-line quoting, the setup page's text and
     buttons, the task dialog struct sizes, the shortcut and folder-picker COM calls and `RunningFrom`; nothing below.
     What the user would notice if one is broken: a missing or wrong dialog, a stray UAC prompt, or a missing shortcut
@@ -141,13 +143,13 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
     Start-menu and desktop shortcuts, the installed-apps entry and its Uninstall, the update page with no Change
     folder…, the kept desktop shortcut, uninstall with and without data, and a declined UAC all passed. Not exercised:
     running the updater with no arguments, and picking a non-empty folder in Change folder… (`Pick an empty folder.`).
-16. **The updater's dialogs have no owner window.** `src/Matinee.Updater/Windows/TaskDialogUi.cs:258` (the task
+16. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **The updater's dialogs have no owner window.** `src/Matinee.Updater/Windows/TaskDialogUi.cs:258` (the task
     dialog struct is built without `hwndParent`, `Native.cs:38`). Matinee exits before the updater shows anything, and Windows may not let a process that wasn't in the
     foreground take focus. What the user would notice: after "Update now", the progress or error dialog may open behind
     other windows, flashing in the taskbar. Fix idea: if the manual check (item 15) shows this, call
     `AllowSetForegroundWindow` for the updater's pid in the app before it exits, or `SetForegroundWindow` on
     `TDN_CREATED`.
-17. **Copy the brief didn't fix, chosen in Task 8.** `src/Matinee.Updater/Windows/InstallPage.cs` and
+17. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Copy the brief didn't fix, chosen in Task 8.** `src/Matinee.Updater/Windows/InstallPage.cs` and
     `src/Matinee.Updater/Windows/TaskDialogUi.cs`. The update page says `In: {folder}` (the spec's "… in C:\…") and its
     button is `Update`; the uninstall question's main text is `Uninstall Matinee?` with an `Uninstall` button and the
     spec's `Also remove your settings and sign-in?` as the checkbox; the progress dialog's Cancel is shown disabled
@@ -156,7 +158,7 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
 
 ## From Task 8 (the Windows host), continued
 
-18. **`WaitForExit` says "still running" at once when the process handle is denied.**
+18. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`WaitForExit` says "still running" at once when the process handle is denied.**
     `src/Matinee.Updater/Windows/WindowsProcesses.cs:29`–`:32`. For an elevated Matinee the unelevated updater may not be
     able to wait on it; the catch returns `HasExited`, which then throws too and gives false. What the user would
     notice: "Close the other Matinee windows to finish updating." straight away, with Retry, even though the window was
@@ -166,14 +168,14 @@ are as of `156d098`/`008c644`; items 61–70 cite the code after their fix.
     A setup exe downloaded from the internet has the Mark of the Web, and re-launching it elevated may show a
     security warning before the UAC prompt. What the user would notice: two prompts instead of one (manual check, item 59).
     Fix: call `ShellExecuteEx` with `SEE_MASK_NOZONECHECKS`.
-20. **The error dialog can't be closed with Esc or the close box.** `src/Matinee.Updater/Windows/TaskDialogUi.cs:19`
+20. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **The error dialog can't be closed with Esc or the close box.** `src/Matinee.Updater/Windows/TaskDialogUi.cs:19`
     (`Error`; the install, done and uninstall dialogs at `:44`, `:75`, `:85` do set `TDF_ALLOW_DIALOG_CANCELLATION`).
     What the user would notice: Esc does nothing on an error; only OK closes it. Fix: pass
     `Flags = TDF_ALLOW_DIALOG_CANCELLATION` there (the retry dialog at `:26` too).
-21. **`FolderPicker.OpenAt` doesn't catch `UnauthorizedAccessException`.** `src/Matinee.Updater/Windows/FolderPicker.cs:74`.
+21. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`FolderPicker.OpenAt` doesn't catch `UnauthorizedAccessException`.** `src/Matinee.Updater/Windows/FolderPicker.cs:74`.
     `Directory.Exists` doesn't throw it, so this is theoretical. What the user would notice: nothing today. Fix: add it to
     the filter so the picker always opens where it last was instead of failing.
-22. **`TaskDialogUi.cs` holds three responsibilities, and the quick-work path is untested.**
+22. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`TaskDialogUi.cs` holds three responsibilities, and the quick-work path is untested.**
     `src/Matinee.Updater/Windows/TaskDialogUi.cs` (310 lines: the dialogs, the progress window, the native struct);
     `src/Matinee.Updater/Windows/WindowsProcesses.cs:52`–`:73` (`StartAndWatch`). What the user would notice: nothing.
     Fix idea: split the progress window and the `TaskDialog` struct into their own files; add tests for work that ends
@@ -230,14 +232,14 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
 33. **Test housekeeping.** `tests/Matinee.Update.Tests/InstallFolderTests.cs:11`, `StagingTests.cs:13`, `FolderSwapTests.cs:11`
     catch only `IOException` in `Dispose`; no Windows case-insensitive `Inspect` test; the root guard uses `UserName`.
     Fix: also catch `UnauthorizedAccessException`; add the test.
-34. **A fresh install's empty-folder delete isn't retried.** `src/Matinee.Update/FolderSwap.cs:33`
+34. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **A fresh install's empty-folder delete isn't retried.** `src/Matinee.Update/FolderSwap.cs:33`
     (`Directory.Delete(install)` outside `MoveWithRetry`). What the user would notice: setup into an empty folder that
     Explorer has open fails once where a retry would pass. Fix: retry it like the moves.
-35. **The first move in `Swap` failing propagates a raw exception, not `SwapFailedException`.** `src/Matinee.Update/FolderSwap.cs:39`.
+35. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **The first move in `Swap` failing propagates a raw exception, not `SwapFailedException`.** `src/Matinee.Update/FolderSwap.cs:39`.
     The install is untouched. What the user would notice: the error dialog shows the raw message (`SwapHere` catches it
     as `Exception` at `src/Matinee.Updater/UpdateFlow.cs:230` and says "couldn't be installed", previous version in place).
     Fix: wrap it, or leave it: the caller handles both.
-36. **`Rollback`'s second move failing leaves no install under the name.** `src/Matinee.Update/FolderSwap.cs:75`–`:78`. If the
+36. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`Rollback`'s second move failing leaves no install under the name.** `src/Matinee.Update/FolderSwap.cs:75`–`:78`. If the
     new folder has moved to `.failed` and the old one then can't move back, nothing is at the install path and the
     exception is raw. What the user would notice: Matinee missing after a failed update that also failed to roll back;
     the error says the previous version couldn't be put back and where it is (`UpdateFlow.cs:310`). Triage: the one place
@@ -248,53 +250,53 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     working copy. Fix: longer retries for that second move (more attempts or a longer delay than the 10 × 500 ms in
     `MoveWithRetry`), since what blocks it is almost always a file still held open for a moment; not moving `.failed`
     back.
-37. **`IsTransient`'s sharing/lock branch has no test.** `src/Matinee.Update/FolderSwap.cs:155`
+37. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`IsTransient`'s sharing/lock branch has no test.** `src/Matinee.Update/FolderSwap.cs:155`
     (`HResult & 0xFFFF is 32 or 33`); the tests at `tests/Matinee.Update.Tests/FolderSwapTests.cs:75` and `:96` throw a plain
     `IOException`. Fix: a test with an `IOException` whose `HResult` is `unchecked((int)0x80070020)`.
-38. **Missing staging tests.** `tests/Matinee.Update.Tests/StagingTests.cs:96` (`ExtractRejectsAPackageWithoutTheExe` doesn't
+38. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Missing staging tests.** `tests/Matinee.Update.Tests/StagingTests.cs:96` (`ExtractRejectsAPackageWithoutTheExe` doesn't
     assert the staging folder is gone); no test for a corrupt or non-zip file (expected: "package") or a malformed list
     first line. A redundant `Path.IsPathRooted` check sits at `src/Matinee.Update/Staging.cs:93`. Fix: add the tests, drop
     the check. Raw IO errors during extraction (disk full) were **done in Task 6**: `SwapHere` treats any exception as
     "couldn't be installed" (`src/Matinee.Updater/UpdateFlow.cs:230`, commit `988d9ac`).
-39. **`.new-*` / `.failed*` leftovers are recognised only by `matinee-files.txt`, and `.failed` has no separator.**
+39. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`.new-*` / `.failed*` leftovers are recognised only by `matinee-files.txt`, and `.failed` has no separator.**
     `src/Matinee.Update/FolderSwap.cs:117`–`:118`. `Matinee.failedanything` beside `Matinee`, holding a
     `matinee-files.txt`, is deleted with the other leftovers. What the user would notice: only a folder of theirs named like
     that and holding that file would be lost. Fix: require `name + ".failed"` followed by the end or `-`, and `Matinee.exe`
     plus a readable list.
-40. **A `.old-*` folder of a Mixed install is never cleaned.** `src/Matinee.Update/FolderSwap.cs:116` (only
+40. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **A `.old-*` folder of a Mixed install is never cleaned.** `src/Matinee.Update/FolderSwap.cs:116` (only
     `FolderKind.Matinee` is deleted). What the user would notice: disk use, a few hundred MB, until deleted by hand.
     Fix: delete an `.old-*` whose list says Matinee even if files were added.
-41. **Setup deletes the old folder on Close, before the new version ever started.** `src/Matinee.Updater/SetupFlow.cs:127`–`:132`
+41. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Setup deletes the old folder on Close, before the new version ever started.** `src/Matinee.Updater/SetupFlow.cs:127`–`:132`
     (Close skips `StartAndWatch`, then `:132` deletes `swap.OldFolder`). What the user would notice: if the new build
     is broken, there is no previous version to roll back to, and Close gave no chance to find out. Fix: keep the `.old-*`
     folder; the next update's `DeleteLeftovers` removes it.
-42. **Setup's update path doesn't delete `<data>\updates\`.** `src/Matinee.Updater/SetupFlow.cs:132`–`:133` (update mode does,
+42. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Setup's update path doesn't delete `<data>\updates\`.** `src/Matinee.Updater/SetupFlow.cs:132`–`:133` (update mode does,
     at `UpdateFlow.cs:86`). What the user would notice: a staged package in `%LOCALAPPDATA%\Matinee\updates` (harmless;
     the next banner download replaces it). Fix: `DeleteQuietly` after Started.
 
 ## Updater: setup, uninstall, command line
 
-43. **`UpdaterArgs.ToArgs` doesn't validate required options, and an empty option value passes `Parse`.**
+43. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`UpdaterArgs.ToArgs` doesn't validate required options, and an empty option value passes `Parse`.**
     `src/Matinee.Update/UpdaterArgs.cs:34`–`:46` and `:71`. An empty value is fragile on a command line (Task 8's quoting
     makes it `""`, which parses back, but nothing checks it). What the user would notice: nothing. Fix: `ToArgs` throws
     for a missing required option; `Parse` rejects empty values.
-44. **Option names are spelled in three places.** `src/Matinee.Update/UpdaterArgs.cs:24`–`:32`, `:38`–`:44`, `:87`–`:94`. Fix:
+44. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Option names are spelled in three places.** `src/Matinee.Update/UpdaterArgs.cs:24`–`:32`, `:38`–`:44`, `:87`–`:94`. Fix:
     one table of name, getter and setter.
-45. **`SetupBundle.TryRead` reads the whole manifest and signature blobs with no cap before they are verified.**
+45. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`SetupBundle.TryRead` reads the whole manifest and signature blobs with no cap before they are verified.**
     `src/Matinee.Update/SetupBundle.cs:79`–`:86` (`int.MaxValue` is the only limit: up to about 2 GB allocated from a
     tampered exe). What the user would notice: nothing, unless someone hands them a crafted setup exe. Fix: cap both
     at 1 MB (the real ones are under 1 KB).
-46. **`SetupBundle.Write` doesn't guard `output == updaterExe`, or clean up a partial output.**
+46. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`SetupBundle.Write` doesn't guard `output == updaterExe`, or clean up a partial output.**
     `src/Matinee.Update/SetupBundle.cs:36`–`:38` (`FileMode.Create` would truncate the updater it is about to read).
     Only `release-assets` calls it. Fix: refuse equal paths; delete the output on failure. The overflow branch
     (`:77`–`:78`, lengths that sum past the file) has no test in `tests/Matinee.Update.Tests/SetupBundleTests.cs`.
-47. **Uninstall ignores whether the process it waited for exited.** `src/Matinee.Updater/UninstallFlow.cs:27`. What the user
+47. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Uninstall ignores whether the process it waited for exited.** `src/Matinee.Updater/UninstallFlow.cs:27`. What the user
     would notice: if the temp-copy relaunch's parent doesn't exit within 30 s, a later "Close Matinee to uninstall it." or
     a file-in-use error says nothing about the real cause. Fix: act on the result.
-48. **`Shell.Unregister` throwing skips the requested data removal.** `src/Matinee.Updater/UninstallFlow.cs:65`–`:78`. What
+48. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **`Shell.Unregister` throwing skips the requested data removal.** `src/Matinee.Updater/UninstallFlow.cs:65`–`:78`. What
     the user would notice: after a registry error the entry stays and "Also remove your settings" was ignored; running
     uninstall again works. Fix: try/catch around `Unregister`, then still remove the data.
-49. **Untested: the `ThroughLink` guard** (`src/Matinee.Updater/UninstallFlow.cs:128`, `:168`–`:176`), and setup with a bad
+49. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Untested: the `ThroughLink` guard** (`src/Matinee.Updater/UninstallFlow.cs:128`, `:168`–`:176`), and setup with a bad
     signature or a package for another platform (`tests/Matinee.Updater.Tests/SetupFlowTests.cs:418` damages only the
     zip). Fix: a symlink test (works on Linux CI) and two more tamper cases.
 
@@ -306,7 +308,7 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     (one platform, a fresh runner folder). Fix: fail, or delete it, when it has no package.
 51. **`ReleaseConfigTests` doesn't check the setup exe is uploaded.** `tests/Matinee.Build.Tests/ReleaseConfigTests.cs:91` (the
     list lacks `Matinee-*-setup.exe`). Fix: add it.
-52. **No check that the updater and the app are the same version.** `build/Matinee.Build/ReleaseAssets.cs:48`
+52. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **No check that the updater and the app are the same version.** `build/Matinee.Build/ReleaseAssets.cs:48`
     (`ExtractUpdater`). Both come from one commit, so only a hand-assembled package could differ. Fix: compare file versions.
 
 ## App: update service and banner (`src/Matinee.App`)
@@ -397,7 +399,7 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
     `src/Matinee.Updater/SetupFlow.cs:91`–`:95` at `008c644`. **Done in `e447b22`**: "Matinee {v} is installed in
     {folder}, but that folder also holds other files. Move Matinee into a folder of its own to update it.", exit 1
     (`SetupFlow.cs:95`). Test: `SetupFlowTests.ARegisteredInstallSharingItsFolderIsNotUpdated`.
-69. **Authenticode signing will break setup.** `src/Matinee.Update/SetupBundle.cs:58`–`:68`: `TryRead` expects the
+69. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Authenticode signing will break setup.** `src/Matinee.Update/SetupBundle.cs:58`–`:68`: `TryRead` expects the
     payload trailer to be the exe's last bytes, but signing appends a certificate table after it. What the user would
     notice: nothing today (releases aren't signed); once they are, a signed setup exe says it carries no payload
     ("run Matinee" instead of installing). Fix: locate the trailer before the PE security directory (read its offset
@@ -454,7 +456,7 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
 
 ## Manual checks, waiting on the owner
 
-59. **Windows checks that no automated test can make.** The dialogs, UAC, the registry, shortcuts and a real NTFS rename of
+59. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Windows checks that no automated test can make.** The dialogs, UAC, the registry, shortcuts and a real NTFS rename of
     a running install weren't run on the dev machine. If one fails: report what failed; the fix goes in the file named
     in the item it relates to (15 for the host, 10–12 and 19 for setup and elevation, 16 for focus). Needs a built updater
     (item 60) and the real signing key. Item 15 holds the Windows host's own list; it stands.
@@ -529,7 +531,7 @@ From Tasks 1–5 and 7. None changes behaviour a user can see today unless said.
 
 ## Build prerequisites
 
-60. **Native AOT publish needs Visual Studio's "Desktop development with C++" workload** (the MSVC linker and the Windows
+60. **Removed** by the Inno installer plan (`docs/superpowers/plans/2026-11-27-inno-installer.md`). **Native AOT publish needs Visual Studio's "Desktop development with C++" workload** (the MSVC linker and the Windows
     SDK). Without it `dotnet publish -r win-x64` for `src/Matinee.Updater` stops at "Platform linker not found". Also,
     `src/Matinee.Updater/Matinee.Updater.csproj:18` pins `Microsoft.DotNet.ILCompiler` to 10.0.15 through
     `KnownILCompilerPack`, because the pack SDK 10.0.401 picks (10.0.12) has advisory GHSA-p3jp-9v83-76w9 and NuGet audit

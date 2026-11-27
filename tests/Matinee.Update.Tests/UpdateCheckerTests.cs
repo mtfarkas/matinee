@@ -12,9 +12,9 @@ public class UpdateCheckerTests
     }
 
     private static Task<CheckResult> Check(string manifestVersion, AppVersion current, bool withWinPackage = true,
-        bool tamper = false, bool omit = false, string platform = "win-x64")
+        bool tamper = false, bool omit = false, string platform = "win-x64", bool withInstaller = true)
     {
-        var (json, signature, pem) = TestSigning.Sign(TestSigning.Manifest(manifestVersion, withWinPackage));
+        var (json, signature, pem) = TestSigning.Sign(TestSigning.Manifest(manifestVersion, withWinPackage, withInstaller));
         if (tamper) json[^3] ^= 1;
         var files = omit
             ? new Dictionary<string, byte[]>()
@@ -30,6 +30,7 @@ public class UpdateCheckerTests
         var available = Assert.IsType<CheckResult.Available>(result);
         Assert.Equal(new AppVersion(0, 7, 0), available.Manifest.Version);
         Assert.Equal("Matinee-0.7.0-win-x64.zip", available.Package.File);
+        Assert.Equal("Matinee-0.7.0-win-x64-setup.exe", available.Package.Installer?.File);
         Assert.NotEmpty(available.ManifestBytes);
         Assert.NotEmpty(available.Signature);
     }
@@ -54,6 +55,14 @@ public class UpdateCheckerTests
     public async Task NewerVersionWithoutThisPlatformIsUpToDate()
     {
         var result = await Check("0.7.0", new AppVersion(0, 6, 0), withWinPackage: false);
+
+        Assert.Equal(new CheckResult.UpToDate(new AppVersion(0, 6, 0)), result);
+    }
+
+    [Fact]
+    public async Task AReleaseWithoutAnInstallerIsNotOffered()
+    {
+        var result = await Check("0.7.0", new AppVersion(0, 6, 0), withInstaller: false);
 
         Assert.Equal(new CheckResult.UpToDate(new AppVersion(0, 6, 0)), result);
     }

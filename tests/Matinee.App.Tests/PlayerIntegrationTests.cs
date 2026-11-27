@@ -198,6 +198,73 @@ public sealed class PlayerIntegrationTests : IDisposable
         Assert.True(closed);
     }
 
+    /// <summary>Closes the window as the operating system does (Restart Manager by way of Avalonia's own window).</summary>
+    private static void CloseForTheOS(Window window) =>
+        typeof(Window).GetMethod("CloseCore", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(window, [WindowCloseReason.OSShutdown, false, false]);
+
+    private (Platform.Windows.SessionWatcher Watcher, Func<bool> Closed) Watched(MainWindow window)
+    {
+        var watcher = new Platform.Windows.SessionWatcher();
+        App.WatchMainWindow(watcher, window);
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        return (watcher, () => closed);
+    }
+
+    /// <summary>
+    /// The operating system closes Matinee while it plays: the window puts the close off, stops the player, then closes
+    /// itself. That is still the operating system's close, not a plain one (no install on close).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task AnOSCloseDeferredForThePlayerIsStillAnOSClose()
+    {
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        await _f.PlayAsync();
+        var (watcher, closed) = Watched(window);
+
+        CloseForTheOS(window);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(closed());
+        Assert.Equal(1, _f.Player.DisposeCount);
+        Assert.True(watcher.SessionEnding);
+    }
+
+    /// <summary>The session end is called off while the player stops: the window still closes, now as a plain close.</summary>
+    [AvaloniaFact]
+    public async Task AnOSCloseCalledOffWhileThePlayerStopsBecomesAPlainClose()
+    {
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        await _f.PlayAsync();
+        var (watcher, closed) = Watched(window);
+
+        CloseForTheOS(window);
+        watcher.OnMessage(0x16, 0, 0x1); // WM_ENDSESSION FALSE, ENDSESSION_CLOSEAPP: Restart Manager called it off
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(closed());
+        Assert.False(watcher.SessionEnding);
+    }
+
+    /// <summary>The user closes Matinee while it plays: put off for the player, then a plain close.</summary>
+    [AvaloniaFact]
+    public async Task AUserCloseDeferredForThePlayerIsAPlainClose()
+    {
+        await _f.OpenDetailsAsync();
+        var window = Window();
+        await _f.PlayAsync();
+        var (watcher, closed) = Watched(window);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(closed());
+        Assert.False(watcher.SessionEnding);
+    }
+
     [AvaloniaFact]
     public async Task TitleBarNamesTheEpisodeBeingWatched()
     {

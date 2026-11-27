@@ -15,9 +15,8 @@ the rest of Matinee.
 ## Build and run
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) (the version in `global.json`). To `publish` a
-package you also need Visual Studio's "Desktop development with C++" workload: the updater is compiled with Native AOT,
-which needs its linker (when running from Git Bash, put `C:\Program Files (x86)\Microsoft Visual Studio\Installer` on
-`PATH` so the build finds `vswhere`).
+setup exe (the `installer` command) you also need [Inno Setup 7](https://jrsoftware.org/isinfo.php); the `publish` zip
+needs nothing extra.
 
 Fetch libmpv first (once, and again whenever the pin in `build/deps.json` changes; see [libmpv](#libmpv)):
 
@@ -27,7 +26,7 @@ dotnet build Matinee.slnx
 dotnet run --project src/Matinee.App
 ```
 
-Run the tests (Core, the Jellyfin client, the mpv wrapper against the real libmpv, the build tool, the updater, and
+Run the tests (Core, the Jellyfin client, the mpv wrapper against the real libmpv, the build tool, the update logic, and
 the app's view models plus headless UI tests):
 
 ```bash
@@ -55,14 +54,22 @@ dotnet test tests/Matinee.App.Tests --artifacts-path /tmp/matinee-linux
 dotnet run --project build/Matinee.Build -- publish
 ```
 
-This writes `artifacts/Matinee-<version>-win-x64.zip`: self-contained, ReadyToRun, with libmpv, `Matinee.Updater.exe`
-(Native AOT), `matinee-files.txt` (the list of the package's files, which the updater uses to tell Matinee's files from
-yours), the licence and the third-party notices, and checks the result, including that the libmpv source copies from
-the deps release are in `lib\mpv\source\` (`fetch-deps` puts them there).
+This writes `artifacts/Matinee-<version>-win-x64.zip`: self-contained, ReadyToRun, with libmpv, `matinee-files.txt`
+(the list of the package's files, which setup uses to remove files a new version no longer ships), the licence and the
+third-party notices, and checks the result, including that the libmpv source copies from the deps release are in
+`lib\mpv\source\` (`fetch-deps` puts them there).
+
+```bash
+dotnet run --project build/Matinee.Build -- installer
+```
+
+This compiles `build/installer/Matinee.iss` into `artifacts/Matinee-<version>-win-x64-setup.exe`. It needs Inno Setup 7
+(Windows only): pass `--iscc <path to ISCC.exe>` or set the `ISCC` environment variable if it isn't in its default
+folder. Run `publish` first; the setup is built from the published folder.
 
 To try an update without a release, point `MATINEE_UPDATE_SOURCE` at a folder (or an `http(s)` base URL) that holds
-`release.json`, `release.json.sig` and the package, as the `release-assets` build step writes them, and start an older
-build. Only releases signed with the repository's key are accepted.
+`release.json`, `release.json.sig` and the setup exe, as the `release-assets` build step writes them, and start an
+older setup-installed build. Only releases signed with the repository's key are accepted.
 
 ### Measuring
 
@@ -128,9 +135,9 @@ requests"*.
 | `src/Matinee.Jellyfin` | The Jellyfin API client, behind an `IMediaServer` interface. |
 | `src/Matinee.Mpv` | The libmpv binding and the mpv player (video surface, header auth, track mapping). |
 | `src/Matinee.App` | The Avalonia app. |
-| `src/Matinee.Update` | Update logic with no UI: the signed release manifest, update sources, the file list, staging and the folder swap. |
-| `src/Matinee.Updater` | `Matinee.Updater.exe` (Native AOT): the update, setup and uninstall modes, with the Windows dialogs, UAC, shortcuts and installed-apps entry. |
-| `build/Matinee.Build` | The build tool: fetch-deps, publish, release assets and release notes. |
+| `src/Matinee.Update` | Update logic with no UI: the signed release manifest, update sources, the file list, package check and install kind. |
+| `build/installer` | The Inno Setup script (`Matinee.iss`) and wizard images for the setup exe. |
+| `build/Matinee.Build` | The build tool: fetch-deps, publish, installer (the Inno Setup exe), release assets and release notes. |
 | `build/libmpv` | The libmpv capability baseline that a newer libmpv is checked against. |
 | `Directory.Packages.props` | Every NuGet package version (projects reference packages without one). CI's NuGet cache is keyed on it. |
 | `tests/` | xUnit (v3) tests for each project; `tests/Shared` holds helpers every test project compiles in (`[WindowsFact]`, `Wait.Until`). |

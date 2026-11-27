@@ -2,30 +2,10 @@ using Matinee.Update;
 
 namespace Matinee.App.Tests;
 
-/// <summary>Takes the update lock on a thread of its own (a mutex belongs to the thread that took it) and holds it until disposed: another updater.</summary>
-internal sealed class LockHolder : IDisposable
+/// <summary>Keeps the update lock's name open until disposed, as the app does while a setup it started runs.</summary>
+internal sealed class LockHolder(string installFolder) : IDisposable
 {
-    private readonly ManualResetEventSlim _taken = new();
-    private readonly ManualResetEventSlim _release = new();
-    private readonly Thread _thread;
+    private readonly Mutex _mutex = new(false, UpdateLock.NameFor(installFolder));
 
-    public LockHolder(string installFolder)
-    {
-        _thread = new Thread(() =>
-        {
-            using var held = UpdateLock.TryTake(installFolder) ?? throw new InvalidOperationException("Not taken.");
-            _taken.Set();
-            _release.Wait();
-        });
-        _thread.Start();
-        if (!_taken.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("The lock wasn't taken.");
-    }
-
-    public void Dispose()
-    {
-        _release.Set();
-        _thread.Join();
-        _taken.Dispose();
-        _release.Dispose();
-    }
+    public void Dispose() => _mutex.Dispose();
 }

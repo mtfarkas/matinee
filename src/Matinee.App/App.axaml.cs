@@ -9,6 +9,10 @@ namespace Matinee.App;
 
 public partial class App : Application
 {
+    // Held while Matinee runs (InstallerIdentity.RunningMutex), so the uninstaller can ask for it to be closed first
+    // (Matinee.iss's InitializeUninstall).
+    private static Mutex? _running;
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -42,6 +46,14 @@ public partial class App : Application
                 };
             }
             services.Exit = () => desktop.Shutdown();
+            if (OperatingSystem.IsWindows())
+            {
+                WatchTheSession(desktop, window, services);
+                // Held until the process ends: the uninstaller waits while it exists (see Matinee.iss). Only by an
+                // installed copy: a portable one is no business of the uninstaller's.
+                if (IsInstalled(services))
+                    _running = new Mutex(false, Matinee.Update.InstallerIdentity.RunningMutex);
+            }
             StartupTrace.HomeInteractive += () => StartupTrace.WriteIfEnabled(services.Environment.DataDirectory);
             window.Opened += (_, _) =>
             {
@@ -53,5 +65,54 @@ public partial class App : Application
             };
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>
+    /// This copy was set up by Matinee's setup (only me or all users), not unzipped: the update service's kind, or, where
+    /// there is none (a build that isn't a release version), the same check made here.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static bool IsInstalled(AppServices services) =>
+        (services.Updates?.Kind ?? Matinee.Update.InstallFolder.KindOf(AppContext.BaseDirectory, Path.GetTempPath(),
+            new Updates.InnoInstallRecords())) != Matinee.Update.InstallKind.Portable;
+
+    /// <summary>
+    /// Setup's close request (Restart Manager, on every top-level window: the main window and the player overlay, which
+    /// is a top-level window of its own) flushes settings and closes the app; on exit, the update downloaded this run is
+    /// installed unless setup asked for the close or Windows is ending the session. Avalonia also answers a session end
+    /// itself (its own window raises <c>ShutdownRequested</c>, then it shuts down), possibly before any of ours has seen
+    /// the message: an OS-started request, or a main-window close for the operating system, counts as the session
+    /// ending too (see <see cref="Platform.Windows.SessionWatcher.OnShutdownRequested"/> and
+    /// <see cref="Platform.Windows.SessionWatcher.OnWindowClosing"/>).
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void WatchTheSession(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window, AppServices services)
+    {
+        var watcher = new Platform.Windows.SessionWatcher();
+        // Every window, as it opens: the main window (not shown yet) and each player overlay. Never removed: the
+        // watcher lives as long as the app, and this runs once per process.
+        Avalonia.Controls.Window.WindowOpenedEvent.AddClassHandler(typeof(Avalonia.Controls.Window), (sender, _) =>
+        {
+            if (sender is Avalonia.Controls.Window window && OperatingSystem.IsWindows()) watcher.Attach(window);
+        });
+        watcher.SetupWantsClose += () => services.CloseForSetupAsync(() => watcher.ClosingForSetup).Forget();
+        WatchMainWindow(watcher, window);
+        desktop.ShutdownRequested += (_, _) =>
+        {
+            if (OperatingSystem.IsWindows()) watcher.OnShutdownRequested(Platform.Windows.SessionWatcher.IsSystemShuttingDown());
+        };
+        desktop.Exit += (_, _) => services.OnExit(watcher.SessionEnding, watcher.ClosingForSetup);
+    }
+
+    /// <summary>
+    /// The main window's closes, for the session watcher. A close put off while the player stops, which the window then
+    /// makes itself, is passed on as the close it was (an operating system's stays one); a called-off session end
+    /// makes it the app's own.
+    /// </summary>
+    internal static void WatchMainWindow(Platform.Windows.SessionWatcher watcher, MainWindow window)
+    {
+        window.Closing += (_, e) => watcher.OnWindowClosing(window.DeferredCloseReason ?? e.CloseReason);
+        window.Closed += (_, _) => watcher.OnWindowClosed();
+        watcher.EndCalledOff += window.ForgetDeferredCloseReason;
     }
 }

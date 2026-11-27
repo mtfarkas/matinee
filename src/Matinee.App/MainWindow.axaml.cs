@@ -23,6 +23,16 @@ public partial class MainWindow : Window
     private WindowState _lastShownState = WindowState.Normal; // the last Normal or Maximized, for closing while minimized
     private bool _closeAfterPlayer;
 
+    /// <summary>
+    /// Why the close this window put off (to stop the player first) was asked for. The close it then makes itself
+    /// (<see cref="Window.Close()"/>, <see cref="WindowCloseReason.WindowClosing"/>) is that same close: an operating
+    /// system's close stays one for the session watcher. An operating system's reason, once put off, is kept.
+    /// </summary>
+    public WindowCloseReason? DeferredCloseReason { get; private set; }
+
+    /// <summary>The operating system called off the end it asked for: the close put off is the app's own from now on.</summary>
+    public void ForgetDeferredCloseReason() => DeferredCloseReason = null;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -161,6 +171,7 @@ public partial class MainWindow : Window
         if (Root?.Player is { } player && !_closeAfterPlayer)
         {
             e.Cancel = true;
+            if (DeferredCloseReason != WindowCloseReason.OSShutdown) DeferredCloseReason = e.CloseReason;
             ClosePlayerThenWindowAsync(player).Forget();
         }
         base.OnClosing(e);

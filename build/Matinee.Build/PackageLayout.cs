@@ -3,7 +3,7 @@ using Matinee.Update;
 
 namespace Matinee.Build;
 
-/// <summary>The shape of a package: the file list the updater reads, and the zip with its top-level Matinee/ folder.</summary>
+/// <summary>The shape of a package: the file list setup reads, and the zip with its top-level Matinee/ folder.</summary>
 internal static class PackageLayout
 {
     public const string TopFolder = "Matinee";
