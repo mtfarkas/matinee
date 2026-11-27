@@ -40,6 +40,15 @@ public static class InstallerIdentity
 
     /// <summary>The standard value Inno also writes it to (with a trailing separator).</summary>
     public const string InstallLocationValue = "InstallLocation";
+
+    /// <summary>Held by a running Matinee: the uninstaller asks for it to be closed first (the script's <c>RunningMutex</c>).</summary>
+    public const string RunningMutex = "Matinee.Running";
+
+    /// <summary>Created by the uninstaller for its whole run: no install on close while it exists (the script's <c>UninstallingMutex</c>).</summary>
+    public const string UninstallingMutex = "Matinee.Uninstalling";
+
+    /// <summary>Held by a running setup (the script's <c>SetupMutex=</c>): the uninstaller waits for it.</summary>
+    public const string SetupMutex = "Matinee.Setup";
 }
 
 /// <summary>

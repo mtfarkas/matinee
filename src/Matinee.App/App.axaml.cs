@@ -9,9 +9,8 @@ namespace Matinee.App;
 
 public partial class App : Application
 {
-    /// <summary>Held while Matinee runs, so the uninstaller can ask for it to be closed first (Matinee.iss's <c>InitializeUninstall</c>).</summary>
-    public const string RunningMutexName = "Matinee.Running";
-
+    // Held while Matinee runs (InstallerIdentity.RunningMutex), so the uninstaller can ask for it to be closed first
+    // (Matinee.iss's InitializeUninstall).
     private static Mutex? _running;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -51,7 +50,7 @@ public partial class App : Application
             {
                 WatchTheSession(desktop, window, services);
                 // Held until the process ends: the uninstaller refuses while it exists (see Matinee.iss).
-                _running = new Mutex(false, RunningMutexName);
+                _running = new Mutex(false, Matinee.Update.InstallerIdentity.RunningMutex);
             }
             StartupTrace.HomeInteractive += () => StartupTrace.WriteIfEnabled(services.Environment.DataDirectory);
             window.Opened += (_, _) =>

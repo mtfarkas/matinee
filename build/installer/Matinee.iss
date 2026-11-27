@@ -50,6 +50,8 @@ OutputBaseFilename=Matinee-{#AppVersion}-win-x64-setup
 Compression=lzma2/max
 SolidCompression=yes
 SetupLogging=yes
+; Held while setup runs (Matinee never creates it, so it can't stop an update): the uninstaller waits for it.
+SetupMutex=Matinee.Setup
 #ifdef SignedUninstallerDir
 SignedUninstaller=yes
 SignedUninstallerDir={#SignedUninstallerDir}
@@ -74,8 +76,13 @@ Filename: "{app}\Matinee.exe"; Flags: nowait runasoriginaluser; Check: ShouldRel
 [Code]
 const
   FileListName = 'matinee-files.txt';
-  { Held by a running Matinee (App.RunningMutexName): the uninstaller asks for it to be closed first. }
+  { The mutex names are InstallerIdentity's in src/Matinee.Update (a test keeps them equal). }
+  { Held by a running Matinee: the uninstaller asks for it to be closed first. }
   RunningMutex = 'Matinee.Running';
+  { Created by the uninstaller for its whole run: a Matinee closed meanwhile doesn't install on close. }
+  UninstallingMutex = 'Matinee.Uninstalling';
+  { [Setup] SetupMutex: a setup running (an update started on close, say) makes the uninstaller wait too. }
+  SetupMutexName = 'Matinee.Setup';
 
 var
   { Worked out before the copy (which overwrites the installed list), deleted once the install has succeeded. }
@@ -228,20 +235,23 @@ begin
   if StaleFiles <> nil then StaleFiles.Free;
 end;
 
-{ Uninstalling under a running Matinee could leave it to install itself again on close (an update it downloaded):
-  it must be closed first. A silent uninstall just fails. }
+{ Uninstalling under a running Matinee (or a running setup) could leave it installed again: both must be gone first.
+  The uninstalling mutex comes first and lasts the whole uninstall, so closing Matinee at the prompt below doesn't
+  start its install on close. A silent uninstall just fails. }
 function InitializeUninstall: Boolean;
 begin
   Result := True;
-  while CheckForMutexes(RunningMutex) do
+  CreateMutex(UninstallingMutex);
+  while CheckForMutexes(RunningMutex + ',' + SetupMutexName) do
   begin
     if UninstallSilent then
     begin
-      Log('Matinee is running: not uninstalled.');
+      Log('Matinee or its setup is running: not uninstalled.');
       Result := False;
       Exit;
     end;
-    if MsgBox('Close Matinee, then click OK to uninstall it.', mbInformation, MB_OKCANCEL) <> IDOK then
+    if MsgBox('Close Matinee (and wait for any Matinee setup to finish), then click OK to uninstall it.',
+      mbInformation, MB_OKCANCEL) <> IDOK then
     begin
       Result := False;
       Exit;

@@ -113,10 +113,11 @@ public sealed class UpdateServiceTests : IDisposable
 
     /// <param name="records">Inno's uninstall entries; by default this user's names the install (a per-user install).</param>
     private UpdateService Create(IUpdateSource source, string? install = null, FakeSetupLauncher? launcher = null,
-        string? pem = null, Func<bool>? otherInstancesRunning = null, FakeInstallRecords? records = null) =>
+        string? pem = null, Func<bool>? otherInstancesRunning = null, FakeInstallRecords? records = null,
+        Func<bool>? uninstalling = null) =>
         new(new UpdateChecker(source, pem ?? _pem), source, Current, "win-x64", install ?? _install, _data, _tempPath,
             records ?? new FakeInstallRecords(perUser: install ?? _install), launcher ?? new FakeSetupLauncher(), otherInstancesRunning ?? (() => false), _time,
-            (category, error) => _logged.Add((category, error)));
+            (category, error) => _logged.Add((category, error)), uninstalling);
 
     private IUpdateSource Folder() => new FolderUpdateSource(_release);
 
@@ -747,6 +748,27 @@ public sealed class UpdateServiceTests : IDisposable
 
         Assert.Empty(launcher.Starts);
         Assert.False(File.Exists(Marker));
+    }
+
+    /// <summary>
+    /// The uninstaller asks for Matinee to be closed, and the user does: a plain close, with the uninstall entry and
+    /// the uninstaller still there. Its mutex says an uninstall is under way, so nothing starts.
+    /// </summary>
+    [Fact]
+    public async Task InstallOnCloseSkipsWhileUninstalling()
+    {
+        var uninstalling = true;
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher, uninstalling: () => uninstalling);
+        await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+        Assert.False(service.InstallOnClose());
+        Assert.Empty(launcher.Starts);
+        Assert.False(File.Exists(Marker));
+
+        uninstalling = false; // the uninstall was cancelled: the next close installs
+        Assert.True(service.InstallOnClose());
+        Assert.Single(launcher.Starts);
     }
 
     [Fact]

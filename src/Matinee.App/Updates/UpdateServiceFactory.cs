@@ -30,7 +30,26 @@ public static class UpdateServiceFactory
         var source = UpdateSources.Resolve(Environment.GetEnvironmentVariable(SourceVariable), http);
         var tempPath = Path.GetTempPath();
         return new UpdateService(new UpdateChecker(source, TrustedKey.Pem), source, current, Platform,
-            AppContext.BaseDirectory, dataDirectory, tempPath, new InnoInstallRecords(), new SetupLauncher(), OtherInstancesRunning, time, log);
+            AppContext.BaseDirectory, dataDirectory, tempPath, new InnoInstallRecords(), new SetupLauncher(), OtherInstancesRunning, time, log, Uninstalling);
+    }
+
+    /// <summary>
+    /// True while Matinee's uninstaller runs (its <see cref="InstallerIdentity.UninstallingMutex"/> exists). One that
+    /// exists but can't be opened (an elevated uninstaller's) counts.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static bool Uninstalling()
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(InstallerIdentity.UninstallingMutex, out var existing)) return false;
+            existing.Dispose();
+            return true;
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException or IOException)
+        {
+            return true;
+        }
     }
 
     /// <summary>True when another Matinee.exe from this same file is running (another window of this install).</summary>

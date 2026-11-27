@@ -43,7 +43,8 @@ public sealed class UpdateService(
     ISetupLauncher launcher,
     Func<bool> otherInstancesRunning,
     TimeProvider time,
-    Action<string, Exception> log) : IDisposable
+    Action<string, Exception> log,
+    Func<bool>? uninstalling = null) : IDisposable
 {
     public static readonly TimeSpan FirstCheckDelay = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
@@ -329,7 +330,9 @@ public sealed class UpdateService(
     /// Matinee is closing: starts the update downloaded this run, unseen, and returns true; false (nothing started)
     /// unless this is a per-user install, the setup hasn't been tried before, no other Matinee window from this folder
     /// is open, and no setup was started this run already. The install is looked at again first: one uninstalled
-    /// while Matinee was open (no uninstaller, or its uninstall entry gone or naming another folder) gets nothing.
+    /// while Matinee was open (no uninstaller, or its uninstall entry gone or naming another folder) gets nothing,
+    /// and so does a close while the uninstaller runs (<c>uninstalling</c>: its
+    /// <see cref="InstallerIdentity.UninstallingMutex"/> exists), which asks for Matinee to be closed.
     /// </summary>
     public bool InstallOnClose()
     {
@@ -343,6 +346,7 @@ public sealed class UpdateService(
         if (ready is null || Kind != InstallKind.PerUser || ready.Attempted || File.Exists(MarkerFor(ready.Version)))
             return false;
         if (otherInstancesRunning()) return false;
+        if (uninstalling?.Invoke() == true) return false;
         if (InstallFolder.KindOf(installFolder, tempPath, records) != InstallKind.PerUser) return false;
         return StartSetup(ready, SetupMode.OnClose) is not null;
     }
