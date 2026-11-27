@@ -153,7 +153,7 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var json = Encoding.UTF8.GetBytes(
-            $"{{\"schema\":1,\"version\":\"{version}\",\"tag\":\"v{version}\",\"packages\":{{\"win-x64\":{{\"file\":\"m.zip\",\"size\":1,\"sha256\":\"{new string('0', 64)}\"}}}}}}");
+            $"{{\"schema\":1,\"version\":\"{version}\",\"tag\":\"v{version}\",\"packages\":{{\"win-x64\":{{\"file\":\"m.zip\",\"size\":1,\"sha256\":\"{new string('0', 64)}\",\"installer\":{{\"file\":\"s.exe\",\"size\":1,\"sha256\":\"{new string('0', 64)}\"}}}}}}}}");
         var signature = key.SignData(json, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         var source = online ? new StubSource(json, signature) : new StubSource(null, null);
         return new UpdateService(new UpdateChecker(source, key.ExportSubjectPublicKeyInfoPem()), source, new AppVersion(0, 6, 0), "win-x64",

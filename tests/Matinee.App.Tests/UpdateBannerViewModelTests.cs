@@ -37,7 +37,8 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     {
         File.WriteAllBytes(Path.Combine(_release, "Matinee-0.7.0-win-x64.zip"), _package);
         var manifest = "{\"schema\":1,\"version\":\"0.7.0\",\"tag\":\"v0.7.0\",\"packages\":{\"win-x64\":"
-            + $"{{\"file\":\"Matinee-0.7.0-win-x64.zip\",\"size\":{_package.Length},\"sha256\":\"{sha}\"}}}}}}";
+            + $"{{\"file\":\"Matinee-0.7.0-win-x64.zip\",\"size\":{_package.Length},\"sha256\":\"{sha}\","
+            + $"\"installer\":{{\"file\":\"Matinee-0.7.0-win-x64-setup.exe\",\"size\":1,\"sha256\":\"{sha}\"}}}}}}}}";
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var json = Encoding.UTF8.GetBytes(manifest);
         File.WriteAllBytes(Path.Combine(_release, "release.json"), json);

@@ -81,6 +81,32 @@ public class ManifestVerifierTests
     }
 
     [Fact]
+    public void ParsesAPackagesInstaller()
+    {
+        var json = """{"schema":1,"version":"0.12.0","tag":"v0.12.0","packages":{"win-x64":{"file":"Matinee-0.12.0-win-x64.zip","size":10,"sha256":"aa","installer":{"file":"Matinee-0.12.0-win-x64-setup.exe","size":12,"sha256":"bb"}}}}"""u8;
+        var package = ReleaseManifest.Parse(json).Packages["win-x64"];
+        Assert.Equal(new ManifestPackage("Matinee-0.12.0-win-x64-setup.exe", 12, "bb"), package.Installer);
+    }
+
+    [Fact]
+    public void APackageWithoutAnInstallerStillParses() // schema-1 manifests from before this change
+    {
+        var json = """{"schema":1,"version":"0.11.1","tag":"v0.11.1","packages":{"win-x64":{"file":"a.zip","size":1,"sha256":"aa"}}}"""u8;
+        Assert.Null(ReleaseManifest.Parse(json).Packages["win-x64"].Installer);
+    }
+
+    [Theory]
+    [InlineData("""{"file":"s.exe","size":1}""")]          // no sha256
+    [InlineData("""{"file":"s.exe","sha256":"bb"}""")]     // no size
+    [InlineData("\"s.exe\"")]                              // not an object
+    public void AMalformedInstallerIsRefused(string installer)
+    {
+        var json = Encoding.UTF8.GetBytes(
+            """{"schema":1,"version":"0.12.0","tag":"v0.12.0","packages":{"win-x64":{"file":"a.zip","size":1,"sha256":"aa","installer":INSTALLER}}}""".Replace("INSTALLER", installer));
+        Assert.Throws<UpdateCheckException>(() => ReleaseManifest.Parse(json));
+    }
+
+    [Fact]
     public void RejectsABadVersionAndBadJson()
     {
         var (json, signature, pem) = Sign(Manifest().Replace("\"0.7.0\"", "\"0.7.0-beta\""));
