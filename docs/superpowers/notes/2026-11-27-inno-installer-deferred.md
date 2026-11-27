@@ -1,6 +1,6 @@
 # Inno Setup installer: deferred items
 
-**Open:** 1, 2, 4, 5 (Task 3); 8–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7); 17–32, 34 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; 35–40 (final review); 42 (final re-review). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7), 41 and 43 (8dfbf7d). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
+**Open:** 1, 2, 4, 5 (Task 3); 8–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7); 17–32, 34 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; 35–40 (final review); 42 (final re-review); 44, 45 (re-review of 8dfbf7d). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7), 41 and 43 (8dfbf7d). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
 
 1. **Owner's manual check: run the setup.** `artifacts/Matinee-0.11.1-win-x64-setup.exe` (72.5 MB) compiled cleanly
    with Inno Setup 7 on the dev machine (no ISCC warnings), but it hasn't been run. The user would notice any
@@ -280,8 +280,10 @@
     counts an unopenable one as there). Test `InstallOnCloseSkipsWhileUninstalling`. Backstop: `SetupMutex=Matinee.Setup`
     (`Matinee.iss:54`) and the uninstaller's loop waits on `RunningMutex + ',' + SetupMutexName`. Matinee never
     creates `Matinee.Setup` and an upgrade never runs `InitializeUninstall`, so neither Restart to update nor install
-    on close is blocked; at most a second setup started while one runs would be refused, which `UpdateLock` already
-    prevents. Unseen on a real machine: item 35's manual check (a) covers it.
+    on close is blocked. A second setup started while one runs isn't refused outright: Inno asks "Setup is currently
+    running… OK to continue, or Cancel", and a `/SUPPRESSMSGBOXES` setup takes the default answer and exits. The app
+    never starts two at once (`UpdateLock`). Not yet seen on a real machine: item 35's manual check (a) covers it.
+    Narrow races left: items 44, 45.
 
 42. **Banner: an offer is dropped while the staged setup is being looked for, and the text can lag the offer.**
     `src/Matinee.App/Updates/UpdateBannerViewModel.cs:91` (`AtWork` includes `_finding`) and `:113-115`. (a) An offer
@@ -303,3 +305,21 @@
     (`src/Matinee.Update/InstallFolder.cs:45,48,51`); `App` uses the first (`src/Matinee.App/App.axaml.cs:53`); the
     test `InstallerTests.TheAppKnowsTheScriptsMutexNames` compares all three with the script's `[Code]` constants and
     `SetupMutex=`.
+
+44. **Minor: a narrow race between Matinee exiting and its on-close setup taking `Matinee.Setup`.**
+    `src/Matinee.App/Updates/UpdateService.cs:349` (`InstallOnClose`), `src/Matinee.App/Updates/SetupLauncher.cs`
+    (`TryStart`), and `build/installer/Matinee.iss:241` (`InitializeUninstall`'s wait on `RunningMutex` and
+    `SetupMutexName`). Say the uninstaller is started while Matinee is already closing. `InstallOnClose` has passed
+    its uninstalling check and started the setup, then Matinee exits and frees `Matinee.Running`, before the setup's
+    `Setup.tmp` has created `Matinee.Setup`. If the user clicks OK in that gap, the uninstall runs alongside the
+    setup. The item-41 path isn't affected: there the uninstalling mutex exists before Matinee closes. The user would
+    see, rarely, Matinee reinstalled after an uninstall, or a half-removed folder. Fix idea: after starting an on-close
+    setup, the launcher waits briefly (a second or two, capped) for `Matinee.Setup` to appear before Matinee exits.
+    The app can't create that mutex itself, or setup would show its "currently running" prompt.
+
+45. **Minor (pre-existing): a setup started by hand after the uninstaller is past its wait loop isn't stopped.**
+    `build/installer/Matinee.iss:241` (`InitializeUninstall` only waits at the start) and `[Setup]` (no `AppMutex`, by
+    design: it would block Restart to update). If someone runs a setup while the uninstall is removing files, the two
+    run together. The user would see a half-installed or half-removed folder, and only if they did this themselves.
+    Fix idea: setup's `InitializeSetup` refuses while `Matinee.Uninstalling` exists (`CheckForMutexes`), and says so
+    unless it is silent.
