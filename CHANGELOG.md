@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.12.0](https://github.com/mtfarkas/matinee/compare/v0.11.1...v0.12.0) (2026-11-27)
+
+
+### Features
+
+* **build:** release assets list the package job's setup exes as installers ([e0b09e3](https://github.com/mtfarkas/matinee/commit/e0b09e3fe3b5932afe114a29d02e910d871df912))
+* Inno Setup installer and background updates ([7165b50](https://github.com/mtfarkas/matinee/commit/7165b5064dfe69d430ec4f6e772796ac1ea16526))
+* **installer:** Inno Setup script and installer build command; package without the updater ([e25fb41](https://github.com/mtfarkas/matinee/commit/e25fb415badb541d82af8873d925fa5e6dddca2c))
+* **update:** background download, restart to update, and install failures in the banner ([53d74a9](https://github.com/mtfarkas/matinee/commit/53d74a962f039d3a018fcd519197b483b5ce8166))
+* **update:** install on close, and close cleanly when setup asks ([e7063de](https://github.com/mtfarkas/matinee/commit/e7063de014371784b2caa8bb5e098d418e360e91))
+* **update:** release manifest lists each package's installer ([58c30bf](https://github.com/mtfarkas/matinee/commit/58c30bfa95a255148e990716881781e278bc5c6f))
+* **update:** Retry shows the shield; a manual check shows a quiet download; offers wait out the hash ([5c06bc3](https://github.com/mtfarkas/matinee/commit/5c06bc3dd68fb4e5c91a1e8d9249bfdd9c47b81f))
+* **update:** stage the setup exe and start it for an update ([e67c84a](https://github.com/mtfarkas/matinee/commit/e67c84a54a7fa20beba318a6802e3c9424f16486))
+
+
+### Bug fixes
+
+* **installer:** no setup during an uninstall; UTF-8 file lists; empty folders removed; ISCC errors name the script ([1181f72](https://github.com/mtfarkas/matinee/commit/1181f722d01f83c8dc40bd4112f201ce4a56aec6))
+* **update:** an OS close put off for the player stays an OS close; no install on close while a setup runs ([e27ad8e](https://github.com/mtfarkas/matinee/commit/e27ad8ef45e92613d147b73777953737f816dd12))
+* **update:** forget called-off session ends; wait for the on-close setup; portable copies don't hold Matinee.Running ([64e32b5](https://github.com/mtfarkas/matinee/commit/64e32b59416b2b2e2c9654497ffb1757464ed142))
+* **update:** hash setups off the UI thread; review minors ([0d498f0](https://github.com/mtfarkas/matinee/commit/0d498f06872ed11ff8d4f30876b3c74adfec01df))
+* **update:** install on close after a plain close; forget a cancelled session end ([6ad0ee8](https://github.com/mtfarkas/matinee/commit/6ad0ee88eb39199f979a2c1614b9d360ab7b5630))
+* **update:** no install on close while the uninstaller runs ([8dfbf7d](https://github.com/mtfarkas/matinee/commit/8dfbf7d0d1818955ac0df59a4561b23bc1af10ae))
+* **update:** tell the install kind from Inno's uninstall entry; no install on close over an uninstall ([9fb8c9e](https://github.com/mtfarkas/matinee/commit/9fb8c9ee744328d0baaa5aec7e86696da4ff1f20))
+
 ## [0.11.1](https://github.com/mtfarkas/matinee/compare/v0.11.0...v0.11.1) (2026-11-23)
 
 
