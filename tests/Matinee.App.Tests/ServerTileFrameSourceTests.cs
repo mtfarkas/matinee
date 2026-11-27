@@ -69,7 +69,7 @@ public sealed class ServerTileFrameSourceTests
 
         Assert.Equal([0, 1, 0], _decoded.Select(d => d.Index));
         Assert.Equal([true, true, false], _decoded.Select(d => d.Disposed));
-        Assert.Equal(2, _server.Calls.Count(c => c.StartsWith("GetTrickplayTileAsync")));
+        Assert.Equal(2, _server.Calls.Count(c => c.StartsWith("GetTrickplayTileAsync", StringComparison.Ordinal)));
     }
 
     [Fact]

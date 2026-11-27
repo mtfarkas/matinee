@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Matinee.Build;
 using Matinee.Update;
 
 namespace Matinee.Build.Tests;
@@ -31,7 +30,7 @@ public sealed class InstallerTests
         Assert.DoesNotContain("LicenseFile=", iss);
         Assert.Contains("SetupIconFile=", iss);
         // Both [Run] lines start Matinee as the user who ran setup, never elevated.
-        Assert.True(Regex.Matches(iss, @"^Filename: ""\{app\}\\Matinee\.exe"";.*\brunasoriginaluser\b", RegexOptions.Multiline).Count >= 2);
+        Assert.True(Regex.Count(iss, @"^Filename: ""\{app\}\\Matinee\.exe"";.*\brunasoriginaluser\b", RegexOptions.Multiline) >= 2);
         Assert.Contains("MsgBox('Pick an empty folder.'", iss);
         Assert.Contains("MsgBox('Also remove your settings and sign-in?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2)", iss);
         Assert.DoesNotContain("AppMutex=", iss); // it would stop "Restart to update" (Matinee is running then)
@@ -86,7 +85,7 @@ public sealed class InstallerTests
         // FileList.Write writes UTF-8 without a BOM; the script decodes the bytes as UTF-8 itself.
         Assert.Contains("Text := Utf8Decode(Raw);", iss);
         var find = Function(iss, "procedure FindStaleFiles");
-        Assert.Equal(2, Regex.Matches(find, @"\bLoadFileList\(").Count);
+        Assert.Equal(2, Regex.Count(find, @"\bLoadFileList\("));
         Assert.DoesNotContain("LoadStringsFromFile", find);
         // Any \ is refused, as FileList.Read does.
         Assert.Contains(@"(Pos('\', Line) = 0)", Function(iss, "function IsSafeEntry"));

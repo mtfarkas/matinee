@@ -31,9 +31,9 @@ public sealed class StubHttpHandler : HttpMessageHandler
         return this;
     }
 
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
+        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         (HttpStatusCode Status, string Json, Exception? Error) next;
         lock (_gate)
         {

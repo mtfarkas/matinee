@@ -253,7 +253,7 @@ public sealed class HomeViewModelTests : IDisposable
         var home = new HomeViewModel(_f.Context, shell);
         shell.Pages.Push(home);
         await home.CurrentLoad!;
-        int NextUpLoads() => _f.Server.Calls.Count(c => c.StartsWith("GetNextUpAsync"));
+        int NextUpLoads() => _f.Server.Calls.Count(c => c.StartsWith("GetNextUpAsync", StringComparison.Ordinal));
 
         shell.Pages.Push(new HomeViewModel(_f.Context, shell)); // any page over Home
         await shell.Pages.Current!.CurrentLoad!;

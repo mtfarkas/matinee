@@ -84,7 +84,7 @@ internal static unsafe partial class WinRt
 
         public void Dispose()
         {
-            if (Handle != 0) WindowsDeleteString(Handle);
+            if (Handle != 0) _ = WindowsDeleteString(Handle); // fails only for a bad handle; nothing to do then
         }
     }
 

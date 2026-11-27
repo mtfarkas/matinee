@@ -101,7 +101,7 @@ public sealed class InstallFolderTests : IDisposable
         Assert.False(InstallFolder.IsEmptyOrMissing(folder));
     }
 
-    private string MakeInstalled(string parent)
+    private static string MakeInstalled(string parent)
     {
         var folder = Path.Combine(parent, "Matinee");
         Directory.CreateDirectory(folder);

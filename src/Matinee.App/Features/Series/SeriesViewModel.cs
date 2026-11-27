@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Matinee.App.Features.Cards;
 using Matinee.App.Features.Shell;
@@ -77,7 +78,7 @@ public sealed partial class SeriesViewModel(MediaItem series, ShellContext conte
         UserState.Reset(Details.Item);
         PendingPartOf = CollectionLinks.FillAsync(Context, Series.Id, PartOf, () => OnPropertyChanged(nameof(HasPartOf)), ct);
         OnPropertyChanged(nameof(Backdrop));
-        Meta = string.Join(" · ", new[] { Details.Year?.ToString(), string.Join(", ", Details.Genres) }.Where(p => !string.IsNullOrEmpty(p)));
+        Meta = string.Join(" · ", new[] { Details.Year?.ToString(CultureInfo.CurrentCulture), string.Join(", ", Details.Genres) }.Where(p => !string.IsNullOrEmpty(p)));
 
         _seasons = seasons;
         Seasons.Clear();

@@ -46,7 +46,7 @@ public sealed class CollectionIndexTests
         var result = await new CollectionIndex(_server).ContainingAsync("m1", CancellationToken.None);
 
         Assert.Empty(result);
-        Assert.DoesNotContain(_server.Calls, c => c.StartsWith("GetCollectionItemsAsync") || c.StartsWith("GetLibraryItemsAsync"));
+        Assert.DoesNotContain(_server.Calls, c => c.StartsWith("GetCollectionItemsAsync", StringComparison.Ordinal) || c.StartsWith("GetLibraryItemsAsync", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -62,8 +62,8 @@ public sealed class CollectionIndexTests
         gate.SetResult();
         await Task.WhenAll(first, second);
 
-        Assert.Single(_server.Calls, c => c.StartsWith("GetLibrariesAsync"));
-        Assert.Single(_server.Calls, c => c.StartsWith("GetCollectionItemsAsync"));
+        Assert.Single(_server.Calls, c => c.StartsWith("GetLibrariesAsync", StringComparison.Ordinal));
+        Assert.Single(_server.Calls, c => c.StartsWith("GetCollectionItemsAsync", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class CollectionIndexTests
         var result = await new CollectionIndex(_server).ContainingAsync("m249", CancellationToken.None);
 
         Assert.Equal(["Big"], result.Select(c => c.Name));
-        Assert.Equal(3, _server.Calls.Count(c => c.StartsWith("GetCollectionItemsAsync")));
+        Assert.Equal(3, _server.Calls.Count(c => c.StartsWith("GetCollectionItemsAsync", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -121,6 +121,6 @@ public sealed class CollectionIndexTests
         gate.SetResult();
 
         Assert.Single(await index.ContainingAsync("m1", CancellationToken.None));
-        Assert.Single(_server.Calls, c => c.StartsWith("GetLibrariesAsync"));
+        Assert.Single(_server.Calls, c => c.StartsWith("GetLibrariesAsync", StringComparison.Ordinal));
     }
 }

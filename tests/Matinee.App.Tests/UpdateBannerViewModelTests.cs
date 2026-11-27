@@ -634,7 +634,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         await StateOf(banner, BannerState.Available);
 
         var download = banner.DownloadCommand.ExecuteAsync(null);
-        await Wait.Until(() => banner.Text.EndsWith("42%"), "the banner to show 42%");
+        await Wait.Until(() => banner.Text.EndsWith("42%", StringComparison.Ordinal), "the banner to show 42%");
 
         Assert.Equal(BannerState.Downloading, banner.State);
         Assert.Equal("Downloading Matinee 0.7.0… 42%", banner.Text);

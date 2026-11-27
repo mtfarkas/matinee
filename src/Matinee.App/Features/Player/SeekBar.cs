@@ -3,7 +3,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
-using Matinee.App.Formatting;
 
 namespace Matinee.App.Features.Player;
 

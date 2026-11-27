@@ -1,3 +1,4 @@
+using System.Globalization;
 using Matinee.Core.Playback;
 using Matinee.Core.Tracks;
 using Matinee.Tests.Fakes;
@@ -72,7 +73,7 @@ public sealed class PlaybackPlannerTests : IDisposable
     {
         var item = Episode(TimeSpan.FromMinutes(18) + TimeSpan.FromSeconds(40));
 
-        Assert.Equal(TimeSpan.Parse("00:18:40"), Planner().Plan(item, Source, ResumeChoice.Resume).StartPosition);
+        Assert.Equal(TimeSpan.Parse("00:18:40", CultureInfo.InvariantCulture), Planner().Plan(item, Source, ResumeChoice.Resume).StartPosition);
         Assert.Equal(TimeSpan.Zero, Planner().Plan(item, Source, ResumeChoice.StartOver).StartPosition);
         Assert.Equal(TimeSpan.Zero, Planner().Plan(Episode(null), Source, ResumeChoice.Resume).StartPosition);
     }

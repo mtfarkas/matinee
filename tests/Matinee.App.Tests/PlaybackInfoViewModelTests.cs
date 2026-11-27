@@ -79,7 +79,7 @@ public sealed class PlaybackInfoViewModelTests : IDisposable
 
     // ---- In the player ----
 
-    private PlayerViewModel Player(FakePlayer player, out FakeMediaServer server)
+    private PlayerViewModel Player(out FakeMediaServer server)
     {
         var item = new MediaItem("movie", "Film", MediaItemKind.Movie, null, null, null, null, TimeSpan.FromMinutes(90), null, false);
         var source = new PlaybackSource("movie", "ms", new Uri("http://fake/Videos/movie/stream"), new Dictionary<string, string>(),
@@ -98,7 +98,7 @@ public sealed class PlaybackInfoViewModelTests : IDisposable
     public async Task IKeyTogglesTheOverlayWithThePlayersNumbers()
     {
         var player = new FakePlayer { Stats = new PlaybackStats { VideoCodec = "h264", Width = 1920, Height = 1080, HardwareDecoder = "d3d11va" } };
-        var vm = Player(player, out _);
+        var vm = Player(out _);
         await vm.StartAsync(player);
 
         Assert.True(vm.HandleKey(Key.I, KeyModifiers.None));
@@ -118,7 +118,7 @@ public sealed class PlaybackInfoViewModelTests : IDisposable
     public async Task ClosingThePlayerStopsTheReads()
     {
         var player = new FakePlayer();
-        var vm = Player(player, out _);
+        var vm = Player(out _);
         await vm.StartAsync(player);
         vm.Info.Toggle();
         _time.Advance(TimeSpan.Zero);

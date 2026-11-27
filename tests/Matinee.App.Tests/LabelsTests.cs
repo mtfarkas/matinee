@@ -72,9 +72,9 @@ public class LabelsTests
         Assert.Equal("1 min", Labels.Runtime(TimeSpan.FromSeconds(20)));
         Assert.Equal("", Labels.Runtime(null));
 
-        Assert.Equal("18:40", Labels.Position(TimeSpan.Parse("00:18:40")));
+        Assert.Equal("18:40", Labels.Position(TimeSpan.Parse("00:18:40", CultureInfo.InvariantCulture)));
         Assert.Equal("0:05", Labels.Position(TimeSpan.FromSeconds(5)));
-        Assert.Equal("1:02:03", Labels.Position(TimeSpan.Parse("01:02:03")));
+        Assert.Equal("1:02:03", Labels.Position(TimeSpan.Parse("01:02:03", CultureInfo.InvariantCulture)));
 
         Assert.Equal("12.4 Mbps", Labels.Bitrate(12_400_000));
         Assert.Equal("850 kbps", Labels.Bitrate(850_000));

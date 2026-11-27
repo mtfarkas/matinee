@@ -1,5 +1,3 @@
-using Matinee.Update;
-
 namespace Matinee.Update.Tests;
 
 public sealed class UpdateLockTests

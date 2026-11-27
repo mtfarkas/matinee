@@ -1,0 +1,34 @@
+root = true
+
+# Analyzer settings. Directory.Build.props turns on AnalysisMode=Recommended and EnforceCodeStyleInBuild; with
+# TreatWarningsAsErrors, every warning here fails the build.
+
+[*.cs]
+
+# Code-style rules the build enforces: the ones that catch dead code, not formatting taste.
+dotnet_diagnostic.IDE0005.severity = warning # unnecessary using
+dotnet_diagnostic.IDE0051.severity = warning # unused private member
+dotnet_diagnostic.IDE0052.severity = warning # private member written but never read
+dotnet_diagnostic.IDE0059.severity = warning # value assigned but never used
+dotnet_diagnostic.IDE0060.severity = warning # unused parameter
+dotnet_diagnostic.IDE0161.severity = warning # file-scoped namespaces
+
+# Recommended-level rules turned off.
+# Owning a CancellationTokenSource or SemaphoreSlim without being IDisposable. Neither holds anything to free unless
+# its wait handle is used or a timer is set (CancelAfter), and nothing here does either. The view models and stores
+# it flags are never disposed by anyone, so implementing IDisposable on them would be for show.
+dotnet_diagnostic.CA1001.severity = none
+# Naming rules for libraries other .NET languages consume: type names in identifiers (CA1720, e.g. mpv's own format
+# names), reserved words of other languages (CA1716), and "Queue"/"Collection" suffixes (CA1711). Matinee ships no
+# public API.
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1720.severity = none
+# Return a concrete type instead of the interface "for performance". The interfaces are the point (IPlayer, the
+# read-only lists), and the saving is nothing at a UI's call rates.
+dotnet_diagnostic.CA1859.severity = none
+
+[tests/**.cs]
+# Test classes share state with fields their base classes expose, and pass literal arrays to assertions.
+dotnet_diagnostic.CA1051.severity = none
+dotnet_diagnostic.CA1861.severity = none

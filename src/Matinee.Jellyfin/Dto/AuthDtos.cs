@@ -1,23 +1,13 @@
-using System.Text;
-
 namespace Matinee.Jellyfin.Dto;
 
 internal sealed record AuthenticateByNameRequest(string Username, string Pw)
 {
-    private bool PrintMembers(StringBuilder builder)
-    {
-        builder.Append($"Username = {Username}, Pw = ***");
-        return true;
-    }
+    public override string ToString() => $"{nameof(AuthenticateByNameRequest)} {{ Username = {Username}, Pw = *** }}";
 }
 
 internal sealed record QuickConnectAuthenticateRequest(string Secret)
 {
-    private bool PrintMembers(StringBuilder builder)
-    {
-        builder.Append("Secret = ***");
-        return true;
-    }
+    public override string ToString() => $"{nameof(QuickConnectAuthenticateRequest)} {{ Secret = *** }}";
 }
 
 internal sealed record AuthenticationResultDto(UserDto? User, string? AccessToken);

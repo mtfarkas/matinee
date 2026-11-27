@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -203,7 +202,7 @@ public sealed class PlayerIntegrationTests : IDisposable
         typeof(Window).GetMethod("CloseCore", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .Invoke(window, [WindowCloseReason.OSShutdown, false, false]);
 
-    private (Platform.Windows.SessionWatcher Watcher, Func<bool> Closed) Watched(MainWindow window)
+    private static (Platform.Windows.SessionWatcher Watcher, Func<bool> Closed) Watched(MainWindow window)
     {
         var watcher = new Platform.Windows.SessionWatcher();
         App.WatchMainWindow(watcher, window);
