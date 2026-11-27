@@ -137,7 +137,7 @@ requests"*.
 | `src/Matinee.App` | The Avalonia app. |
 | `src/Matinee.Update` | Update logic with no UI: the signed release manifest, update sources, the file list, package check and install kind. |
 | `build/installer` | The Inno Setup script (`Matinee.iss`) and wizard images for the setup exe. |
-| `build/Matinee.Build` | The build tool: fetch-deps, publish, release assets and release notes. |
+| `build/Matinee.Build` | The build tool: fetch-deps, publish, installer (the Inno Setup exe), release assets and release notes. |
 | `build/libmpv` | The libmpv capability baseline that a newer libmpv is checked against. |
 | `Directory.Packages.props` | Every NuGet package version (projects reference packages without one). CI's NuGet cache is keyed on it. |
 | `tests/` | xUnit (v3) tests for each project; `tests/Shared` holds helpers every test project compiles in (`[WindowsFact]`, `Wait.Until`). |

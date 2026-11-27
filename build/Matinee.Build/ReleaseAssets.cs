@@ -63,14 +63,18 @@ internal static class ReleaseAssets
         log.WriteLine($"wrote {name}");
     }
 
-    // A setup exe left from another version is a stray, like a stray zip.
+    // A setup exe left from another version is a stray, like a stray zip; so is one of this version with no package
+    // (it would be in SHA256SUMS.txt's folder but in neither file).
     private static void CheckSetups(string dir, string version)
     {
-        var name = new Regex($"^Matinee-{Regex.Escape(version)}-[A-Za-z0-9.-]+-setup\\.exe$", RegexOptions.CultureInvariant);
+        var name = new Regex($"^Matinee-{Regex.Escape(version)}-([A-Za-z0-9.-]+)-setup\\.exe$", RegexOptions.CultureInvariant);
         foreach (var path in Directory.GetFiles(dir, "Matinee-*-setup.exe").Order(StringComparer.Ordinal))
         {
             var file = Path.GetFileName(path);
-            if (!name.IsMatch(file)) throw new BuildFailure($"{file} is not a setup of {version} (expected Matinee-{version}-<platform>-setup.exe)");
+            var match = name.Match(file);
+            if (!match.Success) throw new BuildFailure($"{file} is not a setup of {version} (expected Matinee-{version}-<platform>-setup.exe)");
+            var zip = $"Matinee-{version}-{match.Groups[1].Value}.zip";
+            if (!File.Exists(Path.Combine(dir, zip))) throw new BuildFailure($"{file} has no {zip} beside it");
         }
     }
 

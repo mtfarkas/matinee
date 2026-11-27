@@ -6,7 +6,7 @@ using Matinee.Update;
 
 namespace Matinee.Build.Tests;
 
-/// <summary>release-assets writes the checksums and the updater's manifest for a release's packages, and signs both.</summary>
+/// <summary>release-assets writes the checksums and the manifest the app's update check reads for a release's packages, and signs both.</summary>
 public sealed class ReleaseAssetsTests : IDisposable
 {
     private readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "matinee assets " + Guid.NewGuid().ToString("N"))).FullName;
@@ -124,6 +124,17 @@ public sealed class ReleaseAssetsTests : IDisposable
         var failure = Assert.Throws<BuildFailure>(() => Run());
 
         Assert.Contains("Matinee-0.5.0-win-x64-setup.exe is not a setup of 0.6.0", failure.Message);
+    }
+
+    [Fact]
+    public void ASetupWithoutItsZipFails()
+    {
+        Zip("Matinee-0.6.0-win-x64.zip", 10);
+        File.WriteAllText(Path.Combine(_dir, "Matinee-0.6.0-win-arm64-setup.exe"), "stray");
+
+        var failure = Assert.Throws<BuildFailure>(() => Run());
+
+        Assert.Contains("Matinee-0.6.0-win-arm64-setup.exe has no Matinee-0.6.0-win-arm64.zip beside it", failure.Message);
     }
 
     [Fact]

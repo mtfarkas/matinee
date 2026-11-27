@@ -99,9 +99,11 @@ jobs:
           MSYS_NO_PATHCONV: 1
         run: |
           set -euo pipefail
-          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/innosetup.exe" "$INNO_URL"
+          curl --fail --location --silent --show-error --retry 3 --retry-all-errors --output "$RUNNER_TEMP/innosetup.exe" "$INNO_URL"
           echo "$INNO_SHA256 *$RUNNER_TEMP/innosetup.exe" | sha256sum --check -
           "$RUNNER_TEMP/innosetup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER "/DIR=$(cygpath -w "$RUNNER_TEMP")\inno"
+          # The installer can exit 0 without installing (a switch it ignored, say): fail here, not at the compile.
+          test -f "$RUNNER_TEMP/inno/ISCC.exe"
           echo "ISCC=$(cygpath -w "$RUNNER_TEMP")\inno\ISCC.exe" >> "$GITHUB_ENV"
 
       - name: Installer
@@ -177,7 +179,7 @@ jobs:
           scope: release
 
       # Checks that every zip is a package of this version and has its setup exe beside it (built by the package job), then
-      # writes release.json (the manifest an updater reads, listing each setup as the package's installer) and SHA256SUMS.txt
+      # writes release.json (the manifest the app's update check reads, listing each setup as the package's installer) and SHA256SUMS.txt
       # over the zips and setup exes, signing each. The key must pair with build/release-signing.pub.pem, the key the app
       # trusts; without the secret the release fails and stays a draft.
       - name: Checksums, manifest and signatures

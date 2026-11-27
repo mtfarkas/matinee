@@ -116,8 +116,9 @@ public sealed class UpdateBannerViewModelTests : IDisposable
 
         public Task<int>? TryStart(string setup, IReadOnlyList<string> args, string installFolder)
         {
-            Launches.Add(args.ToList());
+            // Exit first: the setup starts off the test's thread, and a test that sees the launch takes this Exit.
             Exit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (Launches) Launches.Add(args.ToList());
             return starts ? Exit.Task : null;
         }
     }
@@ -150,6 +151,13 @@ public sealed class UpdateBannerViewModelTests : IDisposable
 
     private static Task ReadyOf(UpdateBannerViewModel banner) =>
         Wait.Until(() => banner.State == BannerState.Ready, "the banner to say the update is ready");
+
+    /// <summary>An offer's staged setup is looked for off the UI thread: the banner gets to its state a moment later.</summary>
+    private static Task StateOf(UpdateBannerViewModel banner, BannerState state) =>
+        Wait.Until(() => banner.State == state, $"the banner to be {state}");
+
+    private static Task LaunchesOf(FakeLauncher launcher, int count) =>
+        Wait.Until(() => launcher.Launches.Count == count, $"{count} setup launch(es)");
 
     private static void AssertNoButtons(UpdateBannerViewModel banner)
     {
@@ -212,8 +220,8 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var banner = Banner(service, metered: true);
 
         await service.CheckNowAsync(CancellationToken.None);
+        await StateOf(banner, BannerState.Available);
 
-        Assert.Equal(BannerState.Available, banner.State);
         Assert.Equal("Matinee 0.7.0 is available.", banner.Text);
         Assert.False(File.Exists(StagedSetup));
         await banner.DownloadCommand.ExecuteAsync(null);
@@ -231,8 +239,8 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var banner = Banner(service);
 
         await service.CheckNowAsync(CancellationToken.None);
+        await ReadyOf(banner);
 
-        Assert.Equal(BannerState.Ready, banner.State);
         Assert.Equal("Matinee 0.7.0 is ready.", banner.Text);
         Assert.Empty(_logged);
     }
@@ -245,8 +253,8 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var banner = Banner(service);
 
         await service.CheckNowAsync(CancellationToken.None);
+        await StateOf(banner, BannerState.Failed);
 
-        Assert.Equal(BannerState.Failed, banner.State);
         Assert.Equal("Couldn't install Matinee 0.7.0.", banner.Text);
         Assert.True(banner.CanRetry);
         Assert.False(banner.CanRestart);
@@ -261,14 +269,18 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, launcher) = Service();
         var banner = Banner(service);
         await service.CheckNowAsync(CancellationToken.None);
+        await ReadyOf(banner);
 
         var restart = banner.RestartCommand.ExecuteAsync(null);
 
+        // Said at once, buttons gone; the setup is checked and started off the UI thread.
         Assert.Equal(BannerState.Installing, banner.State);
         Assert.Equal("Installing Matinee 0.7.0…", banner.Text);
         Assert.True(banner.IsVisible);
         AssertNoButtons(banner);
+        await LaunchesOf(launcher, 1);
         Assert.Contains("/RELAUNCH", Assert.Single(launcher.Launches));
+        Assert.Equal(BannerState.Installing, banner.State);
         Assert.False(restart.IsCompleted);
     }
 
@@ -279,7 +291,9 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, launcher) = Service();
         var banner = Banner(service);
         await service.CheckNowAsync(CancellationToken.None);
+        await ReadyOf(banner);
         var restart = banner.RestartCommand.ExecuteAsync(null);
+        await LaunchesOf(launcher, 1);
 
         launcher.Exit.SetResult(1);
         await restart;
@@ -292,7 +306,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
 
         // Restart to update is there again, and starts setup again.
         _ = banner.RestartCommand.ExecuteAsync(null);
-        Assert.Equal(2, launcher.Launches.Count);
+        await LaunchesOf(launcher, 2);
         Assert.Equal(BannerState.Installing, banner.State);
     }
 
@@ -303,6 +317,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, launcher) = Service(launches: false);
         var banner = Banner(service);
         await service.CheckNowAsync(CancellationToken.None);
+        await ReadyOf(banner);
 
         await banner.RestartCommand.ExecuteAsync(null);
 
@@ -313,7 +328,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     }
 
     [Fact]
-    public void AllUsersRestartShowsTheShield()
+    public async Task AllUsersRestartShowsTheShield()
     {
         Stage();
         var allUsers = Banner(Service().Service);
@@ -321,10 +336,10 @@ public sealed class UpdateBannerViewModelTests : IDisposable
 
         allUsers.Show(Offer(InstallKind.AllUsers));
         perUser.Show(Offer(InstallKind.PerUser));
+        await ReadyOf(allUsers);
+        await ReadyOf(perUser);
 
-        Assert.Equal(BannerState.Ready, allUsers.State);
         Assert.True(allUsers.ShowsShield);
-        Assert.Equal(BannerState.Ready, perUser.State);
         Assert.False(perUser.ShowsShield);
     }
 
@@ -338,11 +353,11 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, launcher) = Service();
         var banner = Banner(service);
         await service.CheckNowAsync(CancellationToken.None);
-        Assert.Equal(BannerState.Failed, banner.State);
+        await StateOf(banner, BannerState.Failed);
 
         _ = banner.RetryCommand.ExecuteAsync(null);
 
-        Assert.Single(launcher.Launches);
+        await LaunchesOf(launcher, 1);
         Assert.Equal(BannerState.Installing, banner.State);
         Assert.Equal("Installing Matinee 0.7.0…", banner.Text);
     }
@@ -362,10 +377,11 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     }
 
     [Fact]
-    public void LaterHidesForTheRun()
+    public async Task LaterHidesForTheRun()
     {
         var banner = Banner(Service().Service, metered: true);
         banner.Show(Offer(InstallKind.PerUser));
+        await StateOf(banner, BannerState.Available);
 
         banner.LaterCommand.Execute(null);
         banner.Show(Offer(InstallKind.PerUser));
@@ -389,7 +405,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var result = await service.CheckForUserAsync(CancellationToken.None);
 
         Assert.IsType<CheckResult.Available>(result);
-        Assert.Equal(BannerState.Ready, banner.State);
+        await ReadyOf(banner);
         Assert.Equal("Matinee 0.7.0 is ready.", banner.Text);
     }
 
@@ -399,6 +415,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, _) = Service(new BrokenSource(new FolderUpdateSource(_release)));
         var banner = Banner(service, metered: true);
         await service.CheckNowAsync(CancellationToken.None);
+        await StateOf(banner, BannerState.Available);
         await banner.DownloadCommand.ExecuteAsync(null);
         Assert.Equal(BannerState.Failed, banner.State);
 
@@ -409,10 +426,11 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     }
 
     [Fact]
-    public void AnOfferForTheVersionAlreadyShownChangesNothing()
+    public async Task AnOfferForTheVersionAlreadyShownChangesNothing()
     {
         var banner = Banner(Service().Service, metered: true);
         banner.Show(Offer(InstallKind.PerUser));
+        await StateOf(banner, BannerState.Available);
         var changes = new List<string?>();
         banner.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
 
@@ -428,6 +446,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, _) = Service(new HeldSource(new FolderUpdateSource(_release), gate.Task));
         var banner = Banner(service, metered: true);
         await service.CheckNowAsync(CancellationToken.None);
+        await StateOf(banner, BannerState.Available);
 
         var download = banner.DownloadCommand.ExecuteAsync(null);
         await Wait.Until(() => banner.Text.EndsWith("42%"), "the banner to show 42%");
@@ -448,6 +467,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, launcher) = Service(new HeldSource(new FolderUpdateSource(_release), gate.Task));
         var banner = Banner(service, metered: true);
         await service.CheckNowAsync(CancellationToken.None);
+        await StateOf(banner, BannerState.Available);
         var download = banner.DownloadCommand.ExecuteAsync(null);
         await Wait.Until(() => banner.Progress > 0, "download progress");
 
@@ -465,6 +485,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, _) = Service(new BrokenSource(new FolderUpdateSource(_release)));
         var banner = Banner(service, metered: true);
         await service.CheckNowAsync(CancellationToken.None);
+        await StateOf(banner, BannerState.Available);
 
         await banner.DownloadCommand.ExecuteAsync(null);
 
@@ -482,6 +503,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, launcher) = Service(source);
         var banner = Banner(service, metered: true);
         await service.CheckNowAsync(CancellationToken.None);
+        await StateOf(banner, BannerState.Available);
         await banner.DownloadCommand.ExecuteAsync(null);
         Assert.Equal(BannerState.Failed, banner.State);
 
@@ -497,6 +519,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     {
         var banner = Banner(Service().Service, metered: true);
         banner.Show(Offer(InstallKind.PerUser, sha: new string('0', 64))); // the file served doesn't hash to this
+        await StateOf(banner, BannerState.Available);
 
         await banner.DownloadCommand.ExecuteAsync(null);
 
@@ -510,33 +533,72 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         var (service, launcher) = Service();
         var banner = Banner(service, metered: true);
         await service.CheckNowAsync(CancellationToken.None);
-        // Another updater holds the lock: taken and released on a thread of its own (a mutex is thread-affine, and
-        // this test's awaits can resume on another thread).
-        using var taken = new ManualResetEventSlim();
-        using var release = new ManualResetEventSlim();
-        var holder = new Thread(() =>
-        {
-            using var held = UpdateLock.TryTake(_install);
-            taken.Set();
-            release.Wait();
-        });
-        holder.Start();
-        taken.Wait();
+        await StateOf(banner, BannerState.Available);
 
-        try
-        {
+        // A setup started for this install holds the lock.
+        using (new LockHolder(_install))
             await banner.DownloadCommand.ExecuteAsync(null);
-        }
-        finally
-        {
-            release.Set();
-            holder.Join();
-        }
 
         Assert.Equal(BannerState.Blocked, banner.State);
         Assert.Equal("Matinee is already being updated.", banner.Text);
         Assert.False(banner.RetryCommand.CanExecute(null));
         Assert.True(banner.LaterCommand.CanExecute(null));
         Assert.Empty(launcher.Launches);
+    }
+
+    private static readonly AppVersion Newer = new(0, 8, 0);
+
+    /// <summary>A newer release arrives while an older one is ready: Restart for the older one stays until the newer is staged.</summary>
+    [Fact]
+    public async Task ANewerOfferKeepsTheStagedOneOnShowUntilItIsStaged()
+    {
+        Stage();
+        File.WriteAllBytes(Path.Combine(_release, $"Matinee-{Newer}-win-x64-setup.exe"), _setup);
+        var gate = new TaskCompletionSource();
+        var source = new HeldSource(new FolderUpdateSource(_release), gate.Task);
+        var (service, _) = Service(source);
+        var banner = Banner(service);
+        banner.Show(Offer(InstallKind.PerUser));
+        await ReadyOf(banner);
+
+        banner.Show(Offer(InstallKind.PerUser, Newer));
+        await source.Started.Task.WaitAsync(Wait.DefaultTimeout);
+
+        Assert.Equal(BannerState.Ready, banner.State);
+        Assert.Equal("Matinee 0.7.0 is ready.", banner.Text);
+        Assert.True(banner.CanRestart);
+        gate.SetResult();
+        await Wait.Until(() => banner.Text == "Matinee 0.8.0 is ready.", "the newer update to be ready");
+        Assert.Equal(BannerState.Ready, banner.State);
+    }
+
+    [Fact]
+    public async Task ANewerOfferThatFailsToDownloadLeavesTheStagedOneOnShow()
+    {
+        Stage();
+        var (service, _) = Service(new BrokenSource(new FolderUpdateSource(_release)));
+        var banner = Banner(service);
+        banner.Show(Offer(InstallKind.PerUser));
+        await ReadyOf(banner);
+
+        banner.Show(Offer(InstallKind.PerUser, Newer));
+        await Wait.Until(() => _logged.Count == 1, "the failed download to be logged");
+
+        Assert.Equal(BannerState.Ready, banner.State);
+        Assert.Equal("Matinee 0.7.0 is ready.", banner.Text);
+        Assert.True(banner.CanRestart);
+    }
+
+    [Fact]
+    public async Task ABrowserThatWontOpenIsLogged()
+    {
+        var (service, _) = Service();
+        var banner = new UpdateBannerViewModel(service, () => false, _ => false, _logged.Add);
+        banner.Show(Offer(InstallKind.Portable));
+
+        await banner.DownloadCommand.ExecuteAsync(null);
+
+        Assert.Contains("releases/tag/v0.7.0", Assert.IsType<InvalidOperationException>(Assert.Single(_logged)).Message);
+        Assert.Equal(BannerState.Available, banner.State);
     }
 }

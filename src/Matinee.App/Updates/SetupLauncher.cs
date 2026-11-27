@@ -6,8 +6,9 @@ namespace Matinee.App.Updates;
 
 /// <summary>
 /// Starts a staged setup exe where it lies, unelevated (setup raises its own UAC prompt when it needs one, so it keeps
-/// the user who clicked as its original user). The per-folder <see cref="UpdateLock"/> name is kept open until that
-/// process exits, so a second window can't start a second setup for the same install.
+/// the user who clicked as its original user). Matinee keeps the per-folder <see cref="UpdateLock"/> name open until
+/// that process exits, or until Matinee does (the handle is Matinee's: setup closing Matinee releases it), so a second
+/// window can't start a second setup for the same install while both run.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class SetupLauncher : ISetupLauncher
@@ -44,7 +45,7 @@ public sealed class SetupLauncher : ISetupLauncher
             };
             if (!started.Start()) return null;
 
-            // From here the setup process owns the mutex: it goes when the process exits.
+            // From here the Exited handler disposes the handle: the name goes when the setup exits, or with Matinee.
             handedOver = true;
             return exited.Task;
         }

@@ -122,12 +122,15 @@ offers a Download button instead). When it's ready the banner says "Matinee x is
   Matinee, with no window.
 
 A video that's playing is never cut off. Updates keep your settings and sign-in; files that a new version no longer
-ships are removed, and nothing else in the folder is touched. The zip copy doesn't update itself.
+ships are removed, and nothing else in the folder is touched.
+
+The zip copy doesn't update itself, but it checks too: its banner says "Matinee x is available", and **Download** opens
+the release page so you can get the new zip.
 
 ## Uninstall
 
-From Settings → Apps (if you used the setup exe); an only-me uninstall asks whether to remove your settings and sign-in
-too. A zip copy is just its folder: delete it, and `%LOCALAPPDATA%\Matinee` if you want your settings gone.
+From Settings → Apps (if you used the setup exe), with Matinee closed (the uninstaller asks you to close it). An only-me
+uninstall asks whether to remove your settings and sign-in too. A zip copy is just its folder: delete it, and `%LOCALAPPDATA%\Matinee` if you want your settings gone.
 
 ## Privacy
 

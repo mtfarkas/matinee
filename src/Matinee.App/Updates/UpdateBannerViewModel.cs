@@ -41,6 +41,7 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
     private bool _dismissed;
     private bool _allUsers;
     private bool _downloadingQuietly;
+    private bool _finding;
     private CancellationTokenSource? _download;
 
     public UpdateBannerViewModel(UpdateService service, Func<bool> isMetered, Func<Uri, bool> openBrowser,
@@ -85,14 +86,20 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
     /// <summary>The UAC shield on "Restart to update" when the setup will ask for admin rights (an all-users install).</summary>
     public bool ShowsShield => _allUsers && CanRestart;
 
-    // A banner at work (downloading, quietly or not, or with a setup running) isn't interrupted by another offer.
-    private bool AtWork => _downloadingQuietly || State is BannerState.Downloading or BannerState.Installing;
+    // A banner at work (looking for a staged setup, downloading, quietly or not, or with a setup running) isn't
+    // interrupted by another offer.
+    private bool AtWork => _downloadingQuietly || _finding || State is BannerState.Downloading or BannerState.Installing;
+
+    // While it worked behind the scenes the user moved on: Later, a download in the open, or Restart to update. What
+    // it found is not shown over that.
+    private bool Interrupted => _dismissed || State is BannerState.Downloading or BannerState.Installing;
 
     private void OnOffered(UpdateOffer offer) => _ui.Run(() => Show(offer));
 
     /// <summary>
     /// Shows an offer, unless one for this version is already shown, the user said "Later", or the banner is at work.
-    /// A manual offer brings a hidden banner back; one that is showing stays as it is.
+    /// A manual offer brings a hidden banner back; one that is showing stays as it is. A setup already staged for an
+    /// older version (Ready, or Failed with Restart or Retry) stays on show until the newer one is staged.
     /// </summary>
     internal void Show(UpdateOffer offer)
     {
@@ -103,9 +110,10 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
             _shown = null;
         }
         if (_dismissed || _shown == offer.Version) return;
+        var keep = _staged is not null && State is BannerState.Ready or BannerState.Failed;
         _shown = offer.Version;
         _offer = offer;
-        _staged = null;
+        if (!keep) _staged = null;
         _allUsers = offer.Kind == InstallKind.AllUsers;
         Progress = 0;
         if (offer.Kind == InstallKind.Portable)
@@ -114,40 +122,54 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
             return;
         }
 
-        StagedUpdate? staged = null;
+        FindThenShowAsync(offer, keep).Forget();
+    }
+
+    /// <summary>Looks for the offer's setup on disk (hashing some 70 MB, so off the UI thread), then shows it or gets it.</summary>
+    private async Task FindThenShowAsync(UpdateOffer offer, bool keep)
+    {
+        _finding = true;
+        StagedUpdate? staged;
         try
         {
-            staged = _service.FindStaged(offer);
+            staged = await Task.Run(() => _service.FindStaged(offer));
         }
         catch (Exception e)
         {
             // An offer whose setup can't be staged: Download says so in the open.
             _log?.Invoke(e);
-            ShowAvailable();
+            if (!Interrupted) ShowAvailable();
             return;
         }
+        finally
+        {
+            _finding = false;
+        }
 
+        if (Interrupted) return;
         if (staged is not null) ShowStaged(staged);
         else if (_isMetered()) ShowAvailable();
-        else DownloadQuietlyAsync(offer).Forget();
+        else DownloadQuietlyAsync(offer, keep).Forget();
     }
 
-    private async Task DownloadQuietlyAsync(UpdateOffer offer)
+    /// <param name="keep">An older staged setup is on show: it stays there until this one is staged, also if this download fails.</param>
+    private async Task DownloadQuietlyAsync(UpdateOffer offer, bool keep)
     {
         _downloadingQuietly = true;
-        State = BannerState.Hidden;
+        if (!keep) State = BannerState.Hidden;
         try
         {
-            ShowStaged(await _service.DownloadAsync(offer, null, CancellationToken.None));
+            var staged = await _service.DownloadAsync(offer, null, CancellationToken.None);
+            if (!Interrupted) ShowStaged(staged);
         }
         catch (UpdateCheckException busy) when (busy.Message == UpdateService.Busy)
         {
-            ShowBusy();
+            if (!Interrupted) ShowBusy();
         }
         catch (Exception e)
         {
             _log?.Invoke(e);
-            ShowAvailable();
+            if (!keep && !Interrupted) ShowAvailable();
         }
         finally
         {
@@ -157,6 +179,7 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
 
     private void ShowAvailable()
     {
+        _staged = null;
         Text = $"Matinee {_offer!.Version} is available.";
         State = BannerState.Available;
     }
@@ -194,7 +217,8 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         if (_offer is not { } offer) return Task.CompletedTask;
         if (offer.Kind == InstallKind.Portable)
         {
-            _openBrowser(UpdateSources.ReleasePage(offer.Check.Manifest.Tag));
+            var page = UpdateSources.ReleasePage(offer.Check.Manifest.Tag);
+            if (!_openBrowser(page)) _log?.Invoke(new InvalidOperationException($"Couldn't open {page} in the browser."));
             return Task.CompletedTask;
         }
         return DownloadInTheOpenAsync(offer);
@@ -245,20 +269,34 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Starts the setup and says it's installing. Setup asks Matinee to close once it gets going; if it ends first
-    /// (UAC declined, an early failure) Matinee is still here, and the banner says the update wasn't installed.
+    /// Says it's installing (which takes the buttons away, so it can't be started twice) and starts the setup off the
+    /// UI thread (it is hashed once more first). Setup asks Matinee to close once it gets going; if it ends first (UAC
+    /// declined, an early failure) Matinee is still here, and the banner says the update wasn't installed.
     /// </summary>
     private async Task InstallAsync(StagedUpdate staged)
     {
-        if (_service.StartSetup(staged, SetupMode.Restart) is not { } running)
+        Text = $"Installing Matinee {staged.Version}…";
+        State = BannerState.Installing;
+        Task<int>? running;
+        try
+        {
+            // StartNew, not Run: Run would wait for the setup itself, not just for it to start.
+            running = await Task.Factory.StartNew(() => _service.StartSetup(staged, SetupMode.Restart),
+                CancellationToken.None, TaskCreationOptions.DenyChildAttach, TaskScheduler.Default);
+        }
+        catch (Exception e)
+        {
+            _log?.Invoke(e);
+            running = null;
+        }
+
+        if (running is null)
         {
             if (_service.IsUpdating) ShowBusy();
             else Fail(BannerFailure.SetupExited, "The update wasn't installed.");
             return;
         }
 
-        Text = $"Installing Matinee {staged.Version}…";
-        State = BannerState.Installing;
         try
         {
             await running;
