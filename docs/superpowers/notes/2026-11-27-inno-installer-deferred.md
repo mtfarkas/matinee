@@ -1,6 +1,6 @@
 # Inno Setup installer: deferred items
 
-**Open:** 1, 2, 4, 5 (Task 3); 9, 10 (Task 5); 13 (Task 6); 15, 16 (Task 7); 17–30, 32 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; the UI-thread metered point of 34; 35, 37–40 (final review); 46 (batch fix: residuals and manual checks). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7), 41 and 43 (8dfbf7d), 11, 12 and 42 (5c06bc3), 8, 34 (but its UI-thread point), 36 and 44 (64e32b5), 31 and 45 (1181f72). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
+**Open:** 1, 2, 4, 5 (Task 3); 9, 10 (Task 5); 13 (Task 6); 15, 16 (Task 7); 17–30, 32 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; the UI-thread metered point of 34; 35, 37–40 (final review); 46 (batch fix: residuals and manual checks). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7), 41 and 43 (8dfbf7d), 11, 12 and 42 (5c06bc3), 8, 36 and 44 (64e32b5), 34 but its UI-thread point (64e32b5, review fix e27ad8e), 31 and 45 (1181f72). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
 
 1. **Owner's manual check: run the setup.** `artifacts/Matinee-0.11.1-win-x64-setup.exe` (72.5 MB) compiled cleanly
    with Inno Setup 7 on the dev machine (no ISCC warnings), but it hasn't been run. The user would notice any
@@ -246,6 +246,25 @@
     `ACancelledSetupCloseRequestIsForgotten`, `ACancelledWindowCloseForTheOSIsForgotten`,
     `AWindowClosedForTheOSStaysCounted`, `UpdateServiceTests.ACloseForSetupThatWasCalledOffLeavesMatineeOpen`. Left:
     item 46 (a).
+    **Review fix** in e27ad8e (the review of b52b445..ba575b6 found 64e32b5 only partly fixed this): `MainWindow.OnClosing`
+    cancels any close while the player is open, stops the player, then calls `Close()` itself, with reason
+    `WindowClosing`; that second close overwrote the OS reason, so an OS or Restart Manager close (Avalonia's own
+    window first, `SM_SHUTTINGDOWN` unset) during playback counted as plain and install on close ran. Now
+    `MainWindow.DeferredCloseReason` (`src/Matinee.App/MainWindow.axaml.cs:31`, set at `:174`; an OS reason once put off
+    is kept) is what the App's Closing handler passes for the close the window makes itself
+    (`App.WatchMainWindow`, `src/Matinee.App/App.axaml.cs:112-114`). The pending OS close is cleared only by a called-off
+    end (`WM_ENDSESSION` FALSE raises `SessionWatcher.EndCalledOff`, `SessionSignals.cs:113`, which also makes the
+    put-off close the app's own via `ForgetDeferredCloseReason`) or by a later user close. The same deferral had
+    defeated the `ClosingForSetup` clearing; the backstop below covers it. Backstop: `InstallOnClose` starts nothing while
+    `Matinee.Setup` exists (`src/Matinee.App/Updates/UpdateService.cs:356`, injected `setupRunning`, the factory's
+    `MutexExists`, `UpdateServiceFactory.cs:41`; only opened). Restart to update starts its setup through `StartSetup`,
+    never `InstallOnClose`, so it isn't affected. Tests: `PlayerIntegrationTests.AnOSCloseDeferredForThePlayerIsStillAnOSClose`
+    (fails without the carry-through), `AnOSCloseCalledOffWhileThePlayerStopsBecomesAPlainClose`,
+    `AUserCloseDeferredForThePlayerIsAPlainClose` (a real `MainWindow` with a playing fake player; the OS close through
+    Avalonia's internal `Window.CloseCore`, by reflection), `SessionSignalTests.ARefusedWindowCloseForTheOSIsForgottenAtTheNextClose`
+    (replaces `ACancelledWindowCloseForTheOSIsForgotten`, which took a deferral for a refusal),
+    `ACalledOffEndClearsAWindowCloseUnderWay`, `UpdateServiceTests.InstallOnCloseSkipsWhileASetupRuns`. With this,
+    item 34 is **Done** but for its UI-thread point.
 
 35. **Install on close vs. an uninstall or a setup run by hand: what was done, and what nobody has seen yet (final
     review, 9fb8c9e).** Three guards now: (1) a main-window close with `WindowCloseReason.OSShutdown` counts as the
@@ -393,7 +412,7 @@
     a setup started by hand in the instant between the uninstaller's start and its `CreateMutex` (it waits on
     `Matinee.Setup` from then on). Not run on a machine: item 46 (d).
 
-46. **Batch fix residuals and manual checks (5c06bc3, 64e32b5, 1181f72).** Open.
+46. **Batch fix residuals and manual checks (5c06bc3, 64e32b5, 1181f72, e27ad8e).** Open: (b)–(e); (a) is mitigated.
     (a) A called-off Restart Manager request now clears `ClosingForSetup` (item 34), but Matinee closes at the first
     request (`SetupWantsClose` is raised on `WM_QUERYENDSESSION`, `src/Matinee.App/Platform/Windows/SessionSignals.cs`),
     and Avalonia's own window may already have started the lifetime's shutdown. If the cancel arrives after that and
@@ -403,6 +422,9 @@
     `CloseForSetupAsync` already stays open when the cancel comes during its flush. Fix idea: raise the close on the
     confirmed `WM_ENDSESSION` TRUE instead of the query (the documented Restart Manager order), or have
     `InstallOnClose` also skip while `Matinee.Setup` exists.
+    **Mitigated** in e27ad8e: `InstallOnClose` now skips while `Matinee.Setup` exists (item 34's review fix), so the
+    second setup no longer starts while the setup that asked runs. Left: a setup started by hand that has already
+    ended by the time Matinee exits (nothing to protect then), and moving the close to `WM_ENDSESSION` TRUE, not done.
     (b) Owner's manual checks: with a quiet download running on a slow source (`MATINEE_UPDATE_SOURCE`), Settings →
     About → Check for updates shows the banner downloading with progress; Cancel stops it and the banner says
     "available"; an all-users "Couldn't install" shows the shield on Retry.
@@ -413,3 +435,9 @@
     (expect "Matinee is being uninstalled…" and no install); an update that drops a file with a non-ASCII name in its
     own folder (e.g. `lib/é/x.dll` listed in the old `matinee-files.txt`) removes the file and the emptied folders, and
     leaves any folder you put a file in (item 23).
+    (e) Minor: the `stillWanted` gate (`src/Matinee.App/AppServices.cs:110-113`) means that if Restart Manager calls off
+    its request during the settings flush, Matinee stays open. For Restart to update the user then sees "The update
+    wasn't installed." with Restart to update again (once the setup ends), which is right if setup gave up but would
+    be wrong if setup goes on and replaces files under a running Matinee. Check on the machine with 16(d) and 22: during
+    Restart to update, have another app refuse Restart Manager's request and see what setup and Matinee do. Fix idea:
+    if setup goes on, close anyway once the request was seen (drop the gate for a setup this run started).
