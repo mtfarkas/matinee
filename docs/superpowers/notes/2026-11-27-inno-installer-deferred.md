@@ -1,6 +1,6 @@
 # Inno Setup installer: deferred items
 
-**Open:** 1, 2, 4, 5 (Task 3); 9, 10 (Task 5); 13 (Task 6); 15, 16 (Task 7); 17–30, 32 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; the UI-thread metered point of 34; 35, 37–40 (final review); 46 (batch fix: residuals and manual checks). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7), 41 and 43 (8dfbf7d), 11, 12 and 42 (5c06bc3), 8, 36 and 44 (64e32b5), 34 but its UI-thread point (64e32b5, review fix e27ad8e), 31 and 45 (1181f72). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
+**Open:** 2, 4 (Task 3); 9, 10 (Task 5); 13 (Task 6); 27, 28 (follow-ups: SignPath signing, winget); 30, 32 (review minors); the banner-test half of 33; the UI-thread metered point of 34; 38–40; 46(a) rest and 46(c). Done: the owner's manual Windows checks 1, 5, 15, 16, 17–26, 35, 37 and 46(b), (d), (e) (2026-11-27); 29 (first release runs); 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7), 41 and 43 (8dfbf7d), 11, 12 and 42 (5c06bc3), 8, 36 and 44 (64e32b5), 34 but its UI-thread point (64e32b5, review fix e27ad8e), 31 and 45 (1181f72). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
 
 1. **Owner's manual check: run the setup.** `artifacts/Matinee-0.11.1-win-x64-setup.exe` (72.5 MB) compiled cleanly
    with Inno Setup 7 on the dev machine (no ISCC warnings), but it hasn't been run. The user would notice any
@@ -8,6 +8,7 @@
    check, the stale-file deletion, the uninstall "Also remove your settings and sign-in?" prompt, `/RELAUNCH`, and how
    the small wizard image looks (light and dark). Fix idea: install fresh (only-me and all-users), upgrade over an
    older build, uninstall, and run `/VERYSILENT /RELAUNCH` once.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 2. **The setup exe is 32-bit.** Inno Setup 7 builds a 32-bit setup unless `SetupArchitecture=x64` is set
    (`build/installer/Matinee.iss`, `[Setup]`). It still installs in 64-bit mode (`ArchitecturesInstallIn64BitMode`),
@@ -29,6 +30,7 @@
    (BITMAPV5HEADER, straight alpha; fully transparent pixels are white). If Inno ignores the alpha, the corners show
    white, which only matters on a dark wizard. Fix idea: look at the wizard in dark mode during item 1; switch to PNGs
    (Inno 6.6+ accepts `.png` for `WizardSmallImageFile`) if the corners look wrong.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 6. **The banner still exits Matinee itself after starting setup.** `src/Matinee.App/Updates/UpdateBannerViewModel.cs:174`
    calls `_flushAndExit()` right after `StartSetup(staged, SetupMode.Restart)` (line 161). The spec wants Matinee to
@@ -121,6 +123,7 @@
     (item 16 (d)). The user would lose only a setting saved in the last
     instant before setup closed Matinee (see item 13). Fix idea: if item 16 shows the flush missed, flush settings
     synchronously in `ShutdownRequested` (or before `StartSetup`, item 13).
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 16. **Owner's manual checks for Task 7 (Windows).** Not run: launching Matinee or a setup was out of bounds. Check:
     (a) with the connection set to metered (Settings → Network → the connection → Metered connection), an offer shows
@@ -131,41 +134,52 @@
     ready doesn't start setup (this proves `SM_SHUTTINGDOWN` is set in time, item 15); (e) the same with the player open (the overlay window is watched too). The user would
     notice an update installing at sign-out, a crash on close, or Matinee not closing for setup. Fix idea: whatever
     the check shows; for (b) and (d) item 15 is the first suspect.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 17. **Manual (owner): uninstall the old custom-setup install first.** Settings → Apps → Matinee → Uninstall (the old
     `Matinee.Updater.exe` one). The new setup doesn't migrate it, and two installs would share the Start menu name and
     the settings folder. Expect: the old folder and shortcuts gone, settings kept if you say so.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 18. **Manual: fresh only-me install.** Run the setup on a machine without Matinee. Expect: the license page with only
     Next (no "I accept" radio), the default folder `%LOCALAPPDATA%\Programs\Matinee`, the desktop shortcut unticked,
     the Matinee icon on the setup exe, in the wizard and in Settings → Apps, and "Launch Matinee" opening the app.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 19. **Manual: all-users install.** Pick all users, folder `C:\Program Files\Matinee`. Expect: one UAC prompt, and
     Matinee launched unelevated (Task Manager → Details → Elevated column: No).
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 20. **Manual: a non-empty foreign folder is refused.** Pick a folder with someone else's files. Expect the message
     "Pick an empty folder." and no way past the page (see item 1).
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 21. **Manual: update an only-me install from a local source.** Set `MATINEE_UPDATE_SOURCE` to a folder with
     `release.json`, its `.sig` and the setup exe of a newer version, and start an older build. Expect: a background
     download, the banner "Matinee x is ready", **Restart to update** closing Matinee, setup's progress window, Matinee
     reopening on the new version. Then repeat and close Matinee instead: setup runs with no window and the next start
     is the new version.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 22. **Manual: all-users Restart to update.** Expect: a UAC prompt; decline once ("The update wasn't installed."), then
     accept once (Matinee reopens unelevated). Closing Matinee with an update ready installs nothing.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 23. **Manual: stale files are removed.** Put a file in one version's `matinee-files.txt` that the next version drops.
     Expect it gone after the update, and nothing else in the folder touched (a file you added stays).
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 24. **Manual: uninstall.** Only-me, with and without "remove your settings and sign-in" (`%LOCALAPPDATA%\Matinee` is
     gone or kept). An all-users uninstall doesn't ask.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 25. **Manual: sign out with an update ready.** Close Matinee through a Windows sign-out with an update downloaded.
     Expect no setup to run (items 15, 16(d)).
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 26. **Manual: metered Wi-Fi.** Settings → Network → the connection → Metered connection. Expect the banner to offer
     **Download** instead of downloading quietly (item 16(a)).
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 27. **Follow-up: sign the setup and uninstaller with SignPath once the repo is public.** Fill the two signing
     steps in `.github/workflows/release-please.yml` (off until the repository variable `SIGN_RELEASES` is `true`; they
@@ -178,6 +192,8 @@
     steps) was not checked with actionlint locally (no Docker); CI's `workflows` job lints it on the PR. The user would
     notice a red release run. Fix idea: confirm the first real release (or a `workflow_dispatch` run) installs Inno
     Setup 7 and uploads the setup exe.
+    **Done:** the first real release runs (v0.12.0, v0.12.1, 2026-11-27) installed Inno Setup 7.1.1, built the setup
+    and uploaded it with the zip; CI's `workflows` job lints the file.
 
 30. **Small gaps in the checks and tests (Tasks 1, 2).** `AMalformedInstallerIsRefused` has no `null` or empty-string
     rows (`tests/Matinee.Update.Tests/ManifestVerifierTests.cs:102`); `src/Matinee.Update/UpdateChecker.cs` has comment
@@ -286,6 +302,7 @@
     expect setup to close Matinee once and no second, very silent setup to start (`setup.log` in
     `%LOCALAPPDATA%\Matinee\updates\<version>\` stays absent). Fix idea if (b) fails: also count
     `ApplicationShutdown` when the app didn't call `Exit` itself.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 36. **The uninstaller's wait is per session, not per install.** `Matinee.Running` (`InstallerIdentity.RunningMutex`, held at `App.axaml.cs:53`;
     `Matinee.iss` `RunningMutex`) is held by every running Matinee, a portable copy too, so a portable copy left open
@@ -309,6 +326,7 @@
     doesn't, the old version can be left with a mix of new and old files. The user would see Matinee fail to start
     after a failed update. Fix idea: if confirmed, say so in the README's update section, or have the app offer the
     setup again ("Couldn't install") so a retry completes the copy.
+    **Done:** the owner ran this check on Windows and it passed (2026-11-27).
 
 38. **A newer offer on a metered connection replaces an older ready update.** The banner keeps an older staged
     update on show while a newer one downloads quietly (`UpdateBannerViewModel.Show`, `src/Matinee.App/Updates/
@@ -442,3 +460,4 @@
     be wrong if setup goes on and replaces files under a running Matinee. Check on the machine with 16(d) and 22: during
     Restart to update, have another app refuse Restart Manager's request and see what setup and Matinee do. Fix idea:
     if setup goes on, close anyway once the request was seen (drop the gate for a setup this run started).
+    **Owner's manual checks (b), (d) and (e) passed** on Windows (2026-11-27). (c) and the rest of (a) stay open as minors.
