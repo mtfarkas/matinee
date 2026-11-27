@@ -150,7 +150,7 @@ public sealed class UpdateService(
 
     /// <summary>Checks now. Callers that arrive while a check is running share its result (and its single <see cref="Offered"/>).</summary>
     public Task<CheckResult> CheckNowAsync(CancellationToken ct) =>
-        Share(_checks, "check", CheckAsync, ct);
+        Share(_checks, "check", (token, _) => CheckAsync(token), null, ct);
 
     /// <summary>
     /// The user's "Check for updates": checks as <see cref="CheckNowAsync"/> does, and offers an update it finds once
@@ -224,13 +224,13 @@ public sealed class UpdateService(
     /// <summary>
     /// Downloads the offer's setup exe to <c>&lt;data&gt;\updates\&lt;version&gt;\</c> and verifies it against the
     /// signed manifest; a setup already there that verifies is used as it is. Callers for the same version share one
-    /// download (only the first one's <paramref name="progress"/> is reported to); it is cancelled once every caller
-    /// has cancelled. Any failure deletes the partial setup and is thrown to every caller. While a setup holds this
+    /// download, and each one's <paramref name="progress"/> hears it (one that joins late hears the latest figure at
+    /// once); it is cancelled once every caller has cancelled. Any failure deletes the partial setup and is thrown to every caller. While a setup holds this
     /// install's <see cref="UpdateLock"/> nothing is touched: it throws <see cref="UpdateCheckException"/>
     /// (<see cref="Busy"/>). A portable copy isn't updated by setup: <see cref="UpdateCheckException"/> ("package").
     /// </summary>
     public Task<StagedUpdate> DownloadAsync(UpdateOffer offer, IProgress<double>? progress, CancellationToken ct) =>
-        Share(_downloads, offer.Version, token => StageAsync(offer, progress, token), ct);
+        Share(_downloads, offer.Version, (token, shared) => StageAsync(offer, shared, token), progress, ct);
 
     private async Task<StagedUpdate> StageAsync(UpdateOffer offer, IProgress<double>? progress, CancellationToken ct)
     {
@@ -369,14 +369,54 @@ public sealed class UpdateService(
         public required Task<T> Task { get; set; }
         public CancellationTokenSource Cancel { get; } = new();
         public int Waiters { get; set; }
+        public ProgressFan Progress { get; } = new();
+    }
+
+    /// <summary>Hands a shared download's progress to every caller waiting on it; one that joins late hears the latest figure at once.</summary>
+    private sealed class ProgressFan : IProgress<double>
+    {
+        private readonly Lock _gate = new();
+        private readonly List<IProgress<double>> _listeners = [];
+        private double? _last;
+
+        public void Add(IProgress<double> listener)
+        {
+            double? last;
+            lock (_gate)
+            {
+                _listeners.Add(listener);
+                last = _last;
+            }
+
+            if (last is { } value) listener.Report(value);
+        }
+
+        public void Remove(IProgress<double> listener)
+        {
+            lock (_gate) _listeners.Remove(listener);
+        }
+
+        public void Report(double value)
+        {
+            IProgress<double>[] listeners;
+            lock (_gate)
+            {
+                _last = value;
+                listeners = [.. _listeners];
+            }
+
+            foreach (var listener in listeners) listener.Report(value);
+        }
     }
 
     /// <summary>
     /// Runs <paramref name="work"/> once per key at a time; later callers join it. The work isn't tied to any one
-    /// caller's token: each caller stops waiting on its own, and the work is cancelled when no caller is left.
+    /// caller's token: each caller stops waiting on its own, and the work is cancelled when no caller is left. The work
+    /// reports progress to the flight, which passes it on to every caller's <paramref name="progress"/>.
     /// </summary>
     private async Task<T> Share<TKey, T>(Dictionary<TKey, Flight<T>> flights, TKey key,
-        Func<CancellationToken, Task<T>> work, CancellationToken ct) where TKey : notnull
+        Func<CancellationToken, IProgress<double>, Task<T>> work, IProgress<double>? progress, CancellationToken ct)
+        where TKey : notnull
     {
         Flight<T> flight = null!;
         while (true)
@@ -407,12 +447,14 @@ public sealed class UpdateService(
             }
         }
 
+        if (progress is not null) flight.Progress.Add(progress);
         try
         {
             return await flight.Task.WaitAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            if (progress is not null) flight.Progress.Remove(progress);
             lock (_gate)
             {
                 if (--flight.Waiters == 0) flight.Cancel.Cancel();
@@ -424,7 +466,7 @@ public sealed class UpdateService(
 
     // Called with the lock held: joins the running flight or starts one, and counts the caller as a waiter.
     private Flight<T> Join<TKey, T>(Dictionary<TKey, Flight<T>> flights, TKey key,
-        Func<CancellationToken, Task<T>> work) where TKey : notnull
+        Func<CancellationToken, IProgress<double>, Task<T>> work) where TKey : notnull
     {
         if (!flights.TryGetValue(key, out var flight))
         {
@@ -434,7 +476,7 @@ public sealed class UpdateService(
             {
                 try
                 {
-                    return await work(created.Cancel.Token).ConfigureAwait(false);
+                    return await work(created.Cancel.Token, created.Progress).ConfigureAwait(false);
                 }
                 finally
                 {

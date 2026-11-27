@@ -24,19 +24,21 @@ public sealed class UpdateBannerViewTests
         public Task<int>? TryStart(string setup, IReadOnlyList<string> args, string installFolder) => null;
     }
 
-    private static UpdateBannerViewModel Banner(BannerState state, int percent = 0, bool needsAdmin = false, bool setupExited = false)
+    private static UpdateBannerViewModel Banner(BannerState state, int percent = 0, bool needsAdmin = false, bool setupExited = false,
+        bool installFailed = false)
     {
         var temp = Path.GetTempPath();
         var service = new UpdateService(new UpdateChecker(new NoSource(), "-"), new NoSource(), new AppVersion(0, 6, 0), "win-x64",
             temp, temp, temp, new FakeInstallRecords(), new NoLauncher(), () => false, new FakeTimeProvider(), (_, _) => { });
         var banner = new UpdateBannerViewModel(service, () => false, _ => true);
-        banner.Preview(state, percent: percent, needsAdmin: needsAdmin, setupExited: setupExited);
+        banner.Preview(state, percent: percent, needsAdmin: needsAdmin, setupExited: setupExited, installFailed: installFailed);
         return banner;
     }
 
-    private static Window Show(BannerState state, int percent = 0, bool needsAdmin = false, bool setupExited = false)
+    private static Window Show(BannerState state, int percent = 0, bool needsAdmin = false, bool setupExited = false,
+        bool installFailed = false)
     {
-        var banner = Banner(state, percent, needsAdmin, setupExited);
+        var banner = Banner(state, percent, needsAdmin, setupExited, installFailed);
         var window = new Window { Width = 900, Height = 200, Content = new UpdateBanner { DataContext = banner } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
@@ -53,7 +55,8 @@ public sealed class UpdateBannerViewTests
 
     private static bool BarShown(Window window) => window.FindDescendantOfType<ProgressBar>()!.IsEffectivelyVisible;
 
-    private static bool ShieldShown(Window window) => Named<Avalonia.Controls.Shapes.Path>(window, "Shield").IsEffectivelyVisible;
+    private static bool ShieldShown(Window window, string name = "Shield") =>
+        Named<Avalonia.Controls.Shapes.Path>(window, name).IsEffectivelyVisible;
 
     [AvaloniaFact]
     public void AvailableShowsDownloadAndLater()
@@ -119,8 +122,32 @@ public sealed class UpdateBannerViewTests
 
         Assert.Equal("Couldn't download the update.", Message(window));
         Assert.Equal(["RetryButton", "LaterButton"], VisibleButtons(window));
-        Assert.Equal("Retry", Named<Button>(window, "RetryButton").Content);
+        var label = Named<Button>(window, "RetryButton").GetVisualDescendants().OfType<TextBlock>().Single();
+        Assert.Equal("Retry", label.Text);
+        Assert.False(ShieldShown(window, "RetryShield"));
         Assert.False(BarShown(window));
+        window.Close();
+    }
+
+    /// <summary>Retry after a failed install starts the setup again: on an all-users install that is a UAC prompt.</summary>
+    [AvaloniaFact]
+    public void RetryAfterAFailedInstallForAllUsersShowsTheShield()
+    {
+        var window = Show(BannerState.Failed, needsAdmin: true, installFailed: true);
+
+        Assert.Equal("Couldn't install Matinee 0.7.0.", Message(window));
+        Assert.Equal(["RetryButton", "LaterButton"], VisibleButtons(window));
+        Assert.True(ShieldShown(window, "RetryShield"));
+        window.Close();
+    }
+
+    /// <summary>Retry after a failed download only downloads again: no admin prompt, no shield.</summary>
+    [AvaloniaFact]
+    public void RetryAfterAFailedDownloadForAllUsersHasNoShield()
+    {
+        var window = Show(BannerState.Failed, needsAdmin: true);
+
+        Assert.False(ShieldShown(window, "RetryShield"));
         window.Close();
     }
 

@@ -327,6 +327,48 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.Equal(results[0], results[1]);
     }
 
+    /// <summary>A caller that joins a download already under way hears its progress too, starting with the latest figure.</summary>
+    [Fact]
+    public async Task ACallerThatJoinsADownloadHearsItsProgress()
+    {
+        var open = new TaskCompletionSource();
+        var source = new ReportingSource(Folder(), open.Task);
+        using var service = Create(source);
+        var offer = await Offer(service);
+        var heard = new List<double>();
+        var progress = new SyncProgress(value => { lock (heard) heard.Add(value); });
+
+        var first = service.DownloadAsync(offer, null, CancellationToken.None);
+        await source.Reported.Task.WaitAsync(Wait.DefaultTimeout);
+        var second = service.DownloadAsync(offer, progress, CancellationToken.None);
+        open.SetResult();
+        await Task.WhenAll(first, second);
+
+        lock (heard) Assert.Equal([0.5, 1.0], heard);
+    }
+
+    private sealed class SyncProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
+    /// <summary>Reports half way, waits for the gate, then reports the end.</summary>
+    private sealed class ReportingSource(IUpdateSource inner, Task gate) : IUpdateSource
+    {
+        public TaskCompletionSource Reported { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<byte[]> ReadAsync(string name, long maxBytes, CancellationToken ct) => inner.ReadAsync(name, maxBytes, ct);
+
+        public async Task DownloadAsync(string name, string destination, long expectedSize, IProgress<double>? progress, CancellationToken ct)
+        {
+            progress?.Report(0.5);
+            Reported.TrySetResult();
+            await gate;
+            await inner.DownloadAsync(name, destination, expectedSize, null, ct);
+            progress?.Report(1.0);
+        }
+    }
+
     private sealed class GateOnDownload(IUpdateSource inner, Task gate) : IUpdateSource
     {
         public Task<byte[]> ReadAsync(string name, long maxBytes, CancellationToken ct) =>

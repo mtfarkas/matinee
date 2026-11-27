@@ -10,6 +10,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
 {
     private static readonly AppVersion Current = new(0, 6, 0);
     private static readonly AppVersion Next = new(0, 7, 0);
+    private static readonly AppVersion Newer = new(0, 8, 0);
     private const string SetupName = "Matinee-0.7.0-win-x64-setup.exe";
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "matinee-banner-" + Guid.NewGuid().ToString("N"));
@@ -78,14 +79,25 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     private sealed class HeldSource(IUpdateSource inner, Task gate) : IUpdateSource
     {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public List<string> Downloads { get; } = [];
 
         public Task<byte[]> ReadAsync(string name, long maxBytes, CancellationToken ct) => inner.ReadAsync(name, maxBytes, ct);
 
         public async Task DownloadAsync(string name, string destination, long expectedSize, IProgress<double>? progress, CancellationToken ct)
         {
+            lock (Downloads) Downloads.Add(name);
             Started.TrySetResult();
             progress?.Report(0.42);
-            await gate.WaitAsync(ct);
+            try
+            {
+                await gate.WaitAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                Cancelled.TrySetResult();
+                throw;
+            }
             await inner.DownloadAsync(name, destination, expectedSize, progress, ct);
         }
     }
@@ -138,6 +150,17 @@ public sealed class UpdateBannerViewModelTests : IDisposable
             _opened.Add(uri);
             return true;
         }, _logged.Add);
+
+    /// <summary>A banner whose look for a staged setup waits until <paramref name="gate"/> is set.</summary>
+    private UpdateBannerViewModel HeldFindBanner(UpdateService service, ManualResetEventSlim gate, bool metered = false) =>
+        new(service, () => metered, _ => true, _logged.Add)
+        {
+            FindStaged = offer =>
+            {
+                Assert.True(gate.Wait(Wait.DefaultTimeout), "the test never let the find go on");
+                return service.FindStaged(offer);
+            },
+        };
 
     /// <summary>An offer as a check of the release folder makes it, for the given kind of install.</summary>
     private UpdateOffer Offer(InstallKind kind, AppVersion? version = null, string? sha = null)
@@ -343,6 +366,41 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         Assert.False(perUser.ShowsShield);
     }
 
+    /// <summary>Retry after a failed install starts setup again, which asks for admin rights on an all-users install.</summary>
+    [Fact]
+    public async Task RetryAfterAFailedAllUsersInstallShowsTheShield()
+    {
+        Stage(attempted: true);
+        var allUsers = Banner(Service().Service);
+        var perUser = Banner(Service().Service);
+
+        allUsers.Show(Offer(InstallKind.AllUsers));
+        perUser.Show(Offer(InstallKind.PerUser));
+        await StateOf(allUsers, BannerState.Failed);
+        await StateOf(perUser, BannerState.Failed);
+
+        Assert.True(allUsers.CanRetry);
+        Assert.True(allUsers.RetryShowsShield);
+        Assert.False(allUsers.ShowsShield);
+        Assert.False(perUser.RetryShowsShield);
+    }
+
+    /// <summary>Retry after a failed download only downloads again: no shield, also on an all-users install.</summary>
+    [Fact]
+    public async Task RetryAfterAFailedDownloadHasNoShield()
+    {
+        var (service, _) = Service(new BrokenSource(new FolderUpdateSource(_release)));
+        var banner = Banner(service, metered: true);
+        banner.Show(Offer(InstallKind.AllUsers));
+        await StateOf(banner, BannerState.Available);
+
+        await banner.DownloadCommand.ExecuteAsync(null);
+
+        Assert.Equal(BannerState.Failed, banner.State);
+        Assert.True(banner.CanRetry);
+        Assert.False(banner.RetryShowsShield);
+    }
+
     [Fact]
     public async Task RetryClearsTheAttemptFirst()
     {
@@ -407,6 +465,133 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         Assert.IsType<CheckResult.Available>(result);
         await ReadyOf(banner);
         Assert.Equal("Matinee 0.7.0 is ready.", banner.Text);
+    }
+
+    /// <summary>
+    /// "Check for updates" while the update downloads quietly shows that download, with its progress and Cancel; it is
+    /// still one download.
+    /// </summary>
+    [Fact]
+    public async Task CheckForUpdatesDuringAQuietDownloadShowsIt()
+    {
+        var gate = new TaskCompletionSource();
+        var source = new HeldSource(new FolderUpdateSource(_release), gate.Task);
+        var (service, _) = Service(source);
+        var banner = Banner(service);
+        await service.CheckNowAsync(CancellationToken.None);
+        await source.Started.Task.WaitAsync(Wait.DefaultTimeout);
+        Assert.Equal(BannerState.Hidden, banner.State);
+
+        await service.CheckForUserAsync(CancellationToken.None);
+
+        await StateOf(banner, BannerState.Downloading);
+        await Wait.Until(() => banner.Text == "Downloading Matinee 0.7.0… 42%", "the joined download's progress");
+        Assert.True(banner.IsDownloading);
+        Assert.True(banner.CancelCommand.CanExecute(null));
+        gate.SetResult();
+        await ReadyOf(banner);
+        Assert.Equal("Matinee 0.7.0 is ready.", banner.Text);
+        Assert.Equal([SetupName], source.Downloads);
+        Assert.Empty(_logged);
+    }
+
+    /// <summary>Cancel on a quiet download the user brought into view stops it: nothing is staged, and it doesn't come back as ready.</summary>
+    [Fact]
+    public async Task CancellingAJoinedQuietDownloadStopsIt()
+    {
+        var gate = new TaskCompletionSource();
+        var source = new HeldSource(new FolderUpdateSource(_release), gate.Task);
+        var (service, _) = Service(source);
+        var banner = Banner(service);
+        await service.CheckNowAsync(CancellationToken.None);
+        await source.Started.Task.WaitAsync(Wait.DefaultTimeout);
+        await service.CheckForUserAsync(CancellationToken.None);
+        await StateOf(banner, BannerState.Downloading);
+
+        banner.CancelCommand.Execute(null);
+
+        await StateOf(banner, BannerState.Available);
+        Assert.Equal("Matinee 0.7.0 is available.", banner.Text);
+        await source.Cancelled.Task.WaitAsync(Wait.DefaultTimeout); // the shared download itself stopped
+        // A new download of that version waits for the cancelled one to have cleared up, so this one is a second
+        // download, and the banner (which didn't ask for it) stays as it is.
+        gate.SetResult();
+        var again = await service.DownloadAsync(Offer(InstallKind.PerUser), null, CancellationToken.None);
+        Assert.Equal(StagedSetup, again.Setup);
+        Assert.Equal(2, source.Downloads.Count);
+        Assert.Equal(BannerState.Available, banner.State);
+        Assert.Empty(_logged);
+    }
+
+    /// <summary>
+    /// "Check for updates" while the banner hashes a staged setup isn't lost. Here the user said Later during the
+    /// hash (so what the hash found isn't shown), then asked: the manual offer is shown once the hash is done.
+    /// </summary>
+    [Fact]
+    public async Task CheckForUpdatesWhileTheStagedSetupIsLookedForIsShownAfterwards()
+    {
+        var (service, _) = Service();
+        using var gate = new ManualResetEventSlim(true);
+        var banner = HeldFindBanner(service, gate, metered: true);
+        banner.Show(Offer(InstallKind.PerUser));
+        await StateOf(banner, BannerState.Available);
+
+        gate.Reset();
+        banner.Show(Offer(InstallKind.PerUser, Newer));
+        banner.LaterCommand.Execute(null);
+        banner.Show(Offer(InstallKind.PerUser, Newer) with { Manual = true });
+        Assert.Equal(BannerState.Hidden, banner.State);
+        gate.Set();
+
+        await Wait.Until(() => banner.Text == "Matinee 0.8.0 is available.", "the manual offer to be shown");
+        Assert.Equal(BannerState.Available, banner.State);
+    }
+
+    /// <summary>An automatic offer that arrives during the hash is shown too, once the hash is done.</summary>
+    [Fact]
+    public async Task AnOfferThatArrivesWhileLookingIsShownAfterwards()
+    {
+        var (service, _) = Service();
+        using var gate = new ManualResetEventSlim(false);
+        var banner = HeldFindBanner(service, gate, metered: true);
+
+        banner.Show(Offer(InstallKind.PerUser));
+        banner.Show(Offer(InstallKind.PerUser, Newer));
+        gate.Set();
+
+        await Wait.Until(() => banner.Text == "Matinee 0.8.0 is available.", "the later offer to be shown");
+        Assert.Equal(BannerState.Available, banner.State);
+    }
+
+    /// <summary>
+    /// While a newer offer's staged setup is looked for, the banner keeps showing the older offer, and Download fetches
+    /// that one: the text and the download agree.
+    /// </summary>
+    [Fact]
+    public async Task WhileLookingTheTextAndDownloadStayOnTheShownOffer()
+    {
+        var download = new TaskCompletionSource();
+        var source = new HeldSource(new FolderUpdateSource(_release), download.Task);
+        var (service, _) = Service(source);
+        using var gate = new ManualResetEventSlim(true);
+        var banner = HeldFindBanner(service, gate, metered: true);
+        banner.Show(Offer(InstallKind.PerUser));
+        await StateOf(banner, BannerState.Available);
+
+        gate.Reset();
+        banner.Show(Offer(InstallKind.PerUser, Newer));
+        Assert.Equal("Matinee 0.7.0 is available.", banner.Text);
+        var downloading = banner.DownloadCommand.ExecuteAsync(null);
+        await Wait.Until(() => banner.Text == "Downloading Matinee 0.7.0… 42%", "the shown offer's download");
+        download.SetResult();
+        await downloading;
+        Assert.Equal([SetupName], source.Downloads);
+        Assert.Equal(BannerState.Ready, banner.State);
+        Assert.Equal("Matinee 0.7.0 is ready.", banner.Text);
+
+        // The find ends after the download: the newer offer is shown then (on a metered connection, item 38).
+        gate.Set();
+        await Wait.Until(() => banner.Text == "Matinee 0.8.0 is available.", "the newer offer to be shown");
     }
 
     [Fact]
@@ -545,8 +730,6 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         Assert.True(banner.LaterCommand.CanExecute(null));
         Assert.Empty(launcher.Launches);
     }
-
-    private static readonly AppVersion Newer = new(0, 8, 0);
 
     /// <summary>A newer release arrives while an older one is ready: Restart for the older one stays until the newer is staged.</summary>
     [Fact]

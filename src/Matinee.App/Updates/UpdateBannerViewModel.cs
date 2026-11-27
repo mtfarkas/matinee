@@ -42,6 +42,11 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
     private bool _allUsers;
     private bool _downloadingQuietly;
     private bool _finding;
+    // An offer that arrived while the staged setup was being looked for: shown once the find is over.
+    private UpdateOffer? _pending;
+    // The quiet download's, while it runs and the user hasn't taken it over. Never disposed: a download in the open
+    // that took it over may still cancel it after it ended (it has no timer, so nothing leaks).
+    private CancellationTokenSource? _quiet;
     private CancellationTokenSource? _download;
 
     public UpdateBannerViewModel(UpdateService service, Func<bool> isMetered, Func<Uri, bool> openBrowser,
@@ -51,19 +56,23 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         _isMetered = isMetered;
         _openBrowser = openBrowser;
         _log = log;
+        FindStaged = service.FindStaged;
         service.Offered += OnOffered;
     }
 
+    /// <summary>Looks for an offer's verified setup on disk (<see cref="UpdateService.FindStaged"/>); tests hold it to see the gap.</summary>
+    internal Func<UpdateOffer, StagedUpdate?> FindStaged { get; init; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsVisible), nameof(CanDownload), nameof(CanRestart), nameof(CanRetry),
-        nameof(IsDownloading), nameof(CanDismiss), nameof(ShowsShield))]
+        nameof(IsDownloading), nameof(CanDismiss), nameof(ShowsShield), nameof(RetryShowsShield))]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand), nameof(RestartCommand), nameof(RetryCommand),
         nameof(CancelCommand), nameof(LaterCommand))]
     public partial BannerState State { get; private set; }
 
     // Set before State, so a change of both notifies once; changing it alone (Failed to Failed) notifies too.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRestart), nameof(CanRetry), nameof(ShowsShield))]
+    [NotifyPropertyChangedFor(nameof(CanRestart), nameof(CanRetry), nameof(ShowsShield), nameof(RetryShowsShield))]
     [NotifyCanExecuteChangedFor(nameof(RestartCommand), nameof(RetryCommand))]
     private partial BannerFailure Failure { get; set; }
 
@@ -86,9 +95,15 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
     /// <summary>The UAC shield on "Restart to update" when the setup will ask for admin rights (an all-users install).</summary>
     public bool ShowsShield => _allUsers && CanRestart;
 
-    // A banner at work (looking for a staged setup, downloading, quietly or not, or with a setup running) isn't
-    // interrupted by another offer.
-    private bool AtWork => _downloadingQuietly || _finding || State is BannerState.Downloading or BannerState.Installing;
+    /// <summary>
+    /// The UAC shield on "Retry" when it starts the setup again (a failed install, not a failed download) on an
+    /// all-users install, where setup asks for admin rights.
+    /// </summary>
+    public bool RetryShowsShield => _allUsers && CanRetry && Failure == BannerFailure.Install;
+
+    // A banner at work (downloading, quietly or not, or with a setup running) isn't interrupted by another offer. One
+    // looking for a staged setup keeps the offer for when it is done (Show).
+    private bool AtWork => _downloadingQuietly || State is BannerState.Downloading or BannerState.Installing;
 
     // While it worked behind the scenes the user moved on: Later, a download in the open, or Restart to update. What
     // it found is not shown over that.
@@ -98,11 +113,20 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
 
     /// <summary>
     /// Shows an offer, unless one for this version is already shown, the user said "Later", or the banner is at work.
-    /// A manual offer brings a hidden banner back; one that is showing stays as it is. A setup already staged for an
-    /// older version (Ready, or Failed with Restart or Retry) stays on show until the newer one is staged.
+    /// A manual offer brings a hidden banner back; one that is showing stays as it is. A manual offer for the version
+    /// being downloaded quietly shows that download (Downloading, with Cancel). One that arrives while the staged setup
+    /// is looked for waits until that is done. A setup already staged for an older version (Ready, or Failed with
+    /// Restart or Retry) stays on show until the newer one is staged.
     /// </summary>
     internal void Show(UpdateOffer offer)
     {
+        if (_finding)
+        {
+            // The latest one counts; a manual one stays manual whatever came after it.
+            _pending = _pending is { Manual: true } && !offer.Manual ? offer with { Manual = true } : offer;
+            return;
+        }
+        if (offer.Manual && State == BannerState.Hidden && TakeOverQuietDownload(offer)) return;
         if (AtWork) return;
         if (offer.Manual && State == BannerState.Hidden)
         {
@@ -111,13 +135,9 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         }
         if (_dismissed || _shown == offer.Version) return;
         var keep = _staged is not null && State is BannerState.Ready or BannerState.Failed;
-        _shown = offer.Version;
-        _offer = offer;
-        if (!keep) _staged = null;
-        _allUsers = offer.Kind == InstallKind.AllUsers;
-        Progress = 0;
         if (offer.Kind == InstallKind.Portable)
         {
+            Take(offer, keep: false);
             ShowAvailable();
             return;
         }
@@ -125,56 +145,111 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         FindThenShowAsync(offer, keep).Forget();
     }
 
-    /// <summary>Looks for the offer's setup on disk (hashing some 70 MB, so off the UI thread), then shows it or gets it.</summary>
+    /// <summary>
+    /// The offer is the one on show from now on. Only once the banner has decided what to say about it, so the text
+    /// and what Download fetches never disagree; until then the one before stays.
+    /// </summary>
+    private void Take(UpdateOffer offer, bool keep)
+    {
+        _shown = offer.Version;
+        _offer = offer;
+        if (!keep) _staged = null;
+        _allUsers = offer.Kind == InstallKind.AllUsers;
+        Progress = 0;
+    }
+
+    /// <summary>
+    /// Looks for the offer's setup on disk (hashing some 70 MB, so off the UI thread), then shows it or gets it. An
+    /// offer that came meanwhile is shown afterwards.
+    /// </summary>
     private async Task FindThenShowAsync(UpdateOffer offer, bool keep)
     {
         _finding = true;
-        StagedUpdate? staged;
+        StagedUpdate? staged = null;
+        Exception? failure = null;
         try
         {
-            staged = await Task.Run(() => _service.FindStaged(offer));
+            staged = await Task.Run(() => FindStaged(offer));
         }
         catch (Exception e)
         {
-            // An offer whose setup can't be staged: Download says so in the open.
-            _log?.Invoke(e);
-            if (!Interrupted) ShowAvailable();
-            return;
+            failure = e;
         }
         finally
         {
             _finding = false;
         }
 
-        if (Interrupted) return;
-        if (staged is not null) ShowStaged(staged);
-        else if (_isMetered()) ShowAvailable();
-        else DownloadQuietlyAsync(offer, keep).Forget();
+        if (failure is not null) _log?.Invoke(failure);
+        if (!Interrupted)
+        {
+            Take(offer, keep);
+            // An offer whose setup can't be staged: Download says so in the open.
+            if (failure is not null) ShowAvailable();
+            else if (staged is not null) ShowStaged(staged);
+            else if (_isMetered()) ShowAvailable();
+            else DownloadQuietlyAsync(offer, keep).Forget();
+        }
+
+        if (_pending is { } next)
+        {
+            _pending = null;
+            Show(next);
+        }
     }
 
     /// <param name="keep">An older staged setup is on show: it stays there until this one is staged, also if this download fails.</param>
     private async Task DownloadQuietlyAsync(UpdateOffer offer, bool keep)
     {
+        var quiet = _quiet = new CancellationTokenSource();
         _downloadingQuietly = true;
         if (!keep) State = BannerState.Hidden;
         try
         {
-            var staged = await _service.DownloadAsync(offer, null, CancellationToken.None);
-            if (!Interrupted) ShowStaged(staged);
+            var staged = await _service.DownloadAsync(offer, null, quiet.Token);
+            if (StillQuiet(quiet) && !Interrupted) ShowStaged(staged);
+        }
+        catch (OperationCanceledException) when (quiet.IsCancellationRequested)
+        {
+            // Taken over by a download in the open, which the user cancelled: that one says so.
         }
         catch (UpdateCheckException busy) when (busy.Message == UpdateService.Busy)
         {
-            if (!Interrupted) ShowBusy();
+            if (StillQuiet(quiet) && !Interrupted) ShowBusy();
         }
         catch (Exception e)
         {
-            _log?.Invoke(e);
-            if (!keep && !Interrupted) ShowAvailable();
+            // Taken over: the download in the open reports the same failure.
+            if (StillQuiet(quiet))
+            {
+                _log?.Invoke(e);
+                if (!keep && !Interrupted) ShowAvailable();
+            }
         }
         finally
         {
-            _downloadingQuietly = false;
+            if (StillQuiet(quiet))
+            {
+                _quiet = null;
+                _downloadingQuietly = false;
+            }
         }
+    }
+
+    private bool StillQuiet(CancellationTokenSource quiet) => ReferenceEquals(_quiet, quiet);
+
+    /// <summary>
+    /// The user asked ("Check for updates") while the offer's setup downloads quietly: the banner shows that download,
+    /// joining it (one download, its progress shown); Cancel stops it.
+    /// </summary>
+    private bool TakeOverQuietDownload(UpdateOffer offer)
+    {
+        if (_quiet is not { } quiet || _offer is not { } current || current.Version != offer.Version) return false;
+        _quiet = null;
+        _downloadingQuietly = false;
+        _dismissed = false;
+        DownloadInTheOpenAsync(current, quiet).Forget();
+        return true;
     }
 
     private void ShowAvailable()
@@ -238,7 +313,8 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         return _offer is { } offer ? DownloadInTheOpenAsync(offer) : Task.CompletedTask;
     }
 
-    private async Task DownloadInTheOpenAsync(UpdateOffer offer)
+    /// <param name="joined">The quiet download this one took over: Cancel stops it too, or it would finish unseen.</param>
+    private async Task DownloadInTheOpenAsync(UpdateOffer offer, CancellationTokenSource? joined = null)
     {
         using var cts = _download = new CancellationTokenSource();
         try
@@ -249,6 +325,8 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
+            // Here, not from a registration on the token: this catch can run (and end the method) inside Cancel.
+            joined?.Cancel();
             ShowAvailable();
         }
         catch (UpdateCheckException busy) when (busy.Message == UpdateService.Busy)
@@ -327,18 +405,20 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
 
     /// <summary>Drives the banner into a state without a service round-trip (for rendering it in tests and screenshots).</summary>
     /// <param name="setupExited">For <see cref="BannerState.Failed"/>: the setup ended without installing (Restart), not a failed download (Retry).</param>
+    /// <param name="installFailed">For <see cref="BannerState.Failed"/>: a setup from an earlier run didn't install (Retry starts it again).</param>
     internal void Preview(BannerState state, string version = "0.7.0", int percent = 0, bool needsAdmin = false,
-        bool setupExited = false)
+        bool setupExited = false, bool installFailed = false)
     {
         Progress = percent / 100.0;
         _allUsers = needsAdmin;
-        Failure = setupExited ? BannerFailure.SetupExited : BannerFailure.Download;
+        Failure = setupExited ? BannerFailure.SetupExited : installFailed ? BannerFailure.Install : BannerFailure.Download;
         Text = state switch
         {
             BannerState.Downloading => $"Downloading Matinee {version}… {percent}%",
             BannerState.Ready => $"Matinee {version} is ready.",
             BannerState.Installing => $"Installing Matinee {version}…",
-            BannerState.Failed => setupExited ? "The update wasn't installed." : "Couldn't download the update.",
+            BannerState.Failed => setupExited ? "The update wasn't installed."
+                : installFailed ? $"Couldn't install Matinee {version}." : "Couldn't download the update.",
             BannerState.Blocked => "Matinee is already being updated.",
             _ => $"Matinee {version} is available.",
         };
