@@ -1,6 +1,6 @@
 # Inno Setup installer: deferred items
 
-**Open:** 1, 2, 4, 5 (Task 3); 8–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7); 17–32, 34 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; 35–40 (final review); 41 (**Important**, the owner decides whether to fix it before merge), 42, 43 (final re-review). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
+**Open:** 1, 2, 4, 5 (Task 3); 8–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7); 17–32, 34 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; 35–40 (final review); 42 (final re-review). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7), 41 and 43 (8dfbf7d). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
 
 1. **Owner's manual check: run the setup.** `artifacts/Matinee-0.11.1-win-x64-setup.exe` (72.5 MB) compiled cleanly
    with Inno Setup 7 on the dev machine (no ISCC warnings), but it hasn't been run. The user would notice any
@@ -215,18 +215,20 @@
     `UpdateService.InstallOnClose` (`src/Matinee.App/Updates/UpdateService.cs:346`) looks at the install again right
     before starting: the uninstaller must be there and HKCU's uninstall entry must still name this folder; (3) the
     uninstaller waits for a running Matinee (`InitializeUninstall`, `build/installer/Matinee.iss:233`, on the
-    `Matinee.Running` mutex the app holds, `App.axaml.cs:13,54`; not `AppMutex`, which would block Restart to update).
+    `Matinee.Running` mutex the app holds, `App.axaml.cs:53`; not `AppMutex`, which would block Restart to update).
     Unconfirmed: that Avalonia 12.1.6 actually closes the main window with `OSShutdown` on that path (it may use
     `ApplicationShutdown`, which a plain close through `desktop.Shutdown()` also uses, so it isn't counted). The user
     would notice a very silent setup starting while setup or the uninstaller closes Matinee. Manual checks (owner):
     (a) with an update downloaded quietly, uninstall from Settings → Apps while Matinee is open: expect the uninstaller
-    to ask for Matinee to be closed, and after the uninstall, nothing to reinstall when Matinee (started again from its
-    folder, if still there) closes; (b) with a quiet download done, run a newer setup by hand while Matinee is open:
+    to ask for Matinee to be closed; close Matinee at that prompt (a plain close) and expect no very silent setup to
+    start (no `setup.log` in `%LOCALAPPDATA%\Matinee\updates\<version>\`, item 41's fix); click OK and expect the
+    uninstall to finish with nothing reinstalled. Also cancel the prompt once: closing Matinee afterwards installs the
+    update as usual; (b) with a quiet download done, run a newer setup by hand while Matinee is open:
     expect setup to close Matinee once and no second, very silent setup to start (`setup.log` in
     `%LOCALAPPDATA%\Matinee\updates\<version>\` stays absent). Fix idea if (b) fails: also count
     `ApplicationShutdown` when the app didn't call `Exit` itself.
 
-36. **The uninstaller's wait is per session, not per install.** `Matinee.Running` (`App.axaml.cs:13`,
+36. **The uninstaller's wait is per session, not per install.** `Matinee.Running` (`InstallerIdentity.RunningMutex`, held at `App.axaml.cs:53`;
     `Matinee.iss` `RunningMutex`) is held by every running Matinee, a portable copy too, so a portable copy left open
     also makes the uninstaller ask; one running in another user's session isn't seen. The user would see "Close
     Matinee, then click OK" with only a zip copy open. Fix idea: name the mutex after the install folder (as
@@ -270,6 +272,16 @@
     (held for the uninstaller's life), and `InstallOnClose` returns false when `Mutex.TryOpenExisting` finds it.
     Backstop: `SetupMutex=` in `[Setup]`, with that name added to the uninstaller's `CheckForMutexes` loop, so an
     uninstall also waits for a running setup.
+    **Done** in 8dfbf7d (`fix(update): no install on close while the uninstaller runs`): `InitializeUninstall`
+    (`build/installer/Matinee.iss:241`) calls `CreateMutex(UninstallingMutex)` (`:244`) before its wait loop, so
+    `Matinee.Uninstalling` exists for the whole uninstall; `UpdateService.InstallOnClose`
+    (`src/Matinee.App/Updates/UpdateService.cs:349`) starts nothing while it exists (an injected `uninstalling`
+    check; `UpdateServiceFactory.Uninstalling`, `src/Matinee.App/Updates/UpdateServiceFactory.cs:41`, opens it and
+    counts an unopenable one as there). Test `InstallOnCloseSkipsWhileUninstalling`. Backstop: `SetupMutex=Matinee.Setup`
+    (`Matinee.iss:54`) and the uninstaller's loop waits on `RunningMutex + ',' + SetupMutexName`. Matinee never
+    creates `Matinee.Setup` and an upgrade never runs `InitializeUninstall`, so neither Restart to update nor install
+    on close is blocked; at most a second setup started while one runs would be refused, which `UpdateLock` already
+    prevents. Unseen on a real machine: item 35's manual check (a) covers it.
 
 42. **Banner: an offer is dropped while the staged setup is being looked for, and the text can lag the offer.**
     `src/Matinee.App/Updates/UpdateBannerViewModel.cs:91` (`AtWork` includes `_finding`) and `:113-115`. (a) An offer
@@ -287,3 +299,7 @@
     `InstallerTests` checks only the script's literal. If one of them is renamed, the uninstaller stops waiting for Matinee
     and nobody notices. Fix idea: move the name to `InstallerIdentity` (`src/Matinee.Update/InstallFolder.cs`), use it in
     `App`, and compare it with the script's constant in `InstallerTests`, as `TheAppKnowsTheScriptsAppGuid` does.
+    **Done** in 8dfbf7d: `InstallerIdentity.RunningMutex`, `UninstallingMutex` and `SetupMutex`
+    (`src/Matinee.Update/InstallFolder.cs:45,48,51`); `App` uses the first (`src/Matinee.App/App.axaml.cs:53`); the
+    test `InstallerTests.TheAppKnowsTheScriptsMutexNames` compares all three with the script's `[Code]` constants and
+    `SetupMutex=`.
