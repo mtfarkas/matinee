@@ -53,4 +53,37 @@ public sealed class SessionSignalTests
         Assert.True(watcher.SessionEnding);
         Assert.False(watcher.ClosingForSetup);
     }
+
+    [Fact]
+    public void ACancelledSessionEndIsForgotten()
+    {
+        var watcher = new SessionWatcher();
+
+        watcher.OnMessage(QueryEndSession, 0, Logoff);
+        watcher.OnMessage(EndSession, 0, Logoff); // another app refused: the session goes on
+
+        Assert.False(watcher.SessionEnding);
+    }
+
+    /// <summary>The lifetime's own TryShutdown (the last window closed) raises ShutdownRequested too: only one the
+    /// operating system started counts as the session ending.</summary>
+    [Fact]
+    public void OnlyAnOSShutdownRequestEndsTheSession()
+    {
+        var watcher = new SessionWatcher();
+
+        watcher.OnShutdownRequested(isOSShutdown: false);
+        Assert.False(watcher.SessionEnding);
+
+        watcher.OnShutdownRequested(isOSShutdown: true);
+        Assert.True(watcher.SessionEnding);
+        Assert.False(watcher.ClosingForSetup);
+    }
+
+    /// <summary>A test run is not a session end: a plain close must still install.</summary>
+    [WindowsFact]
+    public void TheSystemIsNotShuttingDownNow()
+    {
+        if (OperatingSystem.IsWindows()) Assert.False(SessionWatcher.IsSystemShuttingDown());
+    }
 }

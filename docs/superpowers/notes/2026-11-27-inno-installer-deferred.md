@@ -89,8 +89,14 @@
     lifetime shuts down (closes the windows) on its own. Which window Windows / Restart Manager asks first isn't known,
     so on setup's close request the app may already be shutting down before `SessionWatcher` raises `SetupWantsClose`
     (`src/Matinee.App/App.axaml.cs:75`), and `CloseForSetupAsync`'s settings flush (`src/Matinee.App/AppServices.cs:104`)
-    may not get to run. Install on close is safe either way: `ShutdownRequested` also counts as the session ending
-    (`App.axaml.cs:77-78`), so neither path installs on close. The user would lose only a setting saved in the last
+    may not get to run. Install on close is safe either way: a `ShutdownRequested` raised while Windows is ending the
+    session also counts as the session ending (`SessionWatcher.OnShutdownRequested`, `App.axaml.cs:77-81`), so neither
+    path installs on close. It counts only then, not on every request: the lifetime's own `TryShutdown` (the last
+    window closed) raises `ShutdownRequested` too. Avalonia's `ShutdownRequestedEventArgs.IsOSShutdown` would say which,
+    but it is internal in 12.1.6, so the check is `GetSystemMetrics(SM_SHUTTINGDOWN)` instead
+    (`SessionWatcher.IsSystemShuttingDown`), which Restart Manager's close for setup doesn't set. That it is already
+    nonzero when Avalonia's window gets `WM_QUERYENDSESSION` comes from the documentation; nobody has seen it yet
+    (item 16 (d)). The user would lose only a setting saved in the last
     instant before setup closed Matinee (see item 13). Fix idea: if item 16 shows the flush missed, flush settings
     synchronously in `ShutdownRequested` (or before `StartSetup`, item 13).
 
@@ -100,6 +106,6 @@
     (`src/Matinee.App/Platform/Windows/MeteredConnection.cs`); (b) Restart to update: setup's close request ends Matinee
     once, cleanly, with no second setup started on exit; (c) a plain close after a quiet download starts the very
     silent setup and the next start is the new version; (d) signing out of Windows (or shutting down) with an update
-    ready doesn't start setup; (e) the same with the player open (the overlay window is watched too). The user would
+    ready doesn't start setup (this proves `SM_SHUTTINGDOWN` is set in time, item 15); (e) the same with the player open (the overlay window is watched too). The user would
     notice an update installing at sign-out, a crash on close, or Matinee not closing for setup. Fix idea: whatever
     the check shows; for (b) and (d) item 15 is the first suspect.

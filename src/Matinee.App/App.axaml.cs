@@ -61,7 +61,8 @@ public partial class App : Application
     /// is a top-level window of its own) flushes settings and closes the app; on exit, the update downloaded this run is
     /// installed unless setup asked for the close or Windows is ending the session. Avalonia also answers a session end
     /// itself (its own window raises <c>ShutdownRequested</c>, then it shuts down), possibly before any of ours has seen
-    /// the message: that counts as the session ending too.
+    /// the message: an OS-started request counts as the session ending too (see
+    /// <see cref="Platform.Windows.SessionWatcher.OnShutdownRequested"/>).
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static void WatchTheSession(IClassicDesktopStyleApplicationLifetime desktop, AppServices services)
@@ -73,8 +74,10 @@ public partial class App : Application
             if (sender is Avalonia.Controls.Window window && OperatingSystem.IsWindows()) watcher.Attach(window);
         });
         watcher.SetupWantsClose += () => services.CloseForSetupAsync().Forget();
-        var platformShutdown = false;
-        desktop.ShutdownRequested += (_, _) => platformShutdown = true;
-        desktop.Exit += (_, _) => services.OnExit(watcher.SessionEnding || platformShutdown, watcher.ClosingForSetup);
+        desktop.ShutdownRequested += (_, _) =>
+        {
+            if (OperatingSystem.IsWindows()) watcher.OnShutdownRequested(Platform.Windows.SessionWatcher.IsSystemShuttingDown());
+        };
+        desktop.Exit += (_, _) => services.OnExit(watcher.SessionEnding, watcher.ClosingForSetup);
     }
 }

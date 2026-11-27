@@ -67,4 +67,10 @@ internal static partial class Win32
 
     [LibraryImport("kernel32.dll")]
     public static partial nint GetModuleHandleW(nint name);
+
+    /// <summary>SM_SHUTTINGDOWN: nonzero while the session is ending (shutdown, restart, sign-out).</summary>
+    public const int SM_SHUTTINGDOWN = 0x2000;
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetSystemMetrics(int index);
 }

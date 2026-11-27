@@ -44,10 +44,16 @@ public static class SessionSignals
 public sealed class SessionWatcher
 {
     private readonly ConditionalWeakTable<TopLevel, Win32Properties.CustomWndProcHookCallback> _hooks = [];
+    private const uint WM_ENDSESSION = 0x16;
     private int _setupRaised;
+    private bool _endQueried;
+    private bool _osShutdown;
 
-    /// <summary>Windows is shutting down, restarting or signing out (not a close for setup).</summary>
-    public bool SessionEnding { get; private set; }
+    /// <summary>
+    /// Windows is shutting down, restarting or signing out (not a close for setup): a window was asked and the end
+    /// wasn't cancelled, or the lifetime's <c>ShutdownRequested</c> came from the operating system.
+    /// </summary>
+    public bool SessionEnding => _endQueried || _osShutdown;
 
     /// <summary>Setup asked the app to close, so it can update it.</summary>
     public bool ClosingForSetup { get; private set; }
@@ -80,8 +86,27 @@ public sealed class SessionWatcher
                 if (Interlocked.Exchange(ref _setupRaised, 1) == 0) SetupWantsClose?.Invoke();
                 break;
             case SessionSignal.SessionEnding:
-                SessionEnding = true;
+                _endQueried = true;
+                break;
+            case SessionSignal.None when msg == WM_ENDSESSION && wParam == 0:
+                _endQueried = false; // the end was cancelled (another app refused): the session goes on
                 break;
         }
     }
+
+    /// <summary>
+    /// The lifetime's <c>ShutdownRequested</c>. Avalonia's own window answers <c>WM_QUERYENDSESSION</c> with it (and
+    /// then shuts down), maybe before any watched window sees the message; but the lifetime's own <c>TryShutdown</c>,
+    /// when the last window closes, raises it too. Only a request while the operating system is ending the session
+    /// (<see cref="IsSystemShuttingDown"/>) counts. Avalonia's <c>ShutdownRequestedEventArgs.IsOSShutdown</c> says the
+    /// same but is internal in 12.1.6.
+    /// </summary>
+    public void OnShutdownRequested(bool isOSShutdown)
+    {
+        if (isOSShutdown) _osShutdown = true;
+    }
+
+    /// <summary>Windows is ending the session (<c>SM_SHUTTINGDOWN</c>); not set by Restart Manager's close for setup.</summary>
+    [SupportedOSPlatform("windows")]
+    public static bool IsSystemShuttingDown() => Win32.GetSystemMetrics(Win32.SM_SHUTTINGDOWN) != 0;
 }
