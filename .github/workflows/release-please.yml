@@ -83,13 +83,14 @@ jobs:
         shell: bash
         run: dotnet run --project build/Matinee.Build -- publish --platform ${{ matrix.rid }}
 
-      # Placeholder. Authenticode for Matinee.exe and Matinee*.dll in artifacts/publish/Matinee/ goes here (SignPath),
+      # Placeholder, off until the repository variable SIGN_RELEASES is 'true' (a constant `if: false` fails actionlint).
+      # It fails if switched on before it's written. Authenticode for Matinee.exe and Matinee*.dll in artifacts/publish/Matinee/ goes here (SignPath),
       # before the zip is rebuilt from the signed folder. Signing here means re-running the zip step after it, so
       # publish must then be split into publish and zip (left for the signing work).
       - name: Sign app files
-        if: false
+        if: vars.SIGN_RELEASES == 'true'
         shell: bash
-        run: echo "not implemented"
+        run: echo "signing is not implemented yet" >&2; exit 1
 
       # Pinned and hash-checked: the installer runs on the runner and compiles what we ship.
       # MSYS_NO_PATHCONV: Git Bash would otherwise rewrite the installer's /VERYSILENT-style switches as paths.
@@ -113,9 +114,9 @@ jobs:
       # Placeholder. Sign the setup exe here (SignPath). This is also where a pre-signed uninstaller would be prepared
       # and passed to the installer build as SignedUninstallerDir.
       - name: Sign setup
-        if: false
+        if: vars.SIGN_RELEASES == 'true'
         shell: bash
-        run: echo "not implemented"
+        run: echo "signing is not implemented yet" >&2; exit 1
 
       - name: Upload package
         uses: actions/upload-artifact@v7

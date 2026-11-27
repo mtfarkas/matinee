@@ -167,8 +167,9 @@
 26. **Manual: metered Wi-Fi.** Settings → Network → the connection → Metered connection. Expect the banner to offer
     **Download** instead of downloading quietly (item 16(a)).
 
-27. **Follow-up: sign the setup and uninstaller with SignPath once the repo is public.** Fill the two `if: false`
-    steps in `.github/workflows/release-please.yml`, split `publish` so the zip is built from the signed folder, and
+27. **Follow-up: sign the setup and uninstaller with SignPath once the repo is public.** Fill the two signing
+    steps in `.github/workflows/release-please.yml` (off until the repository variable `SIGN_RELEASES` is `true`; they
+    fail on purpose if switched on before they're written), split `publish` so the zip is built from the signed folder, and
     prepare `SignedUninstallerDir` in `build/installer/Matinee.iss`. Until then SmartScreen warns on the setup.
 
 28. **Follow-up: a winget manifest** for the setup exe, once releases are signed. Not started.
