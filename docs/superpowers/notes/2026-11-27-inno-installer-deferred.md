@@ -1,6 +1,6 @@
 # Inno Setup installer: deferred items
 
-**Open:** 1, 2, 4, 5 (Task 3); 6–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7); 17–34 (Task 8: manual checks, follow-ups, review minors). Done: 3 (Task 5), 14 (Task 7). Item 6 predates Task 6's banner rewrite; check it against `UpdateBannerViewModel.cs` before acting on it. Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
+**Open:** 1, 2, 4, 5 (Task 3); 8–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7); 17–32, 34 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; 35–40 (final review). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
 
 1. **Owner's manual check: run the setup.** `artifacts/Matinee-0.11.1-win-x64-setup.exe` (72.5 MB) compiled cleanly
    with Inno Setup 7 on the dev machine (no ISCC warnings), but it hasn't been run. The user would notice any
@@ -36,12 +36,17 @@
    installed." if setup exits first. Until then the user sees Matinee vanish, then setup's progress, then the relaunch;
    a declined UAC leaves Matinee closed. Also the portable banner text is a stopgap (no Download button opening
    `UpdateSources.ReleasePage`). Planned: Task 6 rewrites the banner.
+   **Done** in 53d74a9 (`feat(update): background download, restart to update, and install failures in the banner`):
+   the banner stays open with "Installing Matinee x…" and says "The update wasn't installed." if setup ends first; a
+   portable copy's Download opens the release page.
 
 7. **The `/ALLUSERS` argument has no test.** `src/Matinee.App/Updates/UpdateService.cs:319` picks `/ALLUSERS` when
    `Kind == AllUsers`, but `UpdateServiceTests` only run a writable (per-user) install; making a folder unwritable on
    Windows needs an ACL. The user would notice an all-users update installing per-user (or failing). Fix idea: a
    `[WindowsFact]` that denies the test user write on a temp install folder with `DirectorySecurity`, or let the test
    pass the kind in.
+   **Done** in 9fb8c9e: the kind comes from `IInstallRecords` (item 33), which tests fake;
+   `StartSetupForAnAllUsersInstallAsksForAllUsers` checks `/ALLUSERS`.
 
 8. **`SetupLauncher` has no test.** `src/Matinee.App/Updates/SetupLauncher.cs:27` starts a real process; no test
    starts one (never run a real setup). A bug in the mutex hand-over or the `Exited` exit code would show as a second
@@ -169,6 +174,8 @@
     run names `args[0]` (`/Qp`) instead of the script (`build/Matinee.Build/Processes.cs:13,23`). The user would see a
     stale non-ASCII file stay, an empty folder left behind, or a confusing build error. Fix idea: read as UTF-8
     (convert the bytes if Inno has no UTF-8 loader), remove empty parents, reject `\` too, and name the last argument.
+    (Line numbers moved in 9fb8c9e: the lists are read in `FindStaleFiles`, `.iss:188,190`, the delete is
+    `DeleteStaleFiles`, `.iss:216`, and `IsSafeEntry` is at `.iss:170`.)
 
 32. **Download and cleanup races (Task 5).** `UpdateService.CleanUp` (`src/Matinee.App/Updates/UpdateService.cs:107`)
     may race a setup that is finishing (log noise only); two Matinee processes downloading the same version share one
@@ -183,6 +190,10 @@
     (`src/Matinee.Update/InstallFolder.cs:29`) decides all-users from "this user can't write the folder": an all-users
     install that is writable (UAC off, an elevated user, a loose ACL) is treated as per-user and gets
     `/CURRENTUSER`. Fix idea: add the tests; decide from the HKLM vs HKCU uninstall key `{AppId}_is1`.
+    **Install-kind half done** in 9fb8c9e: `InstallFolder.KindOf` (`src/Matinee.Update/InstallFolder.cs`) matches the
+    folder against the uninstall entry's `Inno Setup: App Path` (else `InstallLocation`) under HKLM (64-bit view; all
+    users) and HKCU (only me), portable when neither names it (`InnoInstallRecords`); the writability probe is gone.
+    The banner test gaps above are still open.
 
 34. **Session-end and metered details (Task 7).** `MeteredConnectionTests` asserts nothing beyond "doesn't crash"
     (`tests/Matinee.App.Tests/MeteredConnectionTests.cs:9`; rename it); `WindowOpenedEvent.AddClassHandler` is never
@@ -192,3 +203,54 @@
     Manager request leaves `ClosingForSetup` true (`SessionSignals.cs:59,85`), so a later plain close wouldn't install
     on close in either case. The SM_SHUTTINGDOWN timing is item 15/16(d). Fix idea: assert a boolean comes back,
     clear both flags when the end or the request is cancelled.
+
+35. **Install on close vs. an uninstall or a setup run by hand: what was done, and what nobody has seen yet (final
+    review, 9fb8c9e).** Three guards now: (1) a main-window close with `WindowCloseReason.OSShutdown` counts as the
+    session ending (`SessionWatcher.OnWindowClosing`, `src/Matinee.App/Platform/Windows/SessionSignals.cs:115`, wired in
+    `src/Matinee.App/App.axaml.cs:88`), for a Restart Manager close that reaches Avalonia's own window first; (2)
+    `UpdateService.InstallOnClose` (`src/Matinee.App/Updates/UpdateService.cs:346`) looks at the install again right
+    before starting: the uninstaller must be there and HKCU's uninstall entry must still name this folder; (3) the
+    uninstaller waits for a running Matinee (`InitializeUninstall`, `build/installer/Matinee.iss:233`, on the
+    `Matinee.Running` mutex the app holds, `App.axaml.cs:13,54`; not `AppMutex`, which would block Restart to update).
+    Unconfirmed: that Avalonia 12.1.6 actually closes the main window with `OSShutdown` on that path (it may use
+    `ApplicationShutdown`, which a plain close through `desktop.Shutdown()` also uses, so it isn't counted). The user
+    would notice a very silent setup starting while setup or the uninstaller closes Matinee. Manual checks (owner):
+    (a) with an update downloaded quietly, uninstall from Settings → Apps while Matinee is open: expect the uninstaller
+    to ask for Matinee to be closed, and after the uninstall, nothing to reinstall when Matinee (started again from its
+    folder, if still there) closes; (b) with a quiet download done, run a newer setup by hand while Matinee is open:
+    expect setup to close Matinee once and no second, very silent setup to start (`setup.log` in
+    `%LOCALAPPDATA%\Matinee\updates\<version>\` stays absent). Fix idea if (b) fails: also count
+    `ApplicationShutdown` when the app didn't call `Exit` itself.
+
+36. **The uninstaller's wait is per session, not per install.** `Matinee.Running` (`App.axaml.cs:13`,
+    `Matinee.iss` `RunningMutex`) is held by every running Matinee, a portable copy too, so a portable copy left open
+    also makes the uninstaller ask; one running in another user's session isn't seen. The user would see "Close
+    Matinee, then click OK" with only a zip copy open. Fix idea: name the mutex after the install folder (as
+    `UpdateLock.NameFor` does) once Inno's script can hash the path the same way, or hold it only when `Kind` isn't
+    portable.
+
+37. **Manual check: a failed update rolls back without losing files.** Stale files are now worked out before the copy
+    and deleted only at `ssPostInstall` (`build/installer/Matinee.iss`, `FindStaleFiles` / `DeleteStaleFiles`, lines
+    180-220), so a copy that fails no longer leaves the old version short of the files it listed. Check (owner): during
+    an update, keep one installed file open with a lock that Restart Manager can't close (e.g. a PowerShell
+    `[IO.File]::Open(path, 'Open', 'Read', 'None')`), cancel or let setup fail, and see what Inno's rollback leaves.
+    Inno may not restore files it had already overwritten before the failure (to be confirmed by this check); if it
+    doesn't, the old version can be left with a mix of new and old files. The user would see Matinee fail to start
+    after a failed update. Fix idea: if confirmed, say so in the README's update section, or have the app offer the
+    setup again ("Couldn't install") so a retry completes the copy.
+
+38. **A newer offer on a metered connection replaces an older ready update.** The banner keeps an older staged
+    update on show while a newer one downloads quietly (`UpdateBannerViewModel.Show`, `src/Matinee.App/Updates/
+    UpdateBannerViewModel.cs:113`), but on a metered connection nothing downloads quietly, so the newer offer shows
+    "available" with Download and the older one's Restart to update goes until the newer is downloaded. The user loses
+    a ready update in exchange for a newer one they must download. Fix idea: keep the older Ready state and add a
+    second line or button for the newer download.
+
+39. **Install on close still hashes the setup on the UI thread.** `UpdateService.InstallOnClose` calls `StartSetup`
+    (`UpdateService.cs:347`), which verifies the ~70 MB setup, from `AppServices.OnExit` (`src/Matinee.App/
+    AppServices.cs:115`) on the UI thread. The window is gone by then, so the user only sees the process linger a
+    moment longer. Fix idea: none needed; if it matters, verify once when the download finishes and keep the handle.
+
+40. **The install kind is read once.** `UpdateService.Kind` (`UpdateService.cs:74`) is read from the registry at
+    start; an install moved from only-me to all-users while Matinee runs keeps its old kind until restart (install on
+    close re-reads, item 35). The user would notice nothing in practice. Fix idea: none needed.
