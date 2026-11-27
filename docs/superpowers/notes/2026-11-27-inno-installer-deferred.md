@@ -1,6 +1,6 @@
 # Inno Setup installer: deferred items
 
-**Open:** 1, 2, 4, 5 (Task 3); 8–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7); 17–32, 34 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; 35–40 (final review); 42 (final re-review); 44, 45 (re-review of 8dfbf7d). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7), 41 and 43 (8dfbf7d). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
+**Open:** 1, 2, 4, 5 (Task 3); 9, 10 (Task 5); 13 (Task 6); 15, 16 (Task 7); 17–30, 32 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; the UI-thread metered point of 34; 35, 37–40 (final review); 46 (batch fix: residuals and manual checks). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7), 41 and 43 (8dfbf7d), 11, 12 and 42 (5c06bc3), 8, 34 (but its UI-thread point), 36 and 44 (64e32b5), 31 and 45 (1181f72). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
 
 1. **Owner's manual check: run the setup.** `artifacts/Matinee-0.11.1-win-x64-setup.exe` (72.5 MB) compiled cleanly
    with Inno Setup 7 on the dev machine (no ISCC warnings), but it hasn't been run. The user would notice any
@@ -53,6 +53,10 @@
    window starting a second setup, or a banner that never learns setup ended. Fix idea: a `[WindowsFact]` that starts
    a harmless exe (e.g. `cmd.exe /c exit 3`) as the "setup" and checks the exit code and that `UpdateLock.IsHeld` is
    true until it exits.
+   **Done** in 64e32b5: `tests/Matinee.App.Tests/SetupLauncherTests.cs` (`[WindowsFact]`s) start `cmd.exe` as the
+   setup (`ping -n 3 127.0.0.1 >nul & exit 3`, and a bare `exit 3`): exit code 3 comes back, `UpdateLock.IsHeld` is
+   true while it runs and false after, a second `TryStart` for the folder is refused meanwhile and goes ahead after,
+   and a missing exe returns null with the lock free.
 
 9. **The signed manifest and signature aren't kept beside the setup.** The spec ("The update flow (app)", step 1) says
    to keep them; the Task 5 brief's `StagedUpdate` has only the setup, and nothing reads them now
@@ -70,12 +74,25 @@
     (`ShowsShield`, `src/Matinee.App/Updates/UpdateBannerViewModel.cs:86`; the brief scoped it to Restart). The user
     gets a UAC prompt from a button that didn't warn of one. Fix idea: a `RetryShowsShield` (`_allUsers && CanRetry &&
     Failure == Install`) and a shield `Path` in `RetryButton` (`UpdateBanner.axaml`).
+    **Done** in 5c06bc3: `RetryShowsShield` (`src/Matinee.App/Updates/UpdateBannerViewModel.cs:102`), notified with
+    `State` and `Failure`; `RetryShield` in `RetryButton` (`src/Matinee.App/Updates/UpdateBanner.axaml:21`); `Preview`
+    takes `installFailed`. Tests `RetryAfterAFailedAllUsersInstallShowsTheShield`, `RetryAfterAFailedDownloadHasNoShield`
+    (view model) and `RetryAfterAFailedInstallForAllUsersShowsTheShield`, `RetryAfterAFailedDownloadForAllUsersHasNoShield`
+    (view).
 
 12. **A quiet download can't be seen or stopped, and swallows a manual check.** While the background download runs the
     banner is hidden and ignores offers (`AtWork`, `UpdateBannerViewModel.cs:89`), so Settings → About → Check for
     updates brings nothing up until the download ends (then "ready" shows). The user may see "an update is available"
     in About with no banner for a while on a slow link. Fix idea: on a manual offer during a quiet download, switch it
     to the visible `Downloading` state (join the same flight with a progress reporter).
+    **Done** in 5c06bc3: a manual offer for the version downloading quietly, with the banner hidden, takes the download
+    over (`TakeOverQuietDownload`, `UpdateBannerViewModel.cs:245`): Downloading, with progress and Cancel, joining the
+    same flight. `UpdateService` now hands a shared download's progress to every caller (`ProgressFan`,
+    `src/Matinee.App/Updates/UpdateService.cs:381`; a late joiner hears the latest figure at once). Cancel cancels the
+    quiet download's own token too, so the shared download stops (from the catch, not a token registration: the
+    catch can run inside `Cancel` and dispose a registration before it fires). Tests
+    `CheckForUpdatesDuringAQuietDownloadShowsIt`, `CancellingAJoinedQuietDownloadStopsIt`,
+    `UpdateServiceTests.ACallerThatJoinsADownloadHearsItsProgress`. Left: item 46 (c).
 
 13. **Restart to update doesn't flush settings before starting setup.** The spec ("The update flow (app)", step 4)
     says "flush settings, then start the setup"; the banner calls `StartSetup` directly (`InstallAsync`), and the
@@ -176,6 +193,15 @@
     (convert the bytes if Inno has no UTF-8 loader), remove empty parents, reject `\` too, and name the last argument.
     (Line numbers moved in 9fb8c9e: the lists are read in `FindStaleFiles`, `.iss:188,190`, the delete is
     `DeleteStaleFiles`, `.iss:216`, and `IsSafeEntry` is at `.iss:170`.)
+    **Done** in 1181f72 (`build/installer/Matinee.iss`): `LoadFileList` (`:197`) reads the bytes with
+    `LoadStringFromFile` and decodes them with `Utf8Decode`, whatever the code page (Inno 7's `LoadStringsFromFile`
+    is documented to accept UTF-8 without a BOM too, but how it tells that from ANSI isn't said; the explicit decode
+    leaves no doubt); `IsSafeEntry` (`:189`) refuses any `\`; `RemoveEmptyParents` (`:244`, called from
+    `DeleteStaleFiles`, `:259`) removes the folders a deleted (or already missing) stale file leaves empty, walking up
+    with `RemoveDir` only while the folder is under `{app}` and empty, never `{app}` itself; `Processes.Exec` takes a
+    `what` (`build/Matinee.Build/Processes.cs:17`), which the installer command sets to the script
+    (`build/Matinee.Build/Installer.cs:69`). Tests `InstallerTests.TheStaleFileStepReadsUtf8AndCleansUp`,
+    `AFailedToolRunNamesWhatItWasGiven`. ISCC 7.1.1 compiles with no warnings. Not run on a machine: item 46 (d).
 
 32. **Download and cleanup races (Task 5).** `UpdateService.CleanUp` (`src/Matinee.App/Updates/UpdateService.cs:107`)
     may race a setup that is finishing (log noise only); two Matinee processes downloading the same version share one
@@ -207,6 +233,19 @@
     `WindowCloseReason.OSShutdown` (`SessionSignals.cs:115`) stays set if that `Closing` is cancelled (the player is
     stopped first, or something refuses the close), so a later plain close wouldn't install on close. Same fix: clear
     it when the close or the end is cancelled (or set it only once the window has actually closed).
+    **Done** in 64e32b5, except the UI-thread point (`MeteredConnection.IsMetered` on the UI thread when an offer
+    arrives), which stays open (not in this batch; the call is a COM query, quick in practice). In
+    `src/Matinee.App/Platform/Windows/SessionSignals.cs`: a `WM_ENDSESSION` with `wParam` FALSE (`:99`) clears the
+    session-end flag, the lifetime's OS-shutdown flag and `ClosingForSetup`, and resets the once-per-request guard, so
+    a later request is raised again; a main-window close for the OS counts only once the window has closed
+    (`OnWindowClosing` remembers it, `:129`; `OnWindowClosed`, `:132`, wired at `src/Matinee.App/App.axaml.cs:100`),
+    and a cancel arriving after that close doesn't clear it (the app is going). `CloseForSetupAsync`
+    (`src/Matinee.App/AppServices.cs:107`) checks the request still stands after the settings flush before it exits.
+    The metered test is `AsksTheNetworkListManagerWithoutCrashingOnAnyThread` (it can't assert the machine's answer);
+    the class handler has a comment (`App.axaml.cs:92`). Tests `ACancelledSessionEndForgetsTheOSShutdownRequest`,
+    `ACancelledSetupCloseRequestIsForgotten`, `ACancelledWindowCloseForTheOSIsForgotten`,
+    `AWindowClosedForTheOSStaysCounted`, `UpdateServiceTests.ACloseForSetupThatWasCalledOffLeavesMatineeOpen`. Left:
+    item 46 (a).
 
 35. **Install on close vs. an uninstall or a setup run by hand: what was done, and what nobody has seen yet (final
     review, 9fb8c9e).** Three guards now: (1) a main-window close with `WindowCloseReason.OSShutdown` counts as the
@@ -234,6 +273,12 @@
     Matinee, then click OK" with only a zip copy open. Fix idea: name the mutex after the install folder (as
     `UpdateLock.NameFor` does) once Inno's script can hash the path the same way, or hold it only when `Kind` isn't
     portable.
+    **Done** in 64e32b5: `App` holds `Matinee.Running` only when `IsInstalled` (`src/Matinee.App/App.axaml.cs:54,75`):
+    `UpdateService.Kind`, or, where there is no update service (a build that isn't a release version),
+    `InstallFolder.KindOf` with the real install records. No conflict found: the mutex has no other reader than the
+    uninstaller, and an installed copy is exactly one whose uninstall entry names its folder. Still not seen: a copy
+    in another user's session (unchanged, rare), and an installed copy whose uninstall entry no longer names its
+    folder counts as portable and doesn't hold it (that uninstaller is then for some other folder).
 
 37. **Manual check: a failed update rolls back without losing files.** Stale files are now worked out before the copy
     and deleted only at `ssPostInstall` (`build/installer/Matinee.iss`, `FindStaleFiles` / `DeleteStaleFiles`, lines
@@ -295,6 +340,14 @@
     "Check for updates" that brings nothing back, or a brief mismatch between the text and what Download fetches. Fix
     idea: remember an offer that arrives while finding and show it when the find ends (a manual one always); update
     `Text` together with `_offer`, or keep `_offer` on the old one until the find decides.
+    **Done** in 5c06bc3: (a) `Show` keeps an offer that arrives while finding (`UpdateBannerViewModel.cs:123`; the latest
+    one, staying manual if a manual one came) and the find shows it once done (`:194`), through `Show` as usual, so a
+    manual one after Later brings the banner back; (b) `_offer`, `_shown`, the install kind and the progress change
+    together (`Take`, `:152`) only once the find decides, so until then the text, and what Download fetches, stay on the
+    offer on show. A find whose result is dropped (Later, a download in the open) leaves `_shown` as it was, so the
+    next check offers that version again. Tests `CheckForUpdatesWhileTheStagedSetupIsLookedForIsShownAfterwards`,
+    `AnOfferThatArrivesWhileLookingIsShownAfterwards`, `WhileLookingTheTextAndDownloadStayOnTheShownOffer` (the find is
+    held through the banner's `FindStaged` seam).
 
 43. **The running-Matinee mutex name isn't tied between the app and the script by a test.** `src/Matinee.App/App.axaml.cs:13`
     (`RunningMutexName = "Matinee.Running"`) and `build/installer/Matinee.iss` (`RunningMutex = 'Matinee.Running'`).
@@ -316,6 +369,14 @@
     see, rarely, Matinee reinstalled after an uninstall, or a half-removed folder. Fix idea: after starting an on-close
     setup, the launcher waits briefly (a second or two, capped) for `Matinee.Setup` to appear before Matinee exits.
     The app can't create that mutex itself, or setup would show its "currently running" prompt.
+    **Done** in 64e32b5: `UpdateService.InstallOnClose` hands the started setup to an injected `untilSetupRuns`
+    (`src/Matinee.App/Updates/UpdateService.cs:355`); the real one is `UpdateServiceFactory.WaitForSetupToTakeOver`
+    (`src/Matinee.App/Updates/UpdateServiceFactory.cs:50`), which polls (25 ms) until `Matinee.Setup` exists (only
+    opened, `MutexExists`, `:67`; never created), the setup has exited, or `SetupTakeOverLimit` (2 s, `:16`) has passed.
+    Only on close; Restart to update needs no wait (Matinee stays open until setup's Restart Manager closes it). Tests
+    `InstallOnCloseWaitsForTheSetupToTakeOver`, `TheWaitForSetupEndsOnceSetupHoldsItsMutex`,
+    `TheWaitForSetupEndsWhenTheSetupHasEnded`, `TheWaitForSetupIsCapped`. A setup slower than 2 s to create its mutex
+    still leaves the gap (rare; the uninstaller's prompt then has to be answered inside it).
 
 45. **Minor (pre-existing): a setup started by hand after the uninstaller is past its wait loop isn't stopped.**
     `build/installer/Matinee.iss:241` (`InitializeUninstall` only waits at the start) and `[Setup]` (no `AppMutex`, by
@@ -323,3 +384,32 @@
     run together. The user would see a half-installed or half-removed folder, and only if they did this themselves.
     Fix idea: setup's `InitializeSetup` refuses while `Matinee.Uninstalling` exists (`CheckForMutexes`), and says so
     unless it is silent.
+    **Done** in 1181f72: `InitializeSetup` (`build/installer/Matinee.iss:132`) checks `CheckForMutexes(UninstallingMutex)`
+    first, logs, shows "Matinee is being uninstalled. Run this setup again once that has finished." unless silent, and
+    returns False (setup exits non-zero). Restart to update and install on close are unaffected: only
+    `InitializeUninstall` creates that mutex (it lives as long as the uninstaller), and the app never creates it or
+    `Matinee.Setup` (test `InstallerTests.SetupRefusesWhileTheUninstallerRuns` checks the script and every
+    `new Mutex(` in `src/`). Install on close also already starts nothing while it exists (item 41). Still possible:
+    a setup started by hand in the instant between the uninstaller's start and its `CreateMutex` (it waits on
+    `Matinee.Setup` from then on). Not run on a machine: item 46 (d).
+
+46. **Batch fix residuals and manual checks (5c06bc3, 64e32b5, 1181f72).** Open.
+    (a) A called-off Restart Manager request now clears `ClosingForSetup` (item 34), but Matinee closes at the first
+    request (`SetupWantsClose` is raised on `WM_QUERYENDSESSION`, `src/Matinee.App/Platform/Windows/SessionSignals.cs`),
+    and Avalonia's own window may already have started the lifetime's shutdown. If the cancel arrives after that and
+    before the exit, the exit looks like a plain close and install on close may start its very silent setup while the
+    setup that asked is still running. The user would see, rarely, a second setup; that one meets the first one's
+    `Matinee.Setup` and, with `/SUPPRESSMSGBOXES`, takes the default answer to "Setup is currently running" (item 41).
+    `CloseForSetupAsync` already stays open when the cancel comes during its flush. Fix idea: raise the close on the
+    confirmed `WM_ENDSESSION` TRUE instead of the query (the documented Restart Manager order), or have
+    `InstallOnClose` also skip while `Matinee.Setup` exists.
+    (b) Owner's manual checks: with a quiet download running on a slow source (`MATINEE_UPDATE_SOURCE`), Settings →
+    About → Check for updates shows the banner downloading with progress; Cancel stops it and the banner says
+    "available"; an all-users "Couldn't install" shows the shield on Retry.
+    (c) A manual offer for a different version than the one downloading quietly (a release published mid-download) is
+    still dropped (`TakeOverQuietDownload` joins only the same version); the quiet download then shows "ready" for the
+    older one and the next check offers the newer. Fix idea: start the newer one in the open instead.
+    (d) Owner's manual checks for the script: run a setup by hand while the uninstaller's "Close Matinee" prompt is up
+    (expect "Matinee is being uninstalled…" and no install); an update that drops a file with a non-ASCII name in its
+    own folder (e.g. `lib/é/x.dll` listed in the old `matinee-files.txt`) removes the file and the emptied folders, and
+    leaves any folder you put a file in (item 23).
