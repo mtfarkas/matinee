@@ -80,7 +80,7 @@ public sealed class AppServices
         {
             // Created here (on the UI thread, which the banner captures); the first check only starts in StartUpdates.
             Root.Update = new UpdateBannerViewModel(Updates, () => Root.Player is not null, FlushAndExitAsync,
-                System.Environment.ProcessId, e => Log.Write("update", e));
+                e => Log.Write("update", e));
             Root.PlayerClosed += Root.Update.PlayerClosed;
         }
     }

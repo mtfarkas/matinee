@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.Versioning;
 using Matinee.Update;
@@ -28,6 +30,35 @@ public static class UpdateServiceFactory
         var source = UpdateSources.Resolve(Environment.GetEnvironmentVariable(SourceVariable), http);
         var tempPath = Path.GetTempPath();
         return new UpdateService(new UpdateChecker(source, TrustedKey.Pem), source, current, Platform,
-            AppContext.BaseDirectory, dataDirectory, tempPath, new UpdaterLauncher(tempPath), time, log);
+            AppContext.BaseDirectory, dataDirectory, tempPath, new SetupLauncher(), OtherInstancesRunning, time, log);
+    }
+
+    /// <summary>True when another Matinee.exe from this same file is running (another window of this install).</summary>
+    [SupportedOSPlatform("windows")]
+    private static bool OtherInstancesRunning()
+    {
+        var self = Environment.ProcessPath;
+        var processes = Process.GetProcessesByName("Matinee");
+        try
+        {
+            foreach (var process in processes)
+            {
+                if (process.Id == Environment.ProcessId) continue;
+                try
+                {
+                    if (string.Equals(process.MainModule?.FileName, self, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                catch (Exception e) when (e is Win32Exception or InvalidOperationException or NotSupportedException)
+                {
+                    // Gone already, or another user's (elevated) process we may not read: not one of ours to wait for.
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            foreach (var process in processes) process.Dispose();
+        }
     }
 }

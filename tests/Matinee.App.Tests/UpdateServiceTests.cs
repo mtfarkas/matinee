@@ -18,6 +18,7 @@ public sealed class UpdateServiceTests : IDisposable
     private readonly string _tempPath;
     private readonly string _pem;
     private readonly byte[] _package = Encoding.UTF8.GetBytes(new string('x', 5000));
+    private readonly byte[] _setup = Encoding.UTF8.GetBytes(new string('s', 3000));
     private readonly FakeTimeProvider _time = new();
     private readonly List<(string Category, Exception Error)> _logged = [];
 
@@ -29,9 +30,9 @@ public sealed class UpdateServiceTests : IDisposable
         _tempPath = Directory.CreateDirectory(Path.Combine(_root, "temp")).FullName;
 
         File.WriteAllText(Path.Combine(_install, "Matinee.exe"), "exe");
-        FileList.Build(_install, Current).Write(Path.Combine(_install, FileList.Name));
+        File.WriteAllText(Path.Combine(_install, InstallFolder.Uninstaller), "uninstaller");
 
-        _pem = WriteRelease(Convert.ToHexStringLower(SHA256.HashData(_package)));
+        _pem = WriteRelease();
     }
 
     public void Dispose()
@@ -39,13 +40,21 @@ public sealed class UpdateServiceTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
     }
 
-    /// <summary>Writes the package and a test-key-signed manifest naming <paramref name="sha"/>; returns the test key's public PEM.</summary>
-    private string WriteRelease(string sha)
+    private const string SetupName = "Matinee-0.7.0-win-x64-setup.exe";
+
+    /// <summary>
+    /// Writes the zip, the setup and a test-key-signed manifest naming them (the setup with <paramref name="setupSha"/>
+    /// and <paramref name="setupName"/> when given); returns the test key's public PEM.
+    /// </summary>
+    private string WriteRelease(string? setupSha = null, string setupName = SetupName)
     {
         File.WriteAllBytes(Path.Combine(_release, "Matinee-0.7.0-win-x64.zip"), _package);
+        File.WriteAllBytes(Path.Combine(_release, SetupName), _setup);
+        var zipSha = Convert.ToHexStringLower(SHA256.HashData(_package));
+        setupSha ??= Convert.ToHexStringLower(SHA256.HashData(_setup));
         var manifest = "{\"schema\":1,\"version\":\"0.7.0\",\"tag\":\"v0.7.0\",\"packages\":{\"win-x64\":"
-            + $"{{\"file\":\"Matinee-0.7.0-win-x64.zip\",\"size\":{_package.Length},\"sha256\":\"{sha}\","
-            + $"\"installer\":{{\"file\":\"Matinee-0.7.0-win-x64-setup.exe\",\"size\":1,\"sha256\":\"{sha}\"}}}}}}}}";
+            + $"{{\"file\":\"Matinee-0.7.0-win-x64.zip\",\"size\":{_package.Length},\"sha256\":\"{zipSha}\","
+            + $"\"installer\":{{\"file\":\"{setupName}\",\"size\":{_setup.Length},\"sha256\":\"{setupSha}\"}}}}}}}}";
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var json = Encoding.UTF8.GetBytes(manifest);
         File.WriteAllBytes(Path.Combine(_release, "release.json"), json);
@@ -88,20 +97,24 @@ public sealed class UpdateServiceTests : IDisposable
         }
     }
 
-    private sealed class FakeLauncher(bool result = true) : IUpdaterLauncher
+    /// <summary>Records each start; the setup "runs" until <see cref="Exit"/> completes (never, unless a test does it).</summary>
+    private sealed class FakeSetupLauncher(bool starts = true) : ISetupLauncher
     {
-        public List<(UpdaterArgs Args, string Install)> Launches { get; } = [];
+        public List<(string Setup, IReadOnlyList<string> Args, string Install)> Starts { get; } = [];
+        public TaskCompletionSource<int> Exit { get; } = new();
 
-        public bool TryLaunch(UpdaterArgs args, string installFolder)
+        public Task<int>? TryStart(string setup, IReadOnlyList<string> args, string installFolder)
         {
-            Launches.Add((args, installFolder));
-            return result;
+            Starts.Add((setup, args.ToList(), installFolder));
+            return starts ? Exit.Task : null;
         }
     }
 
-    private UpdateService Create(IUpdateSource source, string? install = null, FakeLauncher? launcher = null, string? pem = null) =>
+    private UpdateService Create(IUpdateSource source, string? install = null, FakeSetupLauncher? launcher = null,
+        string? pem = null, Func<bool>? otherInstancesRunning = null) =>
         new(new UpdateChecker(source, pem ?? _pem), source, Current, "win-x64", install ?? _install, _data, _tempPath,
-            launcher ?? new FakeLauncher(), _time, (category, error) => _logged.Add((category, error)));
+            launcher ?? new FakeSetupLauncher(), otherInstancesRunning ?? (() => false), _time,
+            (category, error) => _logged.Add((category, error)));
 
     private IUpdateSource Folder() => new FolderUpdateSource(_release);
 
@@ -114,6 +127,9 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     private string Staged => Path.Combine(_data, "updates", "0.7.0");
+    private string StagedSetup => Path.Combine(Staged, SetupName);
+    private string Marker => Path.Combine(Staged, "attempted");
+    private string SetupLog => Path.Combine(Staged, "setup.log");
 
     [Fact]
     public async Task StartChecksAfter10SecondsAndEvery24Hours()
@@ -162,25 +178,27 @@ public sealed class UpdateServiceTests : IDisposable
         var offer = await Offer(service);
 
         Assert.Equal(Next, offer.Version);
-        Assert.Equal(UpdateBlocker.None, offer.Blocker);
+        Assert.Equal(InstallKind.PerUser, offer.Kind);
         Assert.Equal(Next, offer.Check.Manifest.Version);
     }
 
     [Fact]
-    public async Task OfferCarriesTheBlocker()
+    public async Task OfferCarriesTheInstallKind()
     {
         var underTemp = Directory.CreateDirectory(Path.Combine(_tempPath, "unzipped", "Matinee")).FullName;
-        var shared = Directory.CreateDirectory(Path.Combine(_root, "apps", "Shared")).FullName;
+        File.WriteAllText(Path.Combine(underTemp, InstallFolder.Uninstaller), "u");
+        var unzipped = Directory.CreateDirectory(Path.Combine(_root, "apps", "Unzipped")).FullName;
 
-        async Task<UpdateBlocker> BlockerFor(string install)
+        async Task<InstallKind> KindFor(string install)
         {
             using var service = Create(Folder(), install);
-            return (await Offer(service)).Blocker;
+            Assert.Equal(service.Kind, (await Offer(service)).Kind);
+            return service.Kind;
         }
 
-        Assert.Equal(UpdateBlocker.RunningFromZip, await BlockerFor(underTemp));
-        Assert.Equal(UpdateBlocker.SharedFolder, await BlockerFor(shared));
-        Assert.Equal(UpdateBlocker.None, await BlockerFor(_install));
+        Assert.Equal(InstallKind.Portable, await KindFor(underTemp));
+        Assert.Equal(InstallKind.Portable, await KindFor(unzipped));
+        Assert.Equal(InstallKind.PerUser, await KindFor(_install));
     }
 
     [Fact]
@@ -202,20 +220,77 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task DownloadStagesAVerifiedPackageWithItsManifestAndSignature()
+    public async Task DownloadsTheInstallerNotTheZip()
     {
         using var service = Create(Folder());
         var offer = await Offer(service);
 
         var staged = await service.DownloadAsync(offer, null, CancellationToken.None);
 
-        Assert.Equal(Next, staged.Version);
-        Assert.Equal(Path.Combine(Staged, "Matinee-0.7.0-win-x64.zip"), staged.Package);
-        Assert.Equal(_package, File.ReadAllBytes(staged.Package));
-        Assert.Equal(File.ReadAllBytes(Path.Combine(_release, "release.json")), File.ReadAllBytes(staged.Manifest));
-        Assert.Equal(File.ReadAllBytes(Path.Combine(_release, "release.json.sig")), File.ReadAllBytes(staged.Signature));
-        Assert.Equal("release.json", Path.GetFileName(staged.Manifest));
-        Assert.Equal("release.json.sig", Path.GetFileName(staged.Signature));
+        Assert.Equal(new StagedUpdate(Next, StagedSetup, Attempted: false), staged);
+        Assert.Equal(_setup, File.ReadAllBytes(staged.Setup));
+        Assert.Equal([StagedSetup], Directory.GetFileSystemEntries(Staged));
+    }
+
+    [Fact]
+    public async Task AVerifiedStagedSetupIsNotFetchedAgain()
+    {
+        var source = new CountingSource(Folder());
+        using var service = Create(source);
+        var offer = await Offer(service);
+        await service.DownloadAsync(offer, null, CancellationToken.None);
+
+        var again = await service.DownloadAsync(offer, null, CancellationToken.None);
+
+        Assert.Equal(1, source.Downloads);
+        Assert.Equal(StagedSetup, again.Setup);
+    }
+
+    [Fact]
+    public async Task AStagedSetupWithTheWrongHashIsFetchedAgain()
+    {
+        var source = new CountingSource(Folder());
+        using var service = Create(source);
+        var offer = await Offer(service);
+        await service.DownloadAsync(offer, null, CancellationToken.None);
+        File.WriteAllBytes(StagedSetup, new byte[_setup.Length]);
+
+        var again = await service.DownloadAsync(offer, null, CancellationToken.None);
+
+        Assert.Equal(2, source.Downloads);
+        Assert.Equal(_setup, File.ReadAllBytes(again.Setup));
+    }
+
+    [Fact]
+    public async Task APortableCopyDoesNotDownload()
+    {
+        File.Delete(Path.Combine(_install, InstallFolder.Uninstaller));
+        var source = new CountingSource(Folder());
+        using var service = Create(source);
+        var offer = await Offer(service);
+
+        var error = await Assert.ThrowsAsync<UpdateCheckException>(() => service.DownloadAsync(offer, null, CancellationToken.None));
+
+        Assert.Equal("package", error.Message);
+        Assert.Equal(0, source.Downloads);
+        Assert.False(Directory.Exists(Staged));
+    }
+
+    [Theory]
+    [InlineData("../Matinee-setup.exe")]
+    [InlineData("sub/Matinee-setup.exe")]
+    public async Task AnInstallerNameThatIsNotABareFileNameIsRefused(string name)
+    {
+        var pem = WriteRelease(setupName: name);
+        var source = new CountingSource(Folder());
+        using var service = Create(source, pem: pem);
+        var offer = await Offer(service);
+        Assert.Equal(name, offer.Check.Package.Installer!.File);
+
+        var error = await Assert.ThrowsAsync<UpdateCheckException>(() => service.DownloadAsync(offer, null, CancellationToken.None));
+
+        Assert.Equal("package", error.Message);
+        Assert.Equal(0, source.Downloads);
     }
 
     [Fact]
@@ -268,32 +343,21 @@ public sealed class UpdateServiceTests : IDisposable
         var offer = await Offer(service);
         // What that updater is installing from: it must not be deleted or downloaded again under it.
         Directory.CreateDirectory(Staged);
-        File.WriteAllText(Path.Combine(Staged, "Matinee-0.7.0-win-x64.zip"), "in use");
+        File.WriteAllText(StagedSetup, "in use");
         using var updater = new LockHolder(_install);
 
         var error = await Assert.ThrowsAsync<UpdateCheckException>(() => service.DownloadAsync(offer, null, CancellationToken.None));
 
         Assert.Equal("busy", error.Message);
         Assert.Equal(0, source.Downloads);
-        Assert.Equal("in use", File.ReadAllText(Path.Combine(Staged, "Matinee-0.7.0-win-x64.zip")));
-    }
-
-    [Fact]
-    public void HandOffRefusesWhileAnUpdaterHoldsTheLock()
-    {
-        var launcher = new FakeLauncher();
-        using var service = Create(Folder(), launcher: launcher);
-        using var updater = new LockHolder(_install);
-
-        Assert.False(service.HandOff(new StagedUpdate(Next, "p.zip", "m.json", "m.sig"), 1));
-        Assert.Empty(launcher.Launches);
+        Assert.Equal("in use", File.ReadAllText(StagedSetup));
     }
 
     [Fact]
     public async Task TamperedPackageLeavesNoStagedFiles()
     {
-        // The signed manifest names a different hash than the package on disk has.
-        var pem = WriteRelease(new string('0', 64));
+        // The signed manifest names a different hash than the setup on disk has.
+        var pem = WriteRelease(setupSha: new string('0', 64));
         using var service = Create(Folder(), pem: pem);
         var offer = await Offer(service);
 
@@ -374,9 +438,7 @@ public sealed class UpdateServiceTests : IDisposable
         var staged = await service.DownloadAsync(offer, null, CancellationToken.None);
 
         Assert.Equal(2, source.Downloads);
-        Assert.Equal(_package, File.ReadAllBytes(staged.Package));
-        Assert.True(File.Exists(staged.Manifest));
-        Assert.True(File.Exists(staged.Signature));
+        Assert.Equal(_setup, File.ReadAllBytes(staged.Setup));
     }
 
     [Fact]
@@ -396,7 +458,7 @@ public sealed class UpdateServiceTests : IDisposable
         var staged = await b;
 
         Assert.Equal(1, source.Downloads);
-        Assert.Equal(_package, File.ReadAllBytes(staged.Package));
+        Assert.Equal(_setup, File.ReadAllBytes(staged.Setup));
     }
 
     [Fact]
@@ -455,25 +517,213 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.Equal("update", Assert.Single(_logged).Category);
     }
 
-    [Fact]
-    public void HandOffPassesTheInstallFolderAndPid()
+    private string[] RestartArgs(string scope) =>
+        ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", scope, "/LOG=" + SetupLog, "/RELAUNCH"];
+
+    private string[] OnCloseArgs =>
+        ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/CURRENTUSER", "/LOG=" + SetupLog];
+
+    /// <summary>The setup as an earlier run left it: downloaded and verified, with nothing of this run behind it.</summary>
+    private void StageDirectly()
     {
-        var launcher = new FakeLauncher();
-        using var service = Create(Folder(), launcher: launcher);
-
-        Assert.True(service.HandOff(new StagedUpdate(Next, "p.zip", "m.json", "m.sig"), 4242));
-
-        var (args, install) = Assert.Single(launcher.Launches);
-        Assert.Equal(_install, install);
-        Assert.Equal(new UpdaterArgs(UpdaterMode.Update, Install: _install, Package: "p.zip", Manifest: "m.json",
-            Signature: "m.sig", Pid: 4242), args);
+        Directory.CreateDirectory(Staged);
+        File.WriteAllBytes(StagedSetup, _setup);
     }
 
     [Fact]
-    public void HandOffReturnsFalseWhenTheLauncherDoes()
+    public async Task StartSetupPassesTheRestartArguments()
     {
-        using var service = Create(Folder(), launcher: new FakeLauncher(result: false));
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher);
+        var staged = await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
 
-        Assert.False(service.HandOff(new StagedUpdate(Next, "p.zip", "m.json", "m.sig"), 1));
+        var running = service.StartSetup(staged, SetupMode.Restart);
+
+        Assert.Same(launcher.Exit.Task, running);
+        var (setup, args, install) = Assert.Single(launcher.Starts);
+        Assert.Equal(StagedSetup, setup);
+        Assert.Equal(RestartArgs("/CURRENTUSER"), args);
+        Assert.Equal(_install, install);
+        Assert.True(File.Exists(Marker));
+    }
+
+    [Fact]
+    public async Task StartSetupRefusesASetupThatNoLongerMatches()
+    {
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher);
+        var staged = await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+        File.WriteAllBytes(StagedSetup, new byte[_setup.Length]);
+
+        Assert.Null(service.StartSetup(staged, SetupMode.Restart));
+
+        Assert.Empty(launcher.Starts);
+        Assert.False(File.Exists(Marker));
+    }
+
+    [Fact]
+    public void StartSetupNeedsThisRunsOffer()
+    {
+        StageDirectly();
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher);
+
+        Assert.Null(service.StartSetup(new StagedUpdate(Next, StagedSetup, Attempted: false), SetupMode.Restart));
+
+        Assert.Empty(launcher.Starts);
+        Assert.False(File.Exists(Marker));
+    }
+
+    [Fact]
+    public async Task AFailedLaunchLeavesNoMarker()
+    {
+        var launcher = new FakeSetupLauncher(starts: false);
+        using var service = Create(Folder(), launcher: launcher);
+        var staged = await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+        Assert.Null(service.StartSetup(staged, SetupMode.Restart));
+
+        Assert.Single(launcher.Starts);
+        Assert.False(File.Exists(Marker));
+    }
+
+    [Fact]
+    public async Task AnAttemptedSetupIsReportedAsAttempted()
+    {
+        using var service = Create(Folder());
+        var offer = await Offer(service);
+        await service.DownloadAsync(offer, null, CancellationToken.None);
+        Assert.False(service.FindStaged(offer)!.Attempted);
+
+        File.WriteAllText(Marker, "");
+
+        Assert.True(service.FindStaged(offer)!.Attempted);
+        Assert.True((await service.DownloadAsync(offer, null, CancellationToken.None)).Attempted);
+    }
+
+    [Fact]
+    public async Task FindStagedFindsOnlyAVerifiedSetup()
+    {
+        var source = new CountingSource(Folder());
+        using var service = Create(source);
+        var offer = await Offer(service);
+        Assert.Null(service.FindStaged(offer));
+
+        StageDirectly();
+        Assert.Equal(new StagedUpdate(Next, StagedSetup, Attempted: false), service.FindStaged(offer));
+
+        File.WriteAllBytes(StagedSetup, new byte[_setup.Length]);
+        Assert.Null(service.FindStaged(offer));
+        Assert.Equal(0, source.Downloads);
+    }
+
+    [Fact]
+    public async Task ClearAttemptRemovesTheMarker()
+    {
+        using var service = Create(Folder());
+        var staged = await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+        File.WriteAllText(Marker, "");
+
+        service.ClearAttempt(staged);
+
+        Assert.False(File.Exists(Marker));
+        Assert.True(File.Exists(StagedSetup));
+    }
+
+    [Fact]
+    public async Task InstallOnCloseNeedsThisRunsReadyUpdate()
+    {
+        StageDirectly();
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher);
+        var offer = await Offer(service);
+        Assert.NotNull(service.FindStaged(offer));
+
+        Assert.False(service.InstallOnClose());
+
+        Assert.Empty(launcher.Starts);
+        Assert.False(File.Exists(Marker));
+    }
+
+    [Fact]
+    public async Task InstallOnCloseStartsTheVerySilentSetup()
+    {
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher);
+        await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+        Assert.True(service.InstallOnClose());
+
+        var (setup, args, install) = Assert.Single(launcher.Starts);
+        Assert.Equal(StagedSetup, setup);
+        Assert.Equal(OnCloseArgs, args);
+        Assert.Equal(_install, install);
+        Assert.True(File.Exists(Marker));
+    }
+
+    [Fact]
+    public async Task InstallOnCloseSkipsAnAttemptedUpdate()
+    {
+        Directory.CreateDirectory(Staged);
+        File.WriteAllText(Marker, "");
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher);
+        var staged = await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+        Assert.True(staged.Attempted);
+
+        Assert.False(service.InstallOnClose());
+
+        Assert.Empty(launcher.Starts);
+    }
+
+    [Fact]
+    public async Task InstallOnCloseSkipsWhenAnotherWindowIsOpen()
+    {
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher, otherInstancesRunning: () => true);
+        await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+        Assert.False(service.InstallOnClose());
+
+        Assert.Empty(launcher.Starts);
+        Assert.False(File.Exists(Marker));
+    }
+
+    [Fact]
+    public async Task InstallOnCloseSkipsAfterRestartToUpdate()
+    {
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher);
+        var staged = await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+        Assert.NotNull(service.StartSetup(staged, SetupMode.Restart));
+        // The marker gone too: it is the setup this run already started that rules it out.
+        service.ClearAttempt(staged);
+
+        Assert.False(service.InstallOnClose());
+
+        Assert.Single(launcher.Starts);
+    }
+
+    [Fact]
+    public void CleanUpRemovesOnlyInstalledVersions()
+    {
+        var updates = Path.Combine(_data, "updates");
+        foreach (var name in new[] { "0.5.0", "0.6.0", "0.7.0", "junk" })
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(updates, name)).FullName, "x"), "x");
+        using var service = Create(Folder());
+
+        service.Start();
+
+        Assert.Equal(["0.7.0", "junk"], Directory.GetDirectories(updates).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
+    public void StartWithoutAnUpdatesFolderIsFine()
+    {
+        using var service = Create(Folder());
+
+        service.Start();
+
+        Assert.Empty(_logged);
     }
 }

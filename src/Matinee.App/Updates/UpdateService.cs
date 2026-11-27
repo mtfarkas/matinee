@@ -2,40 +2,34 @@ using Matinee.Update;
 
 namespace Matinee.App.Updates;
 
-/// <summary>Why an available update can't simply be installed from this copy of Matinee.</summary>
-public enum UpdateBlocker
-{
-    None,
-
-    /// <summary>The install folder isn't writable by this user; the updater has to ask for admin rights.</summary>
-    NeedsAdmin,
-
-    /// <summary>Matinee is running from a temp folder (an unextracted zip).</summary>
-    RunningFromZip,
-
-    /// <summary>Matinee's folder holds other things too (or is a pre-file-list install); swapping it would take them along.</summary>
-    SharedFolder,
-}
+/// <summary>
+/// An update the user can be offered: the signed check result and the kind of install it would be applied to.
+/// <see cref="Manual"/> when it answers the user's own "Check for updates".
+/// </summary>
+public sealed record UpdateOffer(AppVersion Version, InstallKind Kind, CheckResult.Available Check, bool Manual = false);
 
 /// <summary>
-/// An update the user can be offered: the signed check result and what, if anything, stops it being installed from
-/// here. <see cref="Manual"/> when it answers the user's own "Check for updates".
+/// A downloaded, verified setup exe. <see cref="Attempted"/> when a setup for this version was started before (its
+/// marker is beside it) and Matinee is still the older version: that setup didn't install.
 /// </summary>
-public sealed record UpdateOffer(AppVersion Version, UpdateBlocker Blocker, CheckResult.Available Check, bool Manual = false);
+public sealed record StagedUpdate(AppVersion Version, string Setup, bool Attempted);
 
-/// <summary>A downloaded, verified package with the signed manifest and signature that came with it, ready for the updater.</summary>
-public sealed record StagedUpdate(AppVersion Version, string Package, string Manifest, string Signature);
+/// <summary>How the setup runs: <see cref="Restart"/> shows its progress and relaunches Matinee; <see cref="OnClose"/> runs unseen as Matinee exits.</summary>
+public enum SetupMode { Restart, OnClose }
 
-/// <summary>Starts the updater exe for a staged update.</summary>
-public interface IUpdaterLauncher
+/// <summary>Starts a setup exe for this install.</summary>
+public interface ISetupLauncher
 {
-    /// <summary>False if another update is already running for this folder, or the updater couldn't be started.</summary>
-    bool TryLaunch(UpdaterArgs args, string installFolder);
+    /// <summary>
+    /// Null when it couldn't be started, or another setup holds this folder's <see cref="UpdateLock"/>. Otherwise the
+    /// task completes with the setup's exit code.
+    /// </summary>
+    Task<int>? TryStart(string setup, IReadOnlyList<string> args, string installFolder);
 }
 
 /// <summary>
 /// Checks for updates (10 s after <see cref="Start"/>, then every 24 h, or on demand), downloads and verifies the
-/// package, and hands it to the updater. A check or a download that is already running is joined, not repeated.
+/// setup exe, and starts it. A check or a download that is already running is joined, not repeated.
 /// </summary>
 public sealed class UpdateService(
     UpdateChecker checker,
@@ -45,33 +39,52 @@ public sealed class UpdateService(
     string installFolder,
     string dataDirectory,
     string tempPath,
-    IUpdaterLauncher launcher,
+    ISetupLauncher launcher,
+    Func<bool> otherInstancesRunning,
     TimeProvider time,
     Action<string, Exception> log) : IDisposable
 {
     public static readonly TimeSpan FirstCheckDelay = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
 
-    /// <summary>The <see cref="UpdateCheckException"/> message of a download refused because an updater is running for this install.</summary>
+    /// <summary>The <see cref="UpdateCheckException"/> message of a download refused because a setup is running for this install.</summary>
     public const string Busy = "busy";
 
     private const string LogCategory = "update";
 
+    /// <summary>Written beside the setup just before it is started; see <see cref="StagedUpdate.Attempted"/>.</summary>
+    private const string AttemptedMarker = "attempted";
+
+    private const string SetupLog = "setup.log";
+
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Flight<CheckResult>> _checks = [];
     private readonly Dictionary<AppVersion, Flight<StagedUpdate>> _downloads = [];
+    // What this run's offers said each version's setup must be: a staged file is only ever started against these.
+    private readonly Dictionary<AppVersion, ManifestPackage> _installers = [];
     private ITimer? _timer;
+    private StagedUpdate? _ready;
+    private bool _setupStarted;
+
+    /// <summary>What kind of install this is, worked out once: it decides whether and how an update can be applied.</summary>
+    public InstallKind Kind { get; } = InstallFolder.KindOf(installFolder, tempPath);
 
     /// <summary>Raised (on whatever thread ran the check) when a check finds an update, automatic or manual.</summary>
     public event Action<UpdateOffer>? Offered;
 
-    /// <summary>Begins the schedule: a check after <see cref="FirstCheckDelay"/>, then every <see cref="CheckInterval"/>. Failures are only logged.</summary>
+    /// <summary>
+    /// Clears out the downloads of versions already installed, then begins the schedule: a check after
+    /// <see cref="FirstCheckDelay"/>, then every <see cref="CheckInterval"/>. Failures are only logged.
+    /// </summary>
     public void Start()
     {
         lock (_gate)
         {
-            _timer ??= time.CreateTimer(_ => _ = CheckInBackgroundAsync(), null, FirstCheckDelay, CheckInterval);
+            if (_timer is not null) return;
+            _timer = time.CreateTimer(_ => _ = CheckInBackgroundAsync(), null, FirstCheckDelay, CheckInterval);
         }
+
+        CleanUp();
     }
 
     public void Dispose()
@@ -80,6 +93,39 @@ public sealed class UpdateService(
         {
             _timer?.Dispose();
             _timer = null;
+        }
+    }
+
+    private string UpdatesFolder => Path.Combine(dataDirectory, "updates");
+
+    private string FolderFor(AppVersion version) => Path.Combine(UpdatesFolder, version.ToString());
+
+    private string MarkerFor(AppVersion version) => Path.Combine(FolderFor(version), AttemptedMarker);
+
+    // A setup for this version or an older one has done its work (this is that version, or a newer one): its download
+    // can go. Anything else in the folder, a newer download or something that isn't a version, is left alone.
+    private void CleanUp()
+    {
+        try
+        {
+            if (!Directory.Exists(UpdatesFolder)) return;
+            foreach (var folder in Directory.EnumerateDirectories(UpdatesFolder))
+            {
+                if (!AppVersion.TryParse(Path.GetFileName(folder), out var version) || version.CompareTo(current) > 0)
+                    continue;
+                try
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    log(LogCategory, e);
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log(LogCategory, e);
         }
     }
 
@@ -109,7 +155,7 @@ public sealed class UpdateService(
     {
         var result = await CheckNowAsync(ct).ConfigureAwait(false);
         if (result is CheckResult.Available available)
-            Raise(new UpdateOffer(available.Manifest.Version, ComputeBlocker(), available, Manual: true));
+            Raise(new UpdateOffer(available.Manifest.Version, Kind, available, Manual: true));
         return result;
     }
 
@@ -117,7 +163,7 @@ public sealed class UpdateService(
     {
         var result = await checker.CheckAsync(current, platform, ct).ConfigureAwait(false);
         if (result is CheckResult.Available available)
-            Raise(new UpdateOffer(available.Manifest.Version, ComputeBlocker(), available));
+            Raise(new UpdateOffer(available.Manifest.Version, Kind, available));
         return result;
     }
 
@@ -132,69 +178,181 @@ public sealed class UpdateService(
         }
     }
 
-    private UpdateBlocker ComputeBlocker()
+    /// <summary>
+    /// The offer's setup exe and where it is staged. Remembers the setup as this run's for its version, which is what
+    /// <see cref="StartSetup"/> checks against. Throws <see cref="UpdateCheckException"/> ("package") when there is no
+    /// setup or its name isn't a bare file name.
+    /// </summary>
+    private (ManifestPackage Installer, string Path) Locate(UpdateOffer offer)
     {
-        if (InstallFolder.IsUnderTemp(installFolder, tempPath)) return UpdateBlocker.RunningFromZip;
-        if (InstallFolder.Inspect(installFolder) != FolderKind.Matinee) return UpdateBlocker.SharedFolder;
-        if (!InstallFolder.IsWritable(installFolder)) return UpdateBlocker.NeedsAdmin;
-        return UpdateBlocker.None;
+        // The manifest is signed, but the name still ends up in a path: it must be a file name and nothing more.
+        if (offer.Check.Package.Installer is not { } installer
+            || installer.File.Length == 0 || Path.GetFileName(installer.File) != installer.File)
+            throw new UpdateCheckException("package");
+        lock (_gate) _installers[offer.Version] = installer;
+        return (installer, Path.Combine(FolderFor(offer.Version), installer.File));
+    }
+
+    private static bool Verifies(string path, ManifestPackage expected)
+    {
+        try
+        {
+            PackageCheck.Verify(path, expected);
+            return true;
+        }
+        catch (UpdateCheckException)
+        {
+            return false;
+        }
+    }
+
+    private StagedUpdate Staged(AppVersion version, string setup) => new(version, setup, File.Exists(MarkerFor(version)));
+
+    /// <summary>The verified setup already staged for <paramref name="offer"/>, or null. Downloads nothing.</summary>
+    public StagedUpdate? FindStaged(UpdateOffer offer)
+    {
+        if (Kind == InstallKind.Portable) return null;
+        var (installer, path) = Locate(offer);
+        return Verifies(path, installer) ? Staged(offer.Version, path) : null;
     }
 
     /// <summary>
-    /// Downloads the offer's package to <c>&lt;data&gt;\updates\&lt;version&gt;\</c>, verifies it against the signed
-    /// manifest and writes the manifest and signature beside it. Callers for the same version share one download
-    /// (only the first one's <paramref name="progress"/> is reported to); it is cancelled once every caller has
-    /// cancelled. Any failure deletes the folder and is thrown to every caller. While an updater holds this install's
-    /// <see cref="UpdateLock"/> nothing is touched: it throws <see cref="UpdateCheckException"/> (<see cref="Busy"/>).
+    /// Downloads the offer's setup exe to <c>&lt;data&gt;\updates\&lt;version&gt;\</c> and verifies it against the
+    /// signed manifest; a setup already there that verifies is used as it is. Callers for the same version share one
+    /// download (only the first one's <paramref name="progress"/> is reported to); it is cancelled once every caller
+    /// has cancelled. Any failure deletes the partial setup and is thrown to every caller. While a setup holds this
+    /// install's <see cref="UpdateLock"/> nothing is touched: it throws <see cref="UpdateCheckException"/>
+    /// (<see cref="Busy"/>). A portable copy isn't updated by setup: <see cref="UpdateCheckException"/> ("package").
     /// </summary>
     public Task<StagedUpdate> DownloadAsync(UpdateOffer offer, IProgress<double>? progress, CancellationToken ct) =>
         Share(_downloads, offer.Version, token => StageAsync(offer, progress, token), ct);
 
     private async Task<StagedUpdate> StageAsync(UpdateOffer offer, IProgress<double>? progress, CancellationToken ct)
     {
-        var package = offer.Check.Package;
-        var folder = Path.Combine(dataDirectory, "updates", offer.Version.ToString());
-        // An updater for this install may be installing from that very folder: leave it alone.
+        if (Kind == InstallKind.Portable) throw new UpdateCheckException("package");
+        var (installer, setup) = Locate(offer);
+        // A setup for this install may be running from that very file: leave it alone.
         if (UpdateLock.IsHeld(installFolder)) throw new UpdateCheckException(Busy);
+
+        if (!Verifies(setup, installer))
+        {
+            try
+            {
+                // A file that doesn't match is replaced; the marker and log of an earlier attempt stay.
+                Directory.CreateDirectory(FolderFor(offer.Version));
+                File.Delete(setup);
+                await source.DownloadAsync(installer.File, setup, installer.Size, progress, ct).ConfigureAwait(false);
+                PackageCheck.Verify(setup, installer);
+            }
+            catch
+            {
+                RemoveFailedDownload(setup);
+                throw;
+            }
+        }
+
+        var staged = Staged(offer.Version, setup);
+        lock (_gate) _ready = staged;
+        return staged;
+    }
+
+    private static void RemoveFailedDownload(string setup)
+    {
         try
         {
-            // The manifest is signed, but the name still ends up in a path: it must be a file name and nothing more.
-            if (package.File.Length == 0 || Path.GetFileName(package.File) != package.File)
-                throw new UpdateCheckException("package");
-
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-            Directory.CreateDirectory(folder);
-
-            var zip = Path.Combine(folder, package.File);
-            await source.DownloadAsync(package.File, zip, package.Size, progress, ct).ConfigureAwait(false);
-            PackageCheck.Verify(zip, package);
-
-            var manifest = Path.Combine(folder, UpdateChecker.ManifestName);
-            var signature = Path.Combine(folder, UpdateChecker.SignatureName);
-            await File.WriteAllBytesAsync(manifest, offer.Check.ManifestBytes, ct).ConfigureAwait(false);
-            await File.WriteAllBytesAsync(signature, offer.Check.Signature, ct).ConfigureAwait(false);
-            return new StagedUpdate(offer.Version, zip, manifest, signature);
+            File.Delete(setup);
+            File.Delete(setup + ".part");
+            var folder = Path.GetDirectoryName(setup)!;
+            if (InstallFolder.IsEmptyOrMissing(folder)) Directory.Delete(folder);
         }
-        catch
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            try { Directory.Delete(folder, recursive: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            throw;
         }
     }
 
-    /// <summary>True while an updater holds this install's <see cref="UpdateLock"/> (from this window or another).</summary>
+    /// <summary>True while a setup holds this install's <see cref="UpdateLock"/> (started from this window or another).</summary>
     public bool IsUpdating => UpdateLock.IsHeld(installFolder);
 
     /// <summary>
-    /// Starts the updater for a staged update. False if it couldn't be started, or an updater is already running for
-    /// this install; the app then keeps running.
+    /// Starts the staged setup: checks it once more against this run's offer (and keeps it open, so it can't be
+    /// swapped, until the process has started), writes the attempted marker, and starts it. Null, with no marker left,
+    /// when it doesn't verify, this run has no offer for it, or it couldn't be started (another setup is running for
+    /// this install, say). The task completes with the setup's exit code.
     /// </summary>
-    public bool HandOff(StagedUpdate staged, int pid) =>
-        !UpdateLock.IsHeld(installFolder) && launcher.TryLaunch(
-            new UpdaterArgs(UpdaterMode.Update, Install: installFolder, Package: staged.Package,
-                Manifest: staged.Manifest, Signature: staged.Signature, Pid: pid),
-            installFolder);
+    public Task<int>? StartSetup(StagedUpdate staged, SetupMode mode)
+    {
+        if (Kind == InstallKind.Portable) return null;
+        ManifestPackage? installer;
+        lock (_gate) _installers.TryGetValue(staged.Version, out installer);
+        if (installer is null) return null;
+
+        var setup = Path.Combine(FolderFor(staged.Version), installer.File);
+        var marker = MarkerFor(staged.Version);
+        try
+        {
+            using var verified = PackageCheck.OpenVerified(setup, installer);
+            File.WriteAllBytes(marker, []);
+            var running = launcher.TryStart(setup, ArgumentsFor(mode, staged.Version), installFolder);
+            if (running is null)
+            {
+                File.Delete(marker);
+                return null;
+            }
+
+            lock (_gate) _setupStarted = true;
+            return running;
+        }
+        catch (Exception e) when (e is UpdateCheckException or IOException or UnauthorizedAccessException)
+        {
+            log(LogCategory, e);
+            try { File.Delete(marker); }
+            catch (Exception again) when (again is IOException or UnauthorizedAccessException) { }
+            return null;
+        }
+    }
+
+    private List<string> ArgumentsFor(SetupMode mode, AppVersion version)
+    {
+        var logFile = "/LOG=" + Path.Combine(FolderFor(version), SetupLog);
+        return mode == SetupMode.Restart
+            ? ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS",
+                Kind == InstallKind.AllUsers ? "/ALLUSERS" : "/CURRENTUSER", logFile, "/RELAUNCH"]
+            // Only ever for a per-user install (InstallOnClose), so never an admin prompt after the window has gone.
+            : ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/CURRENTUSER", logFile];
+    }
+
+    /// <summary>
+    /// Matinee is closing: starts the update downloaded this run, unseen, and returns true; false (nothing started)
+    /// unless this is a per-user install, the setup hasn't been tried before, no other Matinee window from this folder
+    /// is open, and no setup was started this run already.
+    /// </summary>
+    public bool InstallOnClose()
+    {
+        StagedUpdate? ready;
+        lock (_gate)
+        {
+            if (_setupStarted) return false;
+            ready = _ready;
+        }
+
+        if (ready is null || Kind != InstallKind.PerUser || ready.Attempted || File.Exists(MarkerFor(ready.Version)))
+            return false;
+        if (otherInstancesRunning()) return false;
+        return StartSetup(ready, SetupMode.OnClose) is not null;
+    }
+
+    /// <summary>Forgets that a setup for this version was tried, so it can be started again (Retry).</summary>
+    public void ClearAttempt(StagedUpdate staged)
+    {
+        try
+        {
+            File.Delete(MarkerFor(staged.Version));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log(LogCategory, e);
+        }
+    }
 
     private sealed class Flight<T>
     {

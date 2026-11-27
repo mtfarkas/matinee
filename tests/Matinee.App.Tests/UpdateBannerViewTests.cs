@@ -19,17 +19,17 @@ public sealed class UpdateBannerViewTests
             throw new NotSupportedException();
     }
 
-    private sealed class NoLauncher : IUpdaterLauncher
+    private sealed class NoLauncher : ISetupLauncher
     {
-        public bool TryLaunch(UpdaterArgs args, string installFolder) => false;
+        public Task<int>? TryStart(string setup, IReadOnlyList<string> args, string installFolder) => null;
     }
 
     private static UpdateBannerViewModel Banner(BannerState state, int percent = 0, bool needsAdmin = false)
     {
         var temp = Path.GetTempPath();
         var service = new UpdateService(new UpdateChecker(new NoSource(), "-"), new NoSource(), new AppVersion(0, 6, 0), "win-x64",
-            temp, temp, temp, new NoLauncher(), new FakeTimeProvider(), (_, _) => { });
-        var banner = new UpdateBannerViewModel(service, () => false, () => Task.CompletedTask, 1);
+            temp, temp, temp, new NoLauncher(), () => false, new FakeTimeProvider(), (_, _) => { });
+        var banner = new UpdateBannerViewModel(service, () => false, () => Task.CompletedTask);
         banner.Preview(state, percent: percent, needsAdmin: needsAdmin);
         return banner;
     }

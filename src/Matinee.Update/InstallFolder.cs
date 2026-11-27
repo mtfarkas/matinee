@@ -15,12 +15,39 @@ public enum FolderKind
     Missing,
 }
 
+/// <summary>How the running copy of Matinee got where it is, which decides how it can be updated.</summary>
+public enum InstallKind
+{
+    /// <summary>An unzipped copy (or one run from inside the zip): updates are a download from the release page.</summary>
+    Portable,
+
+    /// <summary>Set up for this user only: the update setup runs without an admin prompt, also when Matinee closes.</summary>
+    PerUser,
+
+    /// <summary>Set up for everyone (the folder isn't writable by this user): the update setup asks for admin rights.</summary>
+    AllUsers,
+}
+
 /// <summary>
 /// What counts as a Matinee install folder. The swap renames and deletes whole folders, so a folder is only
 /// <see cref="FolderKind.Matinee"/> when every file in it is accounted for.
 /// </summary>
 public static class InstallFolder
 {
+    /// <summary>Inno Setup's uninstaller, which setup leaves beside <c>Matinee.exe</c>: the sign of an installed copy.</summary>
+    public const string Uninstaller = "unins000.exe";
+
+    /// <summary>
+    /// <see cref="InstallKind.Portable"/> under <paramref name="tempPath"/> (an installed copy zipped up and opened from
+    /// the zip is still a zip) or without the <see cref="Uninstaller"/>; otherwise per-user when this user can write
+    /// the folder, all-users when not.
+    /// </summary>
+    public static InstallKind KindOf(string folder, string tempPath)
+    {
+        if (IsUnderTemp(folder, tempPath) || !File.Exists(Path.Combine(folder, Uninstaller))) return InstallKind.Portable;
+        return IsWritable(folder) ? InstallKind.PerUser : InstallKind.AllUsers;
+    }
+
     private static StringComparison PathComparison =>
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 

@@ -157,12 +157,12 @@ public sealed class SettingsViewModelTests : IDisposable
         var signature = key.SignData(json, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         var source = online ? new StubSource(json, signature) : new StubSource(null, null);
         return new UpdateService(new UpdateChecker(source, key.ExportSubjectPublicKeyInfoPem()), source, new AppVersion(0, 6, 0), "win-x64",
-            Path.GetTempPath(), Path.GetTempPath(), Path.GetTempPath(), new NoLauncher(), new FakeTimeProvider(), (_, _) => { });
+            Path.GetTempPath(), Path.GetTempPath(), Path.GetTempPath(), new NoLauncher(), () => false, new FakeTimeProvider(), (_, _) => { });
     }
 
-    private sealed class NoLauncher : IUpdaterLauncher
+    private sealed class NoLauncher : ISetupLauncher
     {
-        public bool TryLaunch(UpdaterArgs args, string installFolder) => false;
+        public Task<int>? TryStart(string setup, IReadOnlyList<string> args, string installFolder) => null;
     }
 
     [Fact]

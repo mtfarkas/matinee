@@ -16,6 +16,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     private readonly string _install;
     private readonly string _pem;
     private readonly byte[] _package = Encoding.UTF8.GetBytes(new string('x', 5000));
+    private readonly byte[] _setup = Encoding.UTF8.GetBytes(new string('s', 3000));
     private readonly List<string> _events = [];
 
     public UpdateBannerViewModelTests()
@@ -23,9 +24,9 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         _release = Directory.CreateDirectory(Path.Combine(_root, "release")).FullName;
         _install = Directory.CreateDirectory(Path.Combine(_root, "apps", "Matinee")).FullName;
         File.WriteAllText(Path.Combine(_install, "Matinee.exe"), "exe");
-        FileList.Build(_install, Current).Write(Path.Combine(_install, FileList.Name));
+        File.WriteAllText(Path.Combine(_install, InstallFolder.Uninstaller), "uninstaller");
         Directory.CreateDirectory(Path.Combine(_root, "temp"));
-        _pem = WriteRelease(Convert.ToHexStringLower(SHA256.HashData(_package)));
+        _pem = WriteRelease();
     }
 
     public void Dispose()
@@ -33,12 +34,15 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
     }
 
-    private string WriteRelease(string sha)
+    private string WriteRelease()
     {
         File.WriteAllBytes(Path.Combine(_release, "Matinee-0.7.0-win-x64.zip"), _package);
+        File.WriteAllBytes(Path.Combine(_release, "Matinee-0.7.0-win-x64-setup.exe"), _setup);
+        var zipSha = Convert.ToHexStringLower(SHA256.HashData(_package));
+        var setupSha = Convert.ToHexStringLower(SHA256.HashData(_setup));
         var manifest = "{\"schema\":1,\"version\":\"0.7.0\",\"tag\":\"v0.7.0\",\"packages\":{\"win-x64\":"
-            + $"{{\"file\":\"Matinee-0.7.0-win-x64.zip\",\"size\":{_package.Length},\"sha256\":\"{sha}\","
-            + $"\"installer\":{{\"file\":\"Matinee-0.7.0-win-x64-setup.exe\",\"size\":1,\"sha256\":\"{sha}\"}}}}}}}}";
+            + $"{{\"file\":\"Matinee-0.7.0-win-x64.zip\",\"size\":{_package.Length},\"sha256\":\"{zipSha}\","
+            + $"\"installer\":{{\"file\":\"Matinee-0.7.0-win-x64-setup.exe\",\"size\":{_setup.Length},\"sha256\":\"{setupSha}\"}}}}}}}}";
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var json = Encoding.UTF8.GetBytes(manifest);
         File.WriteAllBytes(Path.Combine(_release, "release.json"), json);
@@ -68,15 +72,15 @@ public sealed class UpdateBannerViewModelTests : IDisposable
             throw new IOException("connection reset");
     }
 
-    private sealed class FakeLauncher(List<string> events, bool result = true) : IUpdaterLauncher
+    private sealed class FakeLauncher(List<string> events, bool result = true) : ISetupLauncher
     {
-        public List<UpdaterArgs> Launches { get; } = [];
+        public List<IReadOnlyList<string>> Launches { get; } = [];
 
-        public bool TryLaunch(UpdaterArgs args, string installFolder)
+        public Task<int>? TryStart(string setup, IReadOnlyList<string> args, string installFolder)
         {
             events.Add("handoff");
-            Launches.Add(args);
-            return result;
+            Launches.Add(args.ToList());
+            return result ? new TaskCompletionSource<int>().Task : null;
         }
     }
 
@@ -85,7 +89,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         source ??= new FolderUpdateSource(_release);
         var launcher = new FakeLauncher(_events, launches);
         var service = new UpdateService(new UpdateChecker(source, _pem), source, Current, "win-x64", _install,
-            Path.Combine(_root, "data"), Path.Combine(_root, "temp"), launcher, new FakeTimeProvider(), (_, _) => { });
+            Path.Combine(_root, "data"), Path.Combine(_root, "temp"), launcher, () => false, new FakeTimeProvider(), (_, _) => { });
         return (service, launcher);
     }
 
@@ -94,14 +98,15 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         {
             _events.Add("exit");
             return Task.CompletedTask;
-        }, pid: 4242);
+        });
 
-    private static UpdateOffer Offer(UpdateBlocker blocker, AppVersion? version = null, string? sha = null)
+    private static UpdateOffer Offer(InstallKind kind, AppVersion? version = null, string? sha = null)
     {
         var v = version ?? Next;
-        var package = new ManifestPackage($"Matinee-{v}-win-x64.zip", 5000, sha ?? "00");
+        var package = new ManifestPackage($"Matinee-{v}-win-x64.zip", 5000, "00",
+            new ManifestPackage($"Matinee-{v}-win-x64-setup.exe", 3000, sha ?? "00"));
         var manifest = new ReleaseManifest(v, $"v{v}", new Dictionary<string, ManifestPackage> { ["win-x64"] = package });
-        return new UpdateOffer(v, blocker, new CheckResult.Available(manifest, package, [], []));
+        return new UpdateOffer(v, kind, new CheckResult.Available(manifest, package, [], []));
     }
 
 
@@ -125,24 +130,22 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     {
         var banner = Banner(Service().Service);
 
-        banner.Show(Offer(UpdateBlocker.NeedsAdmin));
+        banner.Show(Offer(InstallKind.AllUsers));
 
         Assert.Equal(BannerState.Available, banner.State);
         Assert.Equal("Update now (needs admin)", banner.UpdateLabel);
         Assert.True(banner.ShowsShield);
     }
 
-    [Theory]
-    [InlineData(UpdateBlocker.RunningFromZip, "Matinee 0.7.0 is available. Extract Matinee from the zip to update it.")]
-    [InlineData(UpdateBlocker.SharedFolder, "Matinee 0.7.0 is available. Move Matinee into a folder of its own to update it.")]
-    public void FromZipOffersOnlyLater(UpdateBlocker blocker, string text)
+    [Fact]
+    public void PortableOffersOnlyLater()
     {
         var banner = Banner(Service().Service);
 
-        banner.Show(Offer(blocker));
+        banner.Show(Offer(InstallKind.Portable));
 
         Assert.Equal(BannerState.Blocked, banner.State);
-        Assert.Equal(text, banner.Text);
+        Assert.Equal("Matinee 0.7.0 is available. Download it from the release page to update.", banner.Text);
         Assert.False(banner.UpdateNowCommand.CanExecute(null));
         Assert.True(banner.LaterCommand.CanExecute(null));
     }
@@ -151,11 +154,11 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     public void LaterHidesForTheRun()
     {
         var banner = Banner(Service().Service);
-        banner.Show(Offer(UpdateBlocker.None));
+        banner.Show(Offer(InstallKind.PerUser));
 
         banner.LaterCommand.Execute(null);
-        banner.Show(Offer(UpdateBlocker.None));
-        banner.Show(Offer(UpdateBlocker.None, new AppVersion(0, 8, 0)));
+        banner.Show(Offer(InstallKind.PerUser));
+        banner.Show(Offer(InstallKind.PerUser, new AppVersion(0, 8, 0)));
 
         Assert.Equal(BannerState.Hidden, banner.State);
     }
@@ -197,11 +200,11 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     public void AnOfferForTheVersionAlreadyShownChangesNothing()
     {
         var banner = Banner(Service().Service);
-        banner.Show(Offer(UpdateBlocker.None));
+        banner.Show(Offer(InstallKind.PerUser));
         var changes = new List<string?>();
         banner.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
 
-        banner.Show(Offer(UpdateBlocker.None));
+        banner.Show(Offer(InstallKind.PerUser));
 
         Assert.Empty(changes);
     }
@@ -288,7 +291,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
     public async Task TamperedPackageShowsCheckFailure()
     {
         var banner = Banner(Service().Service);
-        banner.Show(Offer(UpdateBlocker.None, sha: new string('0', 64))); // the file served doesn't hash to this
+        banner.Show(Offer(InstallKind.PerUser, sha: new string('0', 64))); // the file served doesn't hash to this
 
         await banner.UpdateNowCommand.ExecuteAsync(null);
 
@@ -327,7 +330,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         await banner.UpdateNowCommand.ExecuteAsync(null);
 
         Assert.Equal(["handoff", "exit"], _events);
-        Assert.Equal(4242, Assert.Single(launcher.Launches).Pid);
+        Assert.Contains("/RELAUNCH", Assert.Single(launcher.Launches));
     }
 
     [Fact]

@@ -84,6 +84,10 @@ public static class UpdateSources
 {
     public static readonly Uri Default = new("https://github.com/mtfarkas/matinee/releases/latest/download/");
 
+    /// <summary>The release's page on GitHub, where the user of a portable copy downloads the new version by hand.</summary>
+    public static Uri ReleasePage(string tag) =>
+        new("https://github.com/mtfarkas/matinee/releases/tag/" + Uri.EscapeDataString(tag));
+
     public static IUpdateSource Resolve(string? overrideValue, HttpClient http)
     {
         if (string.IsNullOrWhiteSpace(overrideValue)) return new HttpUpdateSource(http, Default);

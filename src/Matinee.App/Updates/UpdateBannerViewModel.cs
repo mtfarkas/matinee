@@ -9,7 +9,7 @@ public enum BannerState { Hidden, Available, Downloading, Blocked, Failed }
 
 /// <summary>
 /// The "Matinee x is available" strip. It listens to the update service, shows the offer, downloads on "Update now"
-/// (waiting for a video to be closed before it hands over), and tells the app to exit once the updater has started.
+/// (waiting for a video to be closed before it hands over), and tells the app to exit once the setup has started.
 /// "Later" hides it for the rest of this run, whatever the service offers afterwards, until the user asks with
 /// "Check for updates" (a <see cref="UpdateOffer.Manual"/> offer).
 /// </summary>
@@ -18,7 +18,6 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
     private readonly UpdateService _service;
     private readonly Func<bool> _isPlaying;
     private readonly Func<Task> _flushAndExit;
-    private readonly int _pid;
     private readonly Action<Exception>? _log;
     // Offers arrive on a thread-pool thread; the state is only ever touched on the context this was created on.
     private readonly UiContext _ui = UiContext.Capture();
@@ -28,13 +27,12 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
     private CancellationTokenSource? _download;
     private TaskCompletionSource? _playerClosed;
 
-    public UpdateBannerViewModel(UpdateService service, Func<bool> isPlaying, Func<Task> flushAndExit, int pid,
+    public UpdateBannerViewModel(UpdateService service, Func<bool> isPlaying, Func<Task> flushAndExit,
         Action<Exception>? log = null)
     {
         _service = service;
         _isPlaying = isPlaying;
         _flushAndExit = flushAndExit;
-        _pid = pid;
         _log = log;
         service.Offered += OnOffered;
     }
@@ -84,16 +82,14 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         _shown = offer.Version;
         _offer = offer;
         Progress = 0;
-        if (offer.Blocker is UpdateBlocker.RunningFromZip or UpdateBlocker.SharedFolder)
+        if (offer.Kind == InstallKind.Portable)
         {
-            Text = offer.Blocker == UpdateBlocker.RunningFromZip
-                ? $"Matinee {offer.Version} is available. Extract Matinee from the zip to update it."
-                : $"Matinee {offer.Version} is available. Move Matinee into a folder of its own to update it.";
+            Text = $"Matinee {offer.Version} is available. Download it from the release page to update.";
             State = BannerState.Blocked;
             return;
         }
 
-        ShowsShield = offer.Blocker == UpdateBlocker.NeedsAdmin;
+        ShowsShield = offer.Kind == InstallKind.AllUsers;
         UpdateLabel = ShowsShield ? "Update now (needs admin)" : "Update now";
         ShowAvailable();
     }
@@ -110,7 +106,7 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         State = BannerState.Failed;
     }
 
-    /// <summary>Another window's updater is already at work on this install: nothing to retry, only Later.</summary>
+    /// <summary>A setup (from this window or another) is already at work on this install: nothing to retry, only Later.</summary>
     private void ShowBusy()
     {
         Text = "Matinee is already being updated.";
@@ -162,7 +158,7 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
                 return;
             }
 
-            if (!_service.HandOff(staged, _pid))
+            if (_service.StartSetup(staged, SetupMode.Restart) is null)
             {
                 if (_service.IsUpdating) ShowBusy();
                 else Fail("Couldn't start the update.");

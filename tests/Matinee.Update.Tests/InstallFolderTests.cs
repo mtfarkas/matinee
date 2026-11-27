@@ -236,6 +236,50 @@ public sealed class InstallFolderTests : IDisposable
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && Environment.UserName == "root") return;
         Assert.False(InstallFolder.IsWritable(folder));
     }
+
+    private string MakeInstalled(string parent)
+    {
+        var folder = Path.Combine(parent, "Matinee");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "Matinee.exe"), "x");
+        File.WriteAllText(Path.Combine(folder, InstallFolder.Uninstaller), "u");
+        return folder;
+    }
+
+    [Fact]
+    public void AFolderWithoutTheUninstallerIsPortable()
+    {
+        var folder = MakeInstall();
+        Assert.Equal(InstallKind.Portable, InstallFolder.KindOf(folder, Path.Combine(_root, "temp")));
+    }
+
+    [Fact]
+    public void AFolderUnderTempIsPortable()
+    {
+        // An installed copy zipped up and opened from the zip still has the uninstaller beside it.
+        var temp = Path.Combine(_root, "temp");
+        var folder = MakeInstalled(Path.Combine(temp, "unzipped"));
+        Assert.Equal(InstallKind.Portable, InstallFolder.KindOf(folder, temp));
+    }
+
+    [Fact]
+    public void AWritableInstalledFolderIsPerUser()
+    {
+        var folder = MakeInstalled(Path.Combine(_root, "Programs"));
+        Assert.Equal(InstallKind.PerUser, InstallFolder.KindOf(folder, Path.Combine(_root, "temp")));
+    }
+
+    [SkippableOnWindowsFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void AReadOnlyInstalledFolderIsAllUsers()
+    {
+        var parent = Path.Combine(_root, "ro");
+        var folder = MakeInstalled(parent);
+        File.SetUnixFileMode(parent, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        // Running as root bypasses the mode bits; nothing to assert then.
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && Environment.UserName == "root") return;
+        Assert.Equal(InstallKind.AllUsers, InstallFolder.KindOf(folder, Path.Combine(_root, "temp")));
+    }
 }
 
 public sealed class SkippableOnWindowsFactAttribute : FactAttribute
