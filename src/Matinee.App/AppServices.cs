@@ -100,11 +100,17 @@ public sealed class AppServices
     /// <summary>Starts the update schedule (first check 10 s later). Called once the window is up, never before the first frame.</summary>
     public void StartUpdates() => Updates?.Start();
 
-    /// <summary>Setup asked Matinee to close so it can update it: settings are written, then the app closes.</summary>
-    public async Task CloseForSetupAsync()
+    /// <summary>
+    /// Setup asked Matinee to close so it can update it: settings are written, then the app closes, unless the request
+    /// was called off meanwhile (<paramref name="stillWanted"/> false: Restart Manager cancelled it).
+    /// </summary>
+    public async Task CloseForSetupAsync(Func<bool>? stillWanted = null)
     {
         await Settings.FlushAsync(CancellationToken.None);
-        Dispatcher.UIThread.Post(() => Exit?.Invoke());
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (stillWanted?.Invoke() != false) Exit?.Invoke();
+        });
     }
 
     /// <summary>

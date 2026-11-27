@@ -114,10 +114,10 @@ public sealed class UpdateServiceTests : IDisposable
     /// <param name="records">Inno's uninstall entries; by default this user's names the install (a per-user install).</param>
     private UpdateService Create(IUpdateSource source, string? install = null, FakeSetupLauncher? launcher = null,
         string? pem = null, Func<bool>? otherInstancesRunning = null, FakeInstallRecords? records = null,
-        Func<bool>? uninstalling = null) =>
+        Func<bool>? uninstalling = null, Action<Task<int>>? untilSetupRuns = null) =>
         new(new UpdateChecker(source, pem ?? _pem), source, Current, "win-x64", install ?? _install, _data, _tempPath,
             records ?? new FakeInstallRecords(perUser: install ?? _install), launcher ?? new FakeSetupLauncher(), otherInstancesRunning ?? (() => false), _time,
-            (category, error) => _logged.Add((category, error)), uninstalling);
+            (category, error) => _logged.Add((category, error)), uninstalling, untilSetupRuns);
 
     private IUpdateSource Folder() => new FolderUpdateSource(_release);
 
@@ -813,6 +813,62 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.Single(launcher.Starts);
     }
 
+    /// <summary>
+    /// Matinee waits for the setup it started on close to take over (to hold its own mutex) before it exits, so an
+    /// uninstaller started meanwhile always finds one of the two running. Only after a setup was started.
+    /// </summary>
+    [Fact]
+    public async Task InstallOnCloseWaitsForTheSetupToTakeOver()
+    {
+        var waited = new List<Task<int>>();
+        var others = true;
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher, otherInstancesRunning: () => others, untilSetupRuns: waited.Add);
+        await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+        Assert.False(service.InstallOnClose());
+        Assert.Empty(waited);
+
+        others = false;
+        Assert.True(service.InstallOnClose());
+        Assert.Same(launcher.Exit.Task, Assert.Single(waited));
+    }
+
+    [Fact]
+    public void TheWaitForSetupEndsOnceSetupHoldsItsMutex()
+    {
+        var asked = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.True(UpdateServiceFactory.WaitForSetupToTakeOver(new TaskCompletionSource<int>().Task, () => ++asked == 3,
+            TimeSpan.FromSeconds(30)));
+
+        Assert.Equal(3, asked);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void TheWaitForSetupEndsWhenTheSetupHasEnded()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.False(UpdateServiceFactory.WaitForSetupToTakeOver(Task.FromResult(1), () => false, TimeSpan.FromSeconds(30)));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void TheWaitForSetupIsCapped()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.False(UpdateServiceFactory.WaitForSetupToTakeOver(new TaskCompletionSource<int>().Task, () => false,
+            TimeSpan.FromMilliseconds(100)));
+
+        Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(100));
+        Assert.True(UpdateServiceFactory.SetupTakeOverLimit <= TimeSpan.FromSeconds(2));
+    }
+
     [Fact]
     public async Task InstallOnCloseSkipsAfterRestartToUpdate()
     {
@@ -849,6 +905,24 @@ public sealed class UpdateServiceTests : IDisposable
             var (_, args, _) = Assert.Single(launcher.Starts);
             Assert.Equal(OnCloseArgs, args);
         }
+    }
+
+    /// <summary>Setup's close request, called off while settings were written (Restart Manager cancelled it): Matinee stays open.</summary>
+    [AvaloniaFact]
+    public async Task ACloseForSetupThatWasCalledOffLeavesMatineeOpen()
+    {
+        var http = new Jellyfin.Tests.StubHttpHandler();
+        var services = AppServices.Create(new AppEnvironment(_data, new InMemorySecretStore(), http, http, TimeProvider.System));
+        var exits = 0;
+        services.Exit = () => exits++;
+
+        await services.CloseForSetupAsync(() => false);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(0, exits);
+
+        await services.CloseForSetupAsync(() => true);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, exits);
     }
 
     [Fact]

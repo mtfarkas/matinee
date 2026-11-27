@@ -65,6 +65,71 @@ public sealed class SessionSignalTests
         Assert.False(watcher.SessionEnding);
     }
 
+    /// <summary>The lifetime's OS-started shutdown request goes with a session end that is then cancelled: a later plain close installs.</summary>
+    [Fact]
+    public void ACancelledSessionEndForgetsTheOSShutdownRequest()
+    {
+        var watcher = new SessionWatcher();
+
+        watcher.OnShutdownRequested(isOSShutdown: true);
+        watcher.OnMessage(QueryEndSession, 0, Logoff);
+        watcher.OnMessage(EndSession, 0, Logoff);
+
+        Assert.False(watcher.SessionEnding);
+        Assert.False(watcher.ClosingForSetup);
+    }
+
+    /// <summary>
+    /// Restart Manager calls its request off (another app refused): Matinee stays, a later plain close installs, and
+    /// a new request is raised again.
+    /// </summary>
+    [Fact]
+    public void ACancelledSetupCloseRequestIsForgotten()
+    {
+        var watcher = new SessionWatcher();
+        var raised = 0;
+        watcher.SetupWantsClose += () => raised++;
+
+        watcher.OnMessage(QueryEndSession, 0, CloseApp);
+        Assert.True(watcher.ClosingForSetup);
+        watcher.OnMessage(EndSession, 0, CloseApp);
+
+        Assert.False(watcher.ClosingForSetup);
+        Assert.False(watcher.SessionEnding);
+        Assert.Equal(1, raised);
+
+        watcher.OnMessage(QueryEndSession, 0, CloseApp);
+        Assert.True(watcher.ClosingForSetup);
+        Assert.Equal(2, raised);
+    }
+
+    /// <summary>A main-window close for the operating system that is cancelled (the player stopped first, say) leaves nothing behind.</summary>
+    [Fact]
+    public void ACancelledWindowCloseForTheOSIsForgotten()
+    {
+        var watcher = new SessionWatcher();
+
+        watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.OSShutdown); // cancelled: no Closed follows
+        Assert.False(watcher.SessionEnding);
+
+        watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.WindowClosing); // the user's own close, later
+        watcher.OnWindowClosed();
+        Assert.False(watcher.SessionEnding);
+    }
+
+    /// <summary>Once the main window has closed for the operating system the app is going: a cancel arriving after that changes nothing.</summary>
+    [Fact]
+    public void AWindowClosedForTheOSStaysCounted()
+    {
+        var watcher = new SessionWatcher();
+
+        watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.OSShutdown);
+        watcher.OnWindowClosed();
+        watcher.OnMessage(EndSession, 0, Logoff);
+
+        Assert.True(watcher.SessionEnding);
+    }
+
     /// <summary>The lifetime's own TryShutdown (the last window closed) raises ShutdownRequested too: only one the
     /// operating system started counts as the session ending.</summary>
     [Fact]
@@ -89,9 +154,11 @@ public sealed class SessionSignalTests
 
         watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.WindowClosing);
         watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.ApplicationShutdown);
+        watcher.OnWindowClosed();
         Assert.False(watcher.SessionEnding);
 
         watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.OSShutdown);
+        watcher.OnWindowClosed();
         Assert.True(watcher.SessionEnding);
         Assert.False(watcher.ClosingForSetup);
     }

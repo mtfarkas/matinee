@@ -49,8 +49,10 @@ public partial class App : Application
             if (OperatingSystem.IsWindows())
             {
                 WatchTheSession(desktop, window, services);
-                // Held until the process ends: the uninstaller refuses while it exists (see Matinee.iss).
-                _running = new Mutex(false, Matinee.Update.InstallerIdentity.RunningMutex);
+                // Held until the process ends: the uninstaller waits while it exists (see Matinee.iss). Only by an
+                // installed copy: a portable one is no business of the uninstaller's.
+                if (IsInstalled(services))
+                    _running = new Mutex(false, Matinee.Update.InstallerIdentity.RunningMutex);
             }
             StartupTrace.HomeInteractive += () => StartupTrace.WriteIfEnabled(services.Environment.DataDirectory);
             window.Opened += (_, _) =>
@@ -66,6 +68,15 @@ public partial class App : Application
     }
 
     /// <summary>
+    /// This copy was set up by Matinee's setup (only me or all users), not unzipped: the update service's kind, or, where
+    /// there is none (a build that isn't a release version), the same check made here.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static bool IsInstalled(AppServices services) =>
+        (services.Updates?.Kind ?? Matinee.Update.InstallFolder.KindOf(AppContext.BaseDirectory, Path.GetTempPath(),
+            new Updates.InnoInstallRecords())) != Matinee.Update.InstallKind.Portable;
+
+    /// <summary>
     /// Setup's close request (Restart Manager, on every top-level window: the main window and the player overlay, which
     /// is a top-level window of its own) flushes settings and closes the app; on exit, the update downloaded this run is
     /// installed unless setup asked for the close or Windows is ending the session. Avalonia also answers a session end
@@ -78,13 +89,15 @@ public partial class App : Application
     private static void WatchTheSession(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window, AppServices services)
     {
         var watcher = new Platform.Windows.SessionWatcher();
-        // Every window, as it opens: the main window (not shown yet) and each player overlay.
+        // Every window, as it opens: the main window (not shown yet) and each player overlay. Never removed: the
+        // watcher lives as long as the app, and this runs once per process.
         Avalonia.Controls.Window.WindowOpenedEvent.AddClassHandler(typeof(Avalonia.Controls.Window), (sender, _) =>
         {
             if (sender is Avalonia.Controls.Window window && OperatingSystem.IsWindows()) watcher.Attach(window);
         });
-        watcher.SetupWantsClose += () => services.CloseForSetupAsync().Forget();
+        watcher.SetupWantsClose += () => services.CloseForSetupAsync(() => watcher.ClosingForSetup).Forget();
         window.Closing += (_, e) => watcher.OnWindowClosing(e.CloseReason);
+        window.Closed += (_, _) => watcher.OnWindowClosed();
         desktop.ShutdownRequested += (_, _) =>
         {
             if (OperatingSystem.IsWindows()) watcher.OnShutdownRequested(Platform.Windows.SessionWatcher.IsSystemShuttingDown());

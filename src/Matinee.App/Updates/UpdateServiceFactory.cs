@@ -12,6 +12,11 @@ public static class UpdateServiceFactory
     public const string SourceVariable = "MATINEE_UPDATE_SOURCE";
     public const string Platform = "win-x64";
 
+    /// <summary>How long Matinee, closing, waits for the setup it started on close to hold its own mutex.</summary>
+    internal static readonly TimeSpan SetupTakeOverLimit = TimeSpan.FromSeconds(2);
+
+    private static readonly TimeSpan SetupTakeOverPoll = TimeSpan.FromMilliseconds(25);
+
     /// <returns>Null when this isn't Windows or the running version isn't a release version (nothing to compare with).</returns>
     public static UpdateService? CreateForCurrentUser(string dataDirectory, TimeProvider time, Action<string, Exception> log)
     {
@@ -30,19 +35,40 @@ public static class UpdateServiceFactory
         var source = UpdateSources.Resolve(Environment.GetEnvironmentVariable(SourceVariable), http);
         var tempPath = Path.GetTempPath();
         return new UpdateService(new UpdateChecker(source, TrustedKey.Pem), source, current, Platform,
-            AppContext.BaseDirectory, dataDirectory, tempPath, new InnoInstallRecords(), new SetupLauncher(), OtherInstancesRunning, time, log, Uninstalling);
+            AppContext.BaseDirectory, dataDirectory, tempPath, new InnoInstallRecords(), new SetupLauncher(), OtherInstancesRunning, time, log,
+            () => MutexExists(InstallerIdentity.UninstallingMutex),
+            running => _ = WaitForSetupToTakeOver(running, () => MutexExists(InstallerIdentity.SetupMutex), SetupTakeOverLimit));
     }
 
     /// <summary>
-    /// True while Matinee's uninstaller runs (its <see cref="InstallerIdentity.UninstallingMutex"/> exists). One that
-    /// exists but can't be opened (an elevated uninstaller's) counts.
+    /// Matinee is closing and has just started its on-close setup: waits until that setup holds its
+    /// <see cref="InstallerIdentity.SetupMutex"/> (<paramref name="setupRunning"/>), the setup has ended, or
+    /// <paramref name="limit"/> has passed. Until setup holds it, Matinee's own <see cref="InstallerIdentity.RunningMutex"/>
+    /// is all that makes an uninstaller started meanwhile wait. Matinee never creates the setup's mutex itself (setup
+    /// would then refuse to run). True once setup holds it.
+    /// </summary>
+    internal static bool WaitForSetupToTakeOver(Task<int> running, Func<bool> setupRunning, TimeSpan limit)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            if (setupRunning()) return true;
+            if (running.IsCompleted || clock.Elapsed >= limit) return false;
+            // Wakes early when the setup ends.
+            ((IAsyncResult)running).AsyncWaitHandle.WaitOne(SetupTakeOverPoll);
+        }
+    }
+
+    /// <summary>
+    /// True while a mutex of this name exists (the uninstaller's or setup's). One that exists but can't be opened (an
+    /// elevated uninstaller's or setup's) counts.
     /// </summary>
     [SupportedOSPlatform("windows")]
-    private static bool Uninstalling()
+    private static bool MutexExists(string name)
     {
         try
         {
-            if (!Mutex.TryOpenExisting(InstallerIdentity.UninstallingMutex, out var existing)) return false;
+            if (!Mutex.TryOpenExisting(name, out var existing)) return false;
             existing.Dispose();
             return true;
         }

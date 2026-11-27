@@ -48,18 +48,25 @@ public sealed class SessionWatcher
     private int _setupRaised;
     private bool _endQueried;
     private bool _osShutdown;
+    // The main window is closing for the operating system; it counts once that close has gone ahead (Closed).
+    private bool _closingForOS;
+    private bool _closedForOS;
 
     /// <summary>
     /// Windows is shutting down, restarting or signing out, or Restart Manager is closing the app by way of Avalonia's
     /// own window (setup or the uninstaller): a window was asked and the end wasn't cancelled, the lifetime's
-    /// <c>ShutdownRequested</c> came from the operating system, or the main window closed for the operating system.
+    /// <c>ShutdownRequested</c> came from the operating system (and the end wasn't cancelled since), or the main window
+    /// closed for the operating system.
     /// </summary>
-    public bool SessionEnding => _endQueried || _osShutdown;
+    public bool SessionEnding => _endQueried || _osShutdown || _closedForOS;
 
-    /// <summary>Setup asked the app to close, so it can update it.</summary>
+    /// <summary>Setup asked the app to close, so it can update it, and hasn't called that off since.</summary>
     public bool ClosingForSetup { get; private set; }
 
-    /// <summary>Raised once, on the window's (UI) thread, the first time setup asks the app to close.</summary>
+    /// <summary>
+    /// Raised on the window's (UI) thread the first time setup asks the app to close: once per request however many
+    /// windows are asked, and again for a new request after one was called off.
+    /// </summary>
     public event Action? SetupWantsClose;
 
     /// <summary>Listens to <paramref name="window"/>'s messages; a window already watched is left as it is.</summary>
@@ -90,7 +97,12 @@ public sealed class SessionWatcher
                 _endQueried = true;
                 break;
             case SessionSignal.None when msg == WM_ENDSESSION && wParam == 0:
-                _endQueried = false; // the end was cancelled (another app refused): the session goes on
+                // The end, or Restart Manager's request, was called off (another app refused): the app goes on, and
+                // a later plain close is a plain close again (it installs on close).
+                _endQueried = false;
+                _osShutdown = false;
+                ClosingForSetup = false;
+                Interlocked.Exchange(ref _setupRaised, 0);
                 break;
         }
     }
@@ -110,11 +122,16 @@ public sealed class SessionWatcher
     /// <summary>
     /// The main window is closing. A close the operating system asked for (<see cref="WindowCloseReason.OSShutdown"/>)
     /// is no plain close: Restart Manager's request can reach Avalonia's own window first, which then closes ours with
-    /// <c>SM_SHUTTINGDOWN</c> unset and no setup message seen by any watched window.
+    /// <c>SM_SHUTTINGDOWN</c> unset and no setup message seen by any watched window. It counts only once the window has
+    /// closed (<see cref="OnWindowClosed"/>): a close that is cancelled (the player stopped first, say) leaves nothing
+    /// behind, and the next close is judged on its own.
     /// </summary>
-    public void OnWindowClosing(WindowCloseReason reason)
+    public void OnWindowClosing(WindowCloseReason reason) => _closingForOS = reason == WindowCloseReason.OSShutdown;
+
+    /// <summary>The main window has closed: for the operating system if its last <see cref="OnWindowClosing"/> said so.</summary>
+    public void OnWindowClosed()
     {
-        if (reason == WindowCloseReason.OSShutdown) _osShutdown = true;
+        if (_closingForOS) _closedForOS = true;
     }
 
     /// <summary>Windows is ending the session (<c>SM_SHUTTINGDOWN</c>); not set by Restart Manager's close for setup.</summary>
