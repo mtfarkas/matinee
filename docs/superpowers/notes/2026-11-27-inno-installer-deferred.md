@@ -1,6 +1,6 @@
 # Inno Setup installer: deferred items
 
-**Open:** 1, 2, 4, 5 (Task 3); 6–10 (Task 5); 11–14 (Task 6). Done: 3 (Task 5). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
+**Open:** 1, 2, 4, 5 (Task 3); 6–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7). Done: 3 (Task 5), 14 (Task 7). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
 
 1. **Owner's manual check: run the setup.** `artifacts/Matinee-0.11.1-win-x64-setup.exe` (72.5 MB) compiled cleanly
    with Inno Setup 7 on the dev machine (no ISCC warnings), but it hasn't been run. The user would notice any
@@ -82,3 +82,24 @@
     build doesn't flag it. The user notices nothing. Fix idea: Task 7 renames it to public `CloseForSetupAsync` and
     calls it from setup's close request (planned); also Task 7 swaps the banner's `isMetered: () => false` for
     `MeteredConnection.IsMetered`.
+    **Done** in Task 7 (`feat(update): install on close, and close cleanly when setup asks`).
+
+15. **Avalonia answers a session end itself, maybe before Matinee's hook sees it.** Avalonia.Win32's own hidden
+    top-level window gets `WM_QUERYENDSESSION` too and raises the lifetime's `ShutdownRequested`, after which the
+    lifetime shuts down (closes the windows) on its own. Which window Windows / Restart Manager asks first isn't known,
+    so on setup's close request the app may already be shutting down before `SessionWatcher` raises `SetupWantsClose`
+    (`src/Matinee.App/App.axaml.cs:75`), and `CloseForSetupAsync`'s settings flush (`src/Matinee.App/AppServices.cs:104`)
+    may not get to run. Install on close is safe either way: `ShutdownRequested` also counts as the session ending
+    (`App.axaml.cs:77-78`), so neither path installs on close. The user would lose only a setting saved in the last
+    instant before setup closed Matinee (see item 13). Fix idea: if item 16 shows the flush missed, flush settings
+    synchronously in `ShutdownRequested` (or before `StartSetup`, item 13).
+
+16. **Owner's manual checks for Task 7 (Windows).** Not run: launching Matinee or a setup was out of bounds. Check:
+    (a) with the connection set to metered (Settings → Network → the connection → Metered connection), an offer shows
+    "available" with Download instead of downloading quietly, and not metered it downloads quietly
+    (`src/Matinee.App/Platform/Windows/MeteredConnection.cs`); (b) Restart to update: setup's close request ends Matinee
+    once, cleanly, with no second setup started on exit; (c) a plain close after a quiet download starts the very
+    silent setup and the next start is the new version; (d) signing out of Windows (or shutting down) with an update
+    ready doesn't start setup; (e) the same with the player open (the overlay window is watched too). The user would
+    notice an update installing at sign-out, a crash on close, or Matinee not closing for setup. Fix idea: whatever
+    the check shows; for (b) and (d) item 15 is the first suspect.

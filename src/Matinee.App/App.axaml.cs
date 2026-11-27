@@ -42,6 +42,7 @@ public partial class App : Application
                 };
             }
             services.Exit = () => desktop.Shutdown();
+            if (OperatingSystem.IsWindows()) WatchTheSession(desktop, services);
             StartupTrace.HomeInteractive += () => StartupTrace.WriteIfEnabled(services.Environment.DataDirectory);
             window.Opened += (_, _) =>
             {
@@ -53,5 +54,27 @@ public partial class App : Application
             };
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>
+    /// Setup's close request (Restart Manager, on every top-level window: the main window and the player overlay, which
+    /// is a top-level window of its own) flushes settings and closes the app; on exit, the update downloaded this run is
+    /// installed unless setup asked for the close or Windows is ending the session. Avalonia also answers a session end
+    /// itself (its own window raises <c>ShutdownRequested</c>, then it shuts down), possibly before any of ours has seen
+    /// the message: that counts as the session ending too.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void WatchTheSession(IClassicDesktopStyleApplicationLifetime desktop, AppServices services)
+    {
+        var watcher = new Platform.Windows.SessionWatcher();
+        // Every window, as it opens: the main window (not shown yet) and each player overlay.
+        Avalonia.Controls.Window.WindowOpenedEvent.AddClassHandler(typeof(Avalonia.Controls.Window), (sender, _) =>
+        {
+            if (sender is Avalonia.Controls.Window window && OperatingSystem.IsWindows()) watcher.Attach(window);
+        });
+        watcher.SetupWantsClose += () => services.CloseForSetupAsync().Forget();
+        var platformShutdown = false;
+        desktop.ShutdownRequested += (_, _) => platformShutdown = true;
+        desktop.Exit += (_, _) => services.OnExit(watcher.SessionEnding || platformShutdown, watcher.ClosingForSetup);
     }
 }

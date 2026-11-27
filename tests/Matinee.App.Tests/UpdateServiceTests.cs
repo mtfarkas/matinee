@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using System.Security.Cryptography;
 using System.Text;
 using Matinee.App.Updates;
@@ -702,6 +703,29 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.False(service.InstallOnClose());
 
         Assert.Single(launcher.Starts);
+    }
+
+    /// <summary>The app's exit: setup's own close request and a Windows shutdown or sign-out never install on close.</summary>
+    [AvaloniaFact]
+    public async Task ExitInstallsOnlyOnAPlainClose()
+    {
+        var launcher = new FakeSetupLauncher();
+        var service = Create(Folder(), launcher: launcher);
+        var http = new Jellyfin.Tests.StubHttpHandler();
+        var services = AppServices.Create(new AppEnvironment(_data, new InMemorySecretStore(), http, http,
+            TimeProvider.System, CreateUpdates: _ => service));
+        using (service)
+        {
+            await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+            services.OnExit(sessionEnding: true, closingForSetup: false);
+            services.OnExit(sessionEnding: false, closingForSetup: true);
+            Assert.Empty(launcher.Starts);
+
+            services.OnExit(sessionEnding: false, closingForSetup: false);
+            var (_, args, _) = Assert.Single(launcher.Starts);
+            Assert.Equal(OnCloseArgs, args);
+        }
     }
 
     [Fact]

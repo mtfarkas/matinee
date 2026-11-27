@@ -79,7 +79,8 @@ public sealed class AppServices
         if (Updates is not null)
         {
             // Created here (on the UI thread, which the banner captures); the first check only starts in StartUpdates.
-            Root.Update = new UpdateBannerViewModel(Updates, isMetered: () => false, Platform.Windows.BrowserLink.Open,
+            Func<bool> isMetered = OperatingSystem.IsWindows() ? MeteredConnection.IsMetered : () => false;
+            Root.Update = new UpdateBannerViewModel(Updates, isMetered, Platform.Windows.BrowserLink.Open,
                 e => Log.Write("update", e));
         }
     }
@@ -99,11 +100,21 @@ public sealed class AppServices
     /// <summary>Starts the update schedule (first check 10 s later). Called once the window is up, never before the first frame.</summary>
     public void StartUpdates() => Updates?.Start();
 
-    // The updater is already running and waiting for this process to end: settings are written, then the app closes.
-    private async Task FlushAndExitAsync()
+    /// <summary>Setup asked Matinee to close so it can update it: settings are written, then the app closes.</summary>
+    public async Task CloseForSetupAsync()
     {
         await Settings.FlushAsync(CancellationToken.None);
         Dispatcher.UIThread.Post(() => Exit?.Invoke());
+    }
+
+    /// <summary>
+    /// The app is exiting. On a plain close the update downloaded this run is installed, unseen
+    /// (<see cref="UpdateService.InstallOnClose"/> decides whether it can be); never while Windows is shutting down or
+    /// signing out, nor when setup itself asked Matinee to close.
+    /// </summary>
+    public void OnExit(bool sessionEnding, bool closingForSetup)
+    {
+        if (!sessionEnding && !closingForSetup) Updates?.InstallOnClose();
     }
 
     public ImageLoader ImageLoader { get; }
