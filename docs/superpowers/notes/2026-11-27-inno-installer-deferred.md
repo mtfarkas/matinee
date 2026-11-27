@@ -1,6 +1,6 @@
 # Inno Setup installer: deferred items
 
-**Open:** 1, 2, 4, 5 (Task 3); 8–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7); 17–32, 34 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; 35–40 (final review). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
+**Open:** 1, 2, 4, 5 (Task 3); 8–10 (Task 5); 11–13 (Task 6); 15, 16 (Task 7); 17–32, 34 (Task 8: manual checks, follow-ups, review minors); the banner-test half of 33; 35–40 (final review); 41 (**Important**, the owner decides whether to fix it before merge), 42, 43 (final re-review). Done: 3 (Task 5), 6 (53d74a9), 7 and the install-kind half of 33 (9fb8c9e), 14 (Task 7). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
 
 1. **Owner's manual check: run the setup.** `artifacts/Matinee-0.11.1-win-x64-setup.exe` (72.5 MB) compiled cleanly
    with Inno Setup 7 on the dev machine (no ISCC warnings), but it hasn't been run. The user would notice any
@@ -203,6 +203,10 @@
     Manager request leaves `ClosingForSetup` true (`SessionSignals.cs:59,85`), so a later plain close wouldn't install
     on close in either case. The SM_SHUTTINGDOWN timing is item 15/16(d). Fix idea: assert a boolean comes back,
     clear both flags when the end or the request is cancelled.
+    Also (final re-review): the OS-shutdown flag that `SessionWatcher.OnWindowClosing` sets on a main-window close with
+    `WindowCloseReason.OSShutdown` (`SessionSignals.cs:115`) stays set if that `Closing` is cancelled (the player is
+    stopped first, or something refuses the close), so a later plain close wouldn't install on close. Same fix: clear
+    it when the close or the end is cancelled (or set it only once the window has actually closed).
 
 35. **Install on close vs. an uninstall or a setup run by hand: what was done, and what nobody has seen yet (final
     review, 9fb8c9e).** Three guards now: (1) a main-window close with `WindowCloseReason.OSShutdown` counts as the
@@ -254,3 +258,32 @@
 40. **The install kind is read once.** `UpdateService.Kind` (`UpdateService.cs:74`) is read from the registry at
     start; an install moved from only-me to all-users while Matinee runs keeps its old kind until restart (install on
     close re-reads, item 35). The user would notice nothing in practice. Fix idea: none needed.
+
+41. **Important, open (owner decides whether to fix before merge): the uninstaller's "close Matinee" prompt leads into
+    install on close racing the uninstall.** `build/installer/Matinee.iss:233` (`InitializeUninstall`) and
+    `src/Matinee.App/Updates/UpdateService.cs:334-347` (`InstallOnClose`). With a quiet download ready, the user
+    uninstalls; the uninstaller asks them to close Matinee; they do, which is a plain close. The HKCU uninstall entry
+    and `unins000.exe` still exist at that point, so `InstallOnClose`'s re-check (item 35, guard 2) passes and the
+    `/VERYSILENT` setup starts. The user then clicks OK and the uninstall runs alongside that setup. The user would see
+    Matinee reinstalled after uninstalling it, or a half-removed folder. As things stand, item 35's manual check (a)
+    will trigger this. Fix idea: `InitializeUninstall` creates a mutex `Matinee.Uninstalling` before its wait loop
+    (held for the uninstaller's life), and `InstallOnClose` returns false when `Mutex.TryOpenExisting` finds it.
+    Backstop: `SetupMutex=` in `[Setup]`, with that name added to the uninstaller's `CheckForMutexes` loop, so an
+    uninstall also waits for a running setup.
+
+42. **Banner: an offer is dropped while the staged setup is being looked for, and the text can lag the offer.**
+    `src/Matinee.App/Updates/UpdateBannerViewModel.cs:91` (`AtWork` includes `_finding`) and `:113-115`. (a) An offer
+    that arrives while `FindThenShowAsync` hashes the setup is ignored. Example: the user presses Later, then "Check
+    for updates" during the hash; that manual offer is dropped, and since `Interrupted` (Later) stops the find's result
+    too, no banner comes back. (b) When the banner shows Available for an older version (not a kept staged state), `Show`
+    points `_offer` at the newer version at once, but the old "Matinee x is available." text stays until the find
+    finishes; a Download pressed in that gap downloads the newer version under the older text. The user would see a
+    "Check for updates" that brings nothing back, or a brief mismatch between the text and what Download fetches. Fix
+    idea: remember an offer that arrives while finding and show it when the find ends (a manual one always); update
+    `Text` together with `_offer`, or keep `_offer` on the old one until the find decides.
+
+43. **The running-Matinee mutex name isn't tied between the app and the script by a test.** `src/Matinee.App/App.axaml.cs:13`
+    (`RunningMutexName = "Matinee.Running"`) and `build/installer/Matinee.iss` (`RunningMutex = 'Matinee.Running'`).
+    `InstallerTests` checks only the script's literal. If one of them is renamed, the uninstaller stops waiting for Matinee
+    and nobody notices. Fix idea: move the name to `InstallerIdentity` (`src/Matinee.Update/InstallFolder.cs`), use it in
+    `App`, and compare it with the script's constant in `InstallerTests`, as `TheAppKnowsTheScriptsAppGuid` does.
