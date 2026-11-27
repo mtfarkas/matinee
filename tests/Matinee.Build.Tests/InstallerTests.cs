@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using Matinee.Build;
+using Matinee.Update;
 
 namespace Matinee.Build.Tests;
 
@@ -28,6 +30,28 @@ public sealed class InstallerTests
         Assert.Contains("InfoBeforeFile=", iss);
         Assert.DoesNotContain("LicenseFile=", iss);
         Assert.Contains("SetupIconFile=", iss);
-        Assert.Contains("runasoriginaluser", iss);
+        // Both [Run] lines start Matinee as the user who ran setup, never elevated.
+        Assert.True(Regex.Matches(iss, @"^Filename: ""\{app\}\\Matinee\.exe"";.*\brunasoriginaluser\b", RegexOptions.Multiline).Count >= 2);
+        Assert.Contains("MsgBox('Pick an empty folder.'", iss);
+        Assert.Contains("MsgBox('Also remove your settings and sign-in?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2)", iss);
+        Assert.DoesNotContain("AppMutex=", iss); // it would stop "Restart to update" (Matinee is running then)
+        // The uninstaller waits for a running Matinee (App.RunningMutexName) instead.
+        Assert.Contains("RunningMutex = 'Matinee.Running';", iss);
+        Assert.Contains("while CheckForMutexes(RunningMutex) do", iss);
+        // Stale files are only deleted once the install has succeeded, so a rolled-back update keeps them.
+        Assert.Contains("if CurStep = ssInstall then FindStaleFiles;", iss);
+        Assert.Contains("if CurStep = ssPostInstall then DeleteStaleFiles;", iss);
+    }
+
+    /// <summary>The app finds its install by the uninstall entry the script's AppGuid names: the two must agree.</summary>
+    [Fact]
+    public void TheAppKnowsTheScriptsAppGuid()
+    {
+        var iss = File.ReadAllText(Path.Combine(Repo.Root, "build", "installer", "Matinee.iss"));
+        var define = Regex.Match(iss, @"^#define AppGuid ""([0-9A-F-]+)""", RegexOptions.Multiline);
+        Assert.True(define.Success, "no #define AppGuid in Matinee.iss");
+        Assert.Equal(InstallerIdentity.AppGuid, define.Groups[1].Value);
+        Assert.Contains("AppId={{{#AppGuid}}", iss);
+        Assert.EndsWith("{" + InstallerIdentity.AppGuid + "}_is1", InstallerIdentity.UninstallKey);
     }
 }

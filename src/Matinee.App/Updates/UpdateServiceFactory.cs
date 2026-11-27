@@ -30,7 +30,7 @@ public static class UpdateServiceFactory
         var source = UpdateSources.Resolve(Environment.GetEnvironmentVariable(SourceVariable), http);
         var tempPath = Path.GetTempPath();
         return new UpdateService(new UpdateChecker(source, TrustedKey.Pem), source, current, Platform,
-            AppContext.BaseDirectory, dataDirectory, tempPath, new SetupLauncher(), OtherInstancesRunning, time, log);
+            AppContext.BaseDirectory, dataDirectory, tempPath, new InnoInstallRecords(), new SetupLauncher(), OtherInstancesRunning, time, log);
     }
 
     /// <summary>True when another Matinee.exe from this same file is running (another window of this install).</summary>

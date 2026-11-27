@@ -80,6 +80,22 @@ public sealed class SessionSignalTests
         Assert.False(watcher.ClosingForSetup);
     }
 
+    /// <summary>A main window closed for the operating system (Restart Manager through Avalonia's own window, say) is
+    /// no plain close; the user's close and the app's own shutdown are.</summary>
+    [Fact]
+    public void AWindowClosedForTheOSIsNotAPlainClose()
+    {
+        var watcher = new SessionWatcher();
+
+        watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.WindowClosing);
+        watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.ApplicationShutdown);
+        Assert.False(watcher.SessionEnding);
+
+        watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.OSShutdown);
+        Assert.True(watcher.SessionEnding);
+        Assert.False(watcher.ClosingForSetup);
+    }
+
     /// <summary>A test run is not a session end: a plain close must still install.</summary>
     [WindowsFact]
     public void TheSystemIsNotShuttingDownNow()

@@ -50,8 +50,9 @@ public sealed class SessionWatcher
     private bool _osShutdown;
 
     /// <summary>
-    /// Windows is shutting down, restarting or signing out (not a close for setup): a window was asked and the end
-    /// wasn't cancelled, or the lifetime's <c>ShutdownRequested</c> came from the operating system.
+    /// Windows is shutting down, restarting or signing out, or Restart Manager is closing the app by way of Avalonia's
+    /// own window (setup or the uninstaller): a window was asked and the end wasn't cancelled, the lifetime's
+    /// <c>ShutdownRequested</c> came from the operating system, or the main window closed for the operating system.
     /// </summary>
     public bool SessionEnding => _endQueried || _osShutdown;
 
@@ -104,6 +105,16 @@ public sealed class SessionWatcher
     public void OnShutdownRequested(bool isOSShutdown)
     {
         if (isOSShutdown) _osShutdown = true;
+    }
+
+    /// <summary>
+    /// The main window is closing. A close the operating system asked for (<see cref="WindowCloseReason.OSShutdown"/>)
+    /// is no plain close: Restart Manager's request can reach Avalonia's own window first, which then closes ours with
+    /// <c>SM_SHUTTINGDOWN</c> unset and no setup message seen by any watched window.
+    /// </summary>
+    public void OnWindowClosing(WindowCloseReason reason)
+    {
+        if (reason == WindowCloseReason.OSShutdown) _osShutdown = true;
     }
 
     /// <summary>Windows is ending the session (<c>SM_SHUTTINGDOWN</c>); not set by Restart Manager's close for setup.</summary>

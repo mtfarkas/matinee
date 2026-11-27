@@ -9,6 +9,11 @@ namespace Matinee.App;
 
 public partial class App : Application
 {
+    /// <summary>Held while Matinee runs, so the uninstaller can ask for it to be closed first (Matinee.iss's <c>InitializeUninstall</c>).</summary>
+    public const string RunningMutexName = "Matinee.Running";
+
+    private static Mutex? _running;
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -42,7 +47,12 @@ public partial class App : Application
                 };
             }
             services.Exit = () => desktop.Shutdown();
-            if (OperatingSystem.IsWindows()) WatchTheSession(desktop, services);
+            if (OperatingSystem.IsWindows())
+            {
+                WatchTheSession(desktop, window, services);
+                // Held until the process ends: the uninstaller refuses while it exists (see Matinee.iss).
+                _running = new Mutex(false, RunningMutexName);
+            }
             StartupTrace.HomeInteractive += () => StartupTrace.WriteIfEnabled(services.Environment.DataDirectory);
             window.Opened += (_, _) =>
             {
@@ -61,11 +71,12 @@ public partial class App : Application
     /// is a top-level window of its own) flushes settings and closes the app; on exit, the update downloaded this run is
     /// installed unless setup asked for the close or Windows is ending the session. Avalonia also answers a session end
     /// itself (its own window raises <c>ShutdownRequested</c>, then it shuts down), possibly before any of ours has seen
-    /// the message: an OS-started request counts as the session ending too (see
-    /// <see cref="Platform.Windows.SessionWatcher.OnShutdownRequested"/>).
+    /// the message: an OS-started request, or a main-window close for the operating system, counts as the session
+    /// ending too (see <see cref="Platform.Windows.SessionWatcher.OnShutdownRequested"/> and
+    /// <see cref="Platform.Windows.SessionWatcher.OnWindowClosing"/>).
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void WatchTheSession(IClassicDesktopStyleApplicationLifetime desktop, AppServices services)
+    private static void WatchTheSession(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window, AppServices services)
     {
         var watcher = new Platform.Windows.SessionWatcher();
         // Every window, as it opens: the main window (not shown yet) and each player overlay.
@@ -74,6 +85,7 @@ public partial class App : Application
             if (sender is Avalonia.Controls.Window window && OperatingSystem.IsWindows()) watcher.Attach(window);
         });
         watcher.SetupWantsClose += () => services.CloseForSetupAsync().Forget();
+        window.Closing += (_, e) => watcher.OnWindowClosing(e.CloseReason);
         desktop.ShutdownRequested += (_, _) =>
         {
             if (OperatingSystem.IsWindows()) watcher.OnShutdownRequested(Platform.Windows.SessionWatcher.IsSystemShuttingDown());

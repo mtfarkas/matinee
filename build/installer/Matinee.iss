@@ -9,7 +9,8 @@
   #error AppVersion is not defined: compile with the build tool's installer command
 #endif
 
-; Never change: it ties every version to the same install (and names its uninstall registry key).
+; Never change: it ties every version to the same install and names its uninstall registry key, which the app reads to
+; tell an all-users install from an only-me one (InstallerIdentity.AppGuid in src/Matinee.Update; a test keeps them equal).
 #define AppGuid "239CFE4D-EE8A-495A-8B4B-63D604DA2E5C"
 
 [Setup]
@@ -59,7 +60,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; The new file list, read before the copy to delete what the previous version shipped and this one doesn't.
+; The new file list, read before the copy to find what the previous version shipped and this one doesn't.
 Source: "{#PublishDir}\matinee-files.txt"; DestName: "new-files.txt"; Flags: dontcopy
 
 [Icons]
@@ -73,6 +74,12 @@ Filename: "{app}\Matinee.exe"; Flags: nowait runasoriginaluser; Check: ShouldRel
 [Code]
 const
   FileListName = 'matinee-files.txt';
+  { Held by a running Matinee (App.RunningMutexName): the uninstaller asks for it to be closed first. }
+  RunningMutex = 'Matinee.Running';
+
+var
+  { Worked out before the copy (which overwrites the installed list), deleted once the install has succeeded. }
+  StaleFiles: TStringList;
 
 { Where Inno keeps this app's uninstall entry: the AppId (the GUID in braces) plus _is1. }
 function UninstallKey: String;
@@ -166,14 +173,16 @@ begin
     and (Line[1] <> '\') and (Line[1] <> '/');
 end;
 
-{ Before the copy: deletes each file the installed version listed that this version doesn't ship. Nothing else. }
-procedure DeleteStaleFiles;
+{ Before the copy: remembers each file the installed version listed that this version doesn't ship. Deletes nothing,
+  so a copy that fails and rolls back doesn't leave the old version short of files. }
+procedure FindStaleFiles;
 var
   OldList, NewList: TArrayOfString;
   Keep: TStringList;
   App, Entry: String;
   I: Integer;
 begin
+  StaleFiles := TStringList.Create;
   App := ExpandConstant('{app}');
   if not FileExists(AddBackslash(App) + FileListName) then Exit;
   if not LoadStringsFromFile(AddBackslash(App) + FileListName, OldList) then Exit;
@@ -190,16 +199,54 @@ begin
       if not IsSafeEntry(Entry) then Continue;
       if Keep.IndexOf(Lowercase(Entry)) >= 0 then Continue;
       StringChangeEx(Entry, '/', '\', True);
-      DeleteFile(AddBackslash(App) + Entry);
+      StaleFiles.Add(AddBackslash(App) + Entry);
     end;
   finally
     Keep.Free;
   end;
 end;
 
+{ After a successful install: deletes the files FindStaleFiles found. Nothing else; a file that won't go is logged. }
+procedure DeleteStaleFiles;
+var
+  I: Integer;
+begin
+  if StaleFiles = nil then Exit;
+  for I := 0 to StaleFiles.Count - 1 do
+    if FileExists(StaleFiles[I]) and not DeleteFile(StaleFiles[I]) then
+      Log('Could not delete the stale file ' + StaleFiles[I]);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssInstall then DeleteStaleFiles;
+  if CurStep = ssInstall then FindStaleFiles;
+  if CurStep = ssPostInstall then DeleteStaleFiles;
+end;
+
+procedure DeinitializeSetup;
+begin
+  if StaleFiles <> nil then StaleFiles.Free;
+end;
+
+{ Uninstalling under a running Matinee could leave it to install itself again on close (an update it downloaded):
+  it must be closed first. A silent uninstall just fails. }
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  while CheckForMutexes(RunningMutex) do
+  begin
+    if UninstallSilent then
+    begin
+      Log('Matinee is running: not uninstalled.');
+      Result := False;
+      Exit;
+    end;
+    if MsgBox('Close Matinee, then click OK to uninstall it.', mbInformation, MB_OKCANCEL) <> IDOK then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
 end;
 
 { Settings and the sign-in live in the user's %LOCALAPPDATA%\Matinee; only ask about them for an only-me install. }

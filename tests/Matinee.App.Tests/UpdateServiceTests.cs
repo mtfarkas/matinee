@@ -111,10 +111,11 @@ public sealed class UpdateServiceTests : IDisposable
         }
     }
 
+    /// <param name="records">Inno's uninstall entries; by default this user's names the install (a per-user install).</param>
     private UpdateService Create(IUpdateSource source, string? install = null, FakeSetupLauncher? launcher = null,
-        string? pem = null, Func<bool>? otherInstancesRunning = null) =>
+        string? pem = null, Func<bool>? otherInstancesRunning = null, FakeInstallRecords? records = null) =>
         new(new UpdateChecker(source, pem ?? _pem), source, Current, "win-x64", install ?? _install, _data, _tempPath,
-            launcher ?? new FakeSetupLauncher(), otherInstancesRunning ?? (() => false), _time,
+            records ?? new FakeInstallRecords(perUser: install ?? _install), launcher ?? new FakeSetupLauncher(), otherInstancesRunning ?? (() => false), _time,
             (category, error) => _logged.Add((category, error)));
 
     private IUpdateSource Folder() => new FolderUpdateSource(_release);
@@ -200,6 +201,19 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.Equal(InstallKind.Portable, await KindFor(underTemp));
         Assert.Equal(InstallKind.Portable, await KindFor(unzipped));
         Assert.Equal(InstallKind.PerUser, await KindFor(_install));
+    }
+
+    /// <summary>The kind is what Inno recorded, not what this user may write: HKLM's entry is all users, HKCU's only me.</summary>
+    [Fact]
+    public void KindComesFromTheUninstallEntries()
+    {
+        using var allUsers = Create(Folder(), records: new FakeInstallRecords(allUsers: _install));
+        using var perUser = Create(Folder(), records: new FakeInstallRecords(perUser: _install));
+        using var neither = Create(Folder(), records: new FakeInstallRecords());
+
+        Assert.Equal(InstallKind.AllUsers, allUsers.Kind);
+        Assert.Equal(InstallKind.PerUser, perUser.Kind);
+        Assert.Equal(InstallKind.Portable, neither.Kind);
     }
 
     [Fact]
@@ -337,15 +351,15 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task DownloadRefusesWhileAnUpdaterHoldsTheLock()
+    public async Task DownloadRefusesWhileASetupHoldsTheLock()
     {
         var source = new CountingSource(Folder());
         using var service = Create(source);
         var offer = await Offer(service);
-        // What that updater is installing from: it must not be deleted or downloaded again under it.
+        // What that setup is installing from: it must not be deleted or downloaded again under it.
         Directory.CreateDirectory(Staged);
         File.WriteAllText(StagedSetup, "in use");
-        using var updater = new LockHolder(_install);
+        using var setup = new LockHolder(_install);
 
         var error = await Assert.ThrowsAsync<UpdateCheckException>(() => service.DownloadAsync(offer, null, CancellationToken.None));
 
@@ -549,6 +563,18 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task StartSetupForAnAllUsersInstallAsksForAllUsers()
+    {
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher, records: new FakeInstallRecords(allUsers: _install));
+        var staged = await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+        Assert.NotNull(service.StartSetup(staged, SetupMode.Restart));
+
+        Assert.Equal(RestartArgs("/ALLUSERS"), Assert.Single(launcher.Starts).Args);
+    }
+
+    [Fact]
     public async Task StartSetupRefusesASetupThatNoLongerMatches()
     {
         var launcher = new FakeSetupLauncher();
@@ -684,6 +710,39 @@ public sealed class UpdateServiceTests : IDisposable
         using var service = Create(Folder(), launcher: launcher, otherInstancesRunning: () => true);
         await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
 
+        Assert.False(service.InstallOnClose());
+
+        Assert.Empty(launcher.Starts);
+        Assert.False(File.Exists(Marker));
+    }
+
+    [Fact]
+    public async Task InstallOnCloseSkipsAnAllUsersInstall()
+    {
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher, records: new FakeInstallRecords(allUsers: _install));
+        await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+        Assert.False(service.InstallOnClose());
+
+        Assert.Empty(launcher.Starts);
+    }
+
+    /// <summary>Uninstalled while Matinee was open: closing it must not install it again.</summary>
+    [Fact]
+    public async Task InstallOnCloseSkipsAnInstallThatHasGone()
+    {
+        var records = new FakeInstallRecords(perUser: _install);
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher, records: records);
+        await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+        records.PerUser = null; // the uninstall entry went
+        Assert.False(service.InstallOnClose());
+        records.PerUser = Path.Combine(_root, "elsewhere", "Matinee"); // installed again, somewhere else
+        Assert.False(service.InstallOnClose());
+        records.PerUser = _install;
+        File.Delete(Path.Combine(_install, InstallFolder.Uninstaller)); // the uninstaller went
         Assert.False(service.InstallOnClose());
 
         Assert.Empty(launcher.Starts);

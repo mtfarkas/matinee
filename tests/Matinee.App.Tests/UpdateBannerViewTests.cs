@@ -28,7 +28,7 @@ public sealed class UpdateBannerViewTests
     {
         var temp = Path.GetTempPath();
         var service = new UpdateService(new UpdateChecker(new NoSource(), "-"), new NoSource(), new AppVersion(0, 6, 0), "win-x64",
-            temp, temp, temp, new NoLauncher(), () => false, new FakeTimeProvider(), (_, _) => { });
+            temp, temp, temp, new FakeInstallRecords(), new NoLauncher(), () => false, new FakeTimeProvider(), (_, _) => { });
         var banner = new UpdateBannerViewModel(service, () => false, _ => true);
         banner.Preview(state, percent: percent, needsAdmin: needsAdmin, setupExited: setupExited);
         return banner;

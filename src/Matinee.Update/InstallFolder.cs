@@ -9,12 +9,41 @@ public enum InstallKind
     /// <summary>Set up for this user only: the update setup runs without an admin prompt, also when Matinee closes.</summary>
     PerUser,
 
-    /// <summary>Set up for everyone (the folder isn't writable by this user): the update setup asks for admin rights.</summary>
+    /// <summary>Set up for everyone: the update setup asks for admin rights.</summary>
     AllUsers,
 }
 
 /// <summary>
-/// How an install folder was set up and whether this user can write to it.
+/// Where Inno Setup recorded Matinee as installed: the install folder of its uninstall entry for everyone (HKLM) or
+/// for this user (HKCU). Behind an interface so the kinds can be tested without the registry.
+/// </summary>
+public interface IInstallRecords
+{
+    /// <summary>
+    /// The folder the uninstall entry of <paramref name="kind"/> (<see cref="InstallKind.AllUsers"/> or
+    /// <see cref="InstallKind.PerUser"/>) names, or null when there is none.
+    /// </summary>
+    string? FolderOf(InstallKind kind);
+}
+
+/// <summary>The identity Matinee's Inno Setup script gives every version: kept equal to its <c>#define AppGuid</c> (a test checks).</summary>
+public static class InstallerIdentity
+{
+    /// <summary>The script's <c>AppGuid</c>, without braces. Never change: it ties every version to the same install.</summary>
+    public const string AppGuid = "239CFE4D-EE8A-495A-8B4B-63D604DA2E5C";
+
+    /// <summary>Inno's uninstall key for the app, under HKLM (all users, 64-bit view) or HKCU (only me).</summary>
+    public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{" + AppGuid + "}_is1";
+
+    /// <summary>The value Inno writes the install folder to (no trailing separator).</summary>
+    public const string AppPathValue = "Inno Setup: App Path";
+
+    /// <summary>The standard value Inno also writes it to (with a trailing separator).</summary>
+    public const string InstallLocationValue = "InstallLocation";
+}
+
+/// <summary>
+/// How an install folder was set up.
 /// </summary>
 public static class InstallFolder
 {
@@ -23,54 +52,36 @@ public static class InstallFolder
 
     /// <summary>
     /// <see cref="InstallKind.Portable"/> under <paramref name="tempPath"/> (an installed copy zipped up and opened from
-    /// the zip is still a zip) or without the <see cref="Uninstaller"/>; otherwise per-user when this user can write
-    /// the folder, all-users when not.
+    /// the zip is still a zip) or without the <see cref="Uninstaller"/>. Otherwise the kind whose uninstall entry
+    /// names this folder: all users first, then this user; portable when neither does (a copy of an install, say).
     /// </summary>
-    public static InstallKind KindOf(string folder, string tempPath)
+    public static InstallKind KindOf(string folder, string tempPath, IInstallRecords records)
     {
         if (IsUnderTemp(folder, tempPath) || !File.Exists(Path.Combine(folder, Uninstaller))) return InstallKind.Portable;
-        return IsWritable(folder) ? InstallKind.PerUser : InstallKind.AllUsers;
+        if (SameFolder(records.FolderOf(InstallKind.AllUsers), folder)) return InstallKind.AllUsers;
+        if (SameFolder(records.FolderOf(InstallKind.PerUser), folder)) return InstallKind.PerUser;
+        return InstallKind.Portable;
     }
 
     private static StringComparison PathComparison =>
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    /// <summary>
-    /// True if a file can be created and deleted both in the folder and in its parent (the swap renames the
-    /// folder, which needs the parent). A folder or parent that doesn't exist yet is probed at its nearest existing
-    /// ancestor, where it would be created: a fresh install into a missing folder needs no admin rights when that is
-    /// writable.
-    /// </summary>
-    public static bool IsWritable(string folder)
+    /// <summary>True when both name the same folder, whatever the case (on Windows) or a trailing separator.</summary>
+    public static bool SameFolder(string? recorded, string folder)
     {
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        var parent = Path.GetDirectoryName(full);
-        return CanWriteIn(NearestExisting(full)) && (parent is null || CanWriteIn(NearestExisting(parent)));
-    }
-
-    /// <summary>The directory itself if it exists, otherwise its closest ancestor that does (the root at worst).</summary>
-    private static string NearestExisting(string directory)
-    {
-        var current = directory;
-        while (!Directory.Exists(current) && Path.GetDirectoryName(current) is { } up) current = up;
-        return current;
-    }
-
-    private static bool CanWriteIn(string directory)
-    {
+        if (string.IsNullOrWhiteSpace(recorded)) return false;
         try
         {
-            var probe = Path.Combine(directory, $".matinee-probe-{Guid.NewGuid():N}");
-            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
-            {
-            }
-            return true;
+            return Normalise(recorded).Equals(Normalise(folder), PathComparison);
         }
-        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            return false;
+            return false; // a recorded value that isn't a path names no folder
         }
     }
+
+    private static string Normalise(string path) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"')));
 
     /// <summary>True if <paramref name="folder"/> is <paramref name="tempPath"/> or inside it.</summary>
     public static bool IsUnderTemp(string folder, string tempPath)

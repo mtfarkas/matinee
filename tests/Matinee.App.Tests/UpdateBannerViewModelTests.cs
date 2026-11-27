@@ -127,7 +127,7 @@ public sealed class UpdateBannerViewModelTests : IDisposable
         source ??= new FolderUpdateSource(_release);
         var launcher = new FakeLauncher(launches);
         var service = new UpdateService(new UpdateChecker(source, _pem), source, Current, "win-x64", _install,
-            _data, Path.Combine(_root, "temp"), launcher, () => false, new FakeTimeProvider(), (_, _) => { });
+            _data, Path.Combine(_root, "temp"), new FakeInstallRecords(perUser: _install), launcher, () => false, new FakeTimeProvider(), (_, _) => { });
         return (service, launcher);
     }
 

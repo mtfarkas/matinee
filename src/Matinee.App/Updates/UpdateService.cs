@@ -39,6 +39,7 @@ public sealed class UpdateService(
     string installFolder,
     string dataDirectory,
     string tempPath,
+    IInstallRecords records,
     ISetupLauncher launcher,
     Func<bool> otherInstancesRunning,
     TimeProvider time,
@@ -66,8 +67,11 @@ public sealed class UpdateService(
     private StagedUpdate? _ready;
     private bool _setupStarted;
 
-    /// <summary>What kind of install this is, worked out once: it decides whether and how an update can be applied.</summary>
-    public InstallKind Kind { get; } = InstallFolder.KindOf(installFolder, tempPath);
+    /// <summary>
+    /// What kind of install this is, worked out once from Inno's uninstall entries: it decides whether and how an
+    /// update can be applied.
+    /// </summary>
+    public InstallKind Kind { get; } = InstallFolder.KindOf(installFolder, tempPath, records);
 
     /// <summary>Raised (on whatever thread ran the check) when a check finds an update, automatic or manual.</summary>
     public event Action<UpdateOffer>? Offered;
@@ -275,7 +279,7 @@ public sealed class UpdateService(
 
     /// <summary>
     /// Starts the staged setup: checks it once more against this run's offer (and keeps it open, so it can't be
-    /// swapped, until the process has started), writes the attempted marker, and starts it. Null, with no marker left,
+    /// replaced, until the process has started), writes the attempted marker, and starts it. Null, with no marker left,
     /// when it doesn't verify, this run has no offer for it, or it couldn't be started (another setup is running for
     /// this install, say). The task completes with the setup's exit code.
     /// </summary>
@@ -324,7 +328,8 @@ public sealed class UpdateService(
     /// <summary>
     /// Matinee is closing: starts the update downloaded this run, unseen, and returns true; false (nothing started)
     /// unless this is a per-user install, the setup hasn't been tried before, no other Matinee window from this folder
-    /// is open, and no setup was started this run already.
+    /// is open, and no setup was started this run already. The install is looked at again first: one uninstalled
+    /// while Matinee was open (no uninstaller, or its uninstall entry gone or naming another folder) gets nothing.
     /// </summary>
     public bool InstallOnClose()
     {
@@ -338,6 +343,7 @@ public sealed class UpdateService(
         if (ready is null || Kind != InstallKind.PerUser || ready.Attempted || File.Exists(MarkerFor(ready.Version)))
             return false;
         if (otherInstancesRunning()) return false;
+        if (InstallFolder.KindOf(installFolder, tempPath, records) != InstallKind.PerUser) return false;
         return StartSetup(ready, SetupMode.OnClose) is not null;
     }
 
