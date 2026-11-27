@@ -1,3 +1,4 @@
+using System.Globalization;
 using Matinee.App.Features.Details;
 using Matinee.App.Features.Series;
 using Matinee.App.Features.Shell;
@@ -191,14 +192,14 @@ public sealed class DetailsViewModelTests : IDisposable
     [Fact]
     public async Task ResumeLaunchesAtResumePositionWithPickedTracks()
     {
-        var vm = await Loaded(Episode(TimeSpan.Parse("00:18:40")));
+        var vm = await Loaded(Episode(TimeSpan.Parse("00:18:40", CultureInfo.InvariantCulture)));
         vm.Tracks.SelectedAudio = vm.Tracks.AudioOptions.Single(o => o.Audio == Jpn);
         vm.Tracks.SelectedSubtitle = vm.Tracks.SubtitleOptions.Single(o => o.Subtitle == HunExternal);
 
         await vm.ResumeCommand.ExecuteAsync(null);
 
         var request = Assert.Single(_f.Launcher.Requests);
-        Assert.Equal(TimeSpan.Parse("00:18:40"), request.StartPosition);
+        Assert.Equal(TimeSpan.Parse("00:18:40", CultureInfo.InvariantCulture), request.StartPosition);
         Assert.Equal(new TrackSelection(2, 5), request.Tracks);
         Assert.Equal("Resume from 18:40", vm.ResumeLabel);
     }
@@ -206,7 +207,7 @@ public sealed class DetailsViewModelTests : IDisposable
     [Fact]
     public async Task StartOverLaunchesAtZero()
     {
-        var vm = await Loaded(Episode(TimeSpan.Parse("00:18:40")));
+        var vm = await Loaded(Episode(TimeSpan.Parse("00:18:40", CultureInfo.InvariantCulture)));
 
         await vm.StartOverCommand.ExecuteAsync(null);
 
@@ -319,7 +320,7 @@ public sealed class DetailsViewModelTests : IDisposable
 
         Assert.Null(vm.PendingPartOf);
         Assert.Empty(vm.PartOf);
-        Assert.DoesNotContain(_f.Server.Calls, c => c.StartsWith("GetLibrariesAsync"));
+        Assert.DoesNotContain(_f.Server.Calls, c => c.StartsWith("GetLibrariesAsync", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -539,7 +540,7 @@ public sealed class DetailsViewModelTests : IDisposable
         await vm.OnNavigatedToAsync(CancellationToken.None);
 
         Assert.Null(vm.PendingSiblings);
-        Assert.DoesNotContain(_f.Server.Calls, c => c.StartsWith("GetEpisodesAsync"));
+        Assert.DoesNotContain(_f.Server.Calls, c => c.StartsWith("GetEpisodesAsync", StringComparison.Ordinal));
     }
 
     [Fact]

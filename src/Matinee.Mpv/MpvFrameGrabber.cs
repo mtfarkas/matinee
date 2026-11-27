@@ -135,10 +135,10 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
         DropPendingFrame();
         _restarted = false;
         _mpv.Command("loadfile", Address(stream), "replace");
-        WaitUntil(() => _fileLoaded || _endedWithError is not null, OpenTimeout, ct, "the stream to open");
+        WaitUntil(() => _fileLoaded || _endedWithError is not null, OpenTimeout, "the stream to open", ct);
         if (!_fileLoaded) throw new PlayerException("Couldn't open the stream for previews.");
         // The load's own playback-restart too, not just a frame: left queued, the first grab would take it for its own.
-        WaitForRestartAndFrame(ct, "the first frame");
+        WaitForRestartAndFrame("the first frame", ct);
         if (_mpv.GetInt64("dwidth") is > 0 and var w && _mpv.GetInt64("dheight") is > 0 and var h) _size = (w, h);
         if (_mpv.GetString("video-params/gamma") is "pq" or "hlg")
         {
@@ -158,7 +158,7 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
         DropPendingFrame();
         _restarted = false;
         _mpv.Command("seek", position.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture), "absolute+keyframes");
-        WaitForRestartAndFrame(ct, $"a frame at {position}");
+        WaitForRestartAndFrame($"a frame at {position}", ct);
         var height = Math.Max(2, (int)Math.Round(width * (double)_size.Height / _size.Width / 2) * 2);
         return Render(position, width, height);
     }, ct);
@@ -226,7 +226,8 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
             () => done.TrySetException(new ObjectDisposedException(nameof(MpvFrameGrabber))));
         try
         {
-            _jobs.Add(job);
+            // Unbounded, so Add never waits. A cancelled job still goes in: it cancels its own task when it runs.
+            _jobs.Add(job, CancellationToken.None);
         }
         catch (InvalidOperationException)
         {
@@ -268,12 +269,12 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
         return e.Id != MpvEventId.None;
     }
 
-    private void WaitUntil(Func<bool> done, TimeSpan timeout, CancellationToken ct, string what)
+    private void WaitUntil(Func<bool> done, TimeSpan timeout, string what, CancellationToken ct)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (!done())
         {
-            if (_stopping) throw new ObjectDisposedException(nameof(MpvFrameGrabber));
+            ObjectDisposedException.ThrowIf(_stopping, this);
             ct.ThrowIfCancellationRequested();
             if (DateTime.UtcNow > deadline) throw new TimeoutException($"Timed out waiting for {what}.");
             Pump(0.005);
@@ -283,12 +284,12 @@ public sealed class MpvFrameGrabber : IAsyncDisposable
     /// <summary>Waits for mpv's playback-restart after a load or a seek. mpv sends it once the new frame has been shown,
     /// and with this render API "shown" means drawn by us: every frame mpv offers meanwhile is drawn (and dropped), so
     /// the frame that's current when the restart arrives is the new position's.</summary>
-    private void WaitForRestartAndFrame(CancellationToken ct, string what) =>
+    private void WaitForRestartAndFrame(string what, CancellationToken ct) =>
         WaitUntil(() =>
         {
             if (TakeFrame()) Render(TimeSpan.Zero, 16, 16);
             return _restarted;
-        }, FrameTimeout, ct, what);
+        }, FrameTimeout, what, ct);
 
     /// <summary>Handles every event already queued, so a later wait sees only what happens after it starts.</summary>
     private void Drain()

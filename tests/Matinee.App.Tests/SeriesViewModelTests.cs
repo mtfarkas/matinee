@@ -143,7 +143,7 @@ public sealed class SeriesViewModelTests : IDisposable
         series.Seasons[1].OpenCommand.Execute(null);
         await _shell.Pages.Current!.CurrentLoad!;
 
-        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetEpisodesAsync")));
+        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetEpisodesAsync", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -276,7 +276,7 @@ public sealed class SeriesViewModelTests : IDisposable
         Assert.Equal(1, season.CurrentSeasonIndex);
         Assert.Equal([false, true, false], season.SiblingSeasons.Select(c => c.IsCurrent));
         Assert.True(season.HasSiblingSeasons);
-        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetSeasonsAsync")));
+        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetSeasonsAsync", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public sealed class SeriesViewModelTests : IDisposable
         var next = Assert.IsType<SeasonViewModel>(_shell.Pages.Current);
         Assert.Equal("season-3", next.Season.Id);
         await next.CurrentLoad!;
-        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetEpisodesAsync")));
+        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetEpisodesAsync", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -425,8 +425,8 @@ public sealed class SeriesViewModelTests : IDisposable
         await next.CurrentLoad!;
 
         Assert.Equal("season-2", next.Season.Id);
-        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetEpisodesAsync")));
-        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetSeasonsAsync")));
+        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetEpisodesAsync", StringComparison.Ordinal)));
+        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetSeasonsAsync", StringComparison.Ordinal)));
         Assert.Equal(2, next.SiblingSeasons.Count);
     }
 }

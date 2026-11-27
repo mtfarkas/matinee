@@ -60,9 +60,6 @@ public sealed partial class SubtitleStyleSettings(Action<Func<SubtitleStyle, Sub
     /// <summary>The subtitle size (the Subtitles card's slider), for the preview.</summary>
     [ObservableProperty] public partial double PreviewScale { get; set; } = 1.0;
 
-    public double MaxOutlineSize => SubtitleLimits.MaxOutlineSize;
-    public double MaxShadowOffset => SubtitleLimits.MaxShadowOffset;
-
     /// <summary>Shows <paramref name="style"/> without saving anything.</summary>
     public void Load(SubtitleStyle style, double scale)
     {

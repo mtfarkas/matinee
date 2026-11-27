@@ -1,5 +1,4 @@
 using Matinee.Core.Playback;
-using Matinee.Core.Tracks;
 
 namespace Matinee.Core.Tests;
 

@@ -166,8 +166,8 @@ public sealed class ShellViewModelTests : IDisposable
         await shell.Pages.Current!.CurrentLoad!;
 
         Assert.Contains(shell.Rail, r => r.Label == "Collections" && r.IconKey == "IconCollections");
-        Assert.DoesNotContain(_f.Server.Calls, c => c.StartsWith("GetLatestAsync(lib-coll"));
-        Assert.Contains(_f.Server.Calls, c => c.StartsWith("GetLatestAsync(lib-movies"));
+        Assert.DoesNotContain(_f.Server.Calls, c => c.StartsWith("GetLatestAsync(lib-coll", StringComparison.Ordinal));
+        Assert.Contains(_f.Server.Calls, c => c.StartsWith("GetLatestAsync(lib-movies", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -230,12 +230,12 @@ public sealed class ShellViewModelTests : IDisposable
     {
         var shell = new ShellViewModel(_f.Context);
         await shell.StartAsync();
-        var before = _f.Server.Calls.Count(c => c.StartsWith("GetNextUpAsync"));
+        var before = _f.Server.Calls.Count(c => c.StartsWith("GetNextUpAsync", StringComparison.Ordinal));
 
         await shell.ReloadAllCommand.ExecuteAsync(null);
         await shell.Pages.Current!.CurrentLoad!;
 
-        Assert.Equal(before + 1, _f.Server.Calls.Count(c => c.StartsWith("GetNextUpAsync")));
+        Assert.Equal(before + 1, _f.Server.Calls.Count(c => c.StartsWith("GetNextUpAsync", StringComparison.Ordinal)));
     }
 
     [Fact]

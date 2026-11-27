@@ -1,5 +1,4 @@
 using System.Globalization;
-using Matinee.Core;
 using Matinee.Core.Playback;
 
 namespace Matinee.Mpv;
@@ -140,7 +139,7 @@ public sealed class MpvPlayer : IPlayer
         var load = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
-            _load?.TrySetCanceled();
+            _load?.TrySetCanceled(CancellationToken.None); // superseded by this load, not cancelled by its caller
             _load = load;
             _media = media;
             _loaded = false;

@@ -1,5 +1,3 @@
-using System.Net;
-
 namespace Matinee.App.Images;
 
 /// <summary>

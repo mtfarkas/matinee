@@ -324,7 +324,7 @@ public sealed class LibraryViewModelTests : IDisposable
 
         Assert.Equal(2, vm.GenreChoices.Count);
         await vm.LoadFilterOptionsAsync(); // already loaded: no second call
-        Assert.Equal(2, _f.Server.Calls.Count(c => c.StartsWith("GetFilterOptionsAsync")));
+        Assert.Equal(2, _f.Server.Calls.Count(c => c.StartsWith("GetFilterOptionsAsync", StringComparison.Ordinal)));
     }
 
     [Fact]

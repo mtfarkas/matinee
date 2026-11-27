@@ -1,16 +1,17 @@
+using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Matinee.App.Diagnostics;
-using Matinee.App.Navigation;
 
 namespace Matinee.App;
 
 public partial class App : Application
 {
     // Held while Matinee runs (InstallerIdentity.RunningMutex), so the uninstaller can ask for it to be closed first
-    // (Matinee.iss's InitializeUninstall).
+    // (Matinee.iss's InitializeUninstall). Never read: the field only keeps the mutex from being collected.
+    [SuppressMessage("CodeQuality", "IDE0052", Justification = "Holds the mutex for the process's lifetime.")]
     private static Mutex? _running;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);

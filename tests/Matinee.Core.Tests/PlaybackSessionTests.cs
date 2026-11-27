@@ -34,6 +34,7 @@ public abstract class PlaybackSessionTestBase : IDisposable
     public void Dispose()
     {
         if (Directory.Exists(DataDirectory)) Directory.Delete(DataDirectory, recursive: true);
+        GC.SuppressFinalize(this);
     }
 
     protected static PlaybackSource Source(string itemId, TimeSpan? duration = null, IReadOnlyList<Chapter>? chapters = null) => new(

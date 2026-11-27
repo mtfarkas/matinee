@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
-using Matinee.Update;
 
 namespace Matinee.Update.Tests;
 
@@ -32,8 +31,6 @@ public sealed class PackageCheckTests : IDisposable
         ("Matinee/Matinee.exe", "exe"),
         ("Matinee/lib/a.dll", "dll"),
         ("Matinee/" + FileList.Name, $"version={version}\nMatinee.exe\nlib/a.dll\n"));
-
-    private string InstallPath(string name = "Matinee") => Path.Combine(_root, "apps", name);
 
     [Fact]
     public void VerifyRejectsWrongSizeAndWrongHash()

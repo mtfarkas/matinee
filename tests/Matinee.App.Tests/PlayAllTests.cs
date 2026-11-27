@@ -129,7 +129,7 @@ public sealed class PlayAllTests : IDisposable
 
         await card.MarkWatchedUpToHereCommand.ExecuteAsync(null);
 
-        Assert.Equal(["SetPlayedAsync(1x1, True)", "SetPlayedAsync(2x1, True)"], _f.Server.Calls.Where(c => c.StartsWith("SetPlayed")));
+        Assert.Equal(["SetPlayedAsync(1x1, True)", "SetPlayedAsync(2x1, True)"], _f.Server.Calls.Where(c => c.StartsWith("SetPlayed", StringComparison.Ordinal)));
         Assert.True(card.Played);
         Assert.False(vm.Episodes.Single(c => c.Item.Id == "2x2").Played);
         Assert.Equal("2x2", vm.NextToWatch!.Id);
@@ -145,7 +145,7 @@ public sealed class PlayAllTests : IDisposable
 
         await vm.Episodes.Single(c => c.Item.Id == "0x2").MarkWatchedUpToHereCommand.ExecuteAsync(null);
 
-        Assert.Equal(["SetPlayedAsync(0x1, True)", "SetPlayedAsync(0x2, True)"], _f.Server.Calls.Where(c => c.StartsWith("SetPlayed")));
+        Assert.Equal(["SetPlayedAsync(0x1, True)", "SetPlayedAsync(0x2, True)"], _f.Server.Calls.Where(c => c.StartsWith("SetPlayed", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class PlayAllTests : IDisposable
         var series = new SeriesViewModel(Series, _f.Context, _shell);
         await series.OnNavigatedToAsync(CancellationToken.None);
         series.OnRevealed(); // nothing changed: no reload
-        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetSeasonsAsync")));
+        Assert.Equal(1, _f.Server.Calls.Count(c => c.StartsWith("GetSeasonsAsync", StringComparison.Ordinal)));
 
         await _f.Context.UserData.SetPlayedAsync([S1E1, S1E2], true);
         _f.Server.Seasons = _ => [season1 with { Played = true }, Season2];
@@ -178,7 +178,7 @@ public sealed class PlayAllTests : IDisposable
         await series.CurrentLoad!;
 
         Assert.True(series.Seasons[0].Played);
-        Assert.Equal(2, _f.Server.Calls.Count(c => c.StartsWith("GetSeasonsAsync")));
+        Assert.Equal(2, _f.Server.Calls.Count(c => c.StartsWith("GetSeasonsAsync", StringComparison.Ordinal)));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Matinee.App.Features.Cards;
@@ -85,7 +86,7 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
 
     private static string MetaLine(MediaItemDetails? details, PlaybackSource? source) => details is null ? "" : string.Join(" · ", new[]
     {
-        details.Year?.ToString(),
+        details.Year?.ToString(CultureInfo.CurrentCulture),
         Labels.Runtime(details.Item.Runtime),
         details.OfficialRating,
         Labels.Bitrate(source?.Bitrate),
@@ -383,7 +384,7 @@ public sealed partial class DetailsViewModel : ServerPageViewModel
         // A reload (coming back from the player, say) keeps the version the user chose while the server still lists it.
         var playable = details.Playable;
         var chosen = _source is { } previous ? playable.FirstOrDefault(s => s.MediaSourceId == previous.MediaSourceId) : null;
-        _source = chosen ?? playable.FirstOrDefault();
+        _source = chosen ?? (playable.Count > 0 ? playable[0] : null);
         FillVersions(playable);
         OnPropertyChanged(nameof(Backdrop));
         Meta = MetaLine(details, _source);

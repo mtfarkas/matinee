@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using Matinee.Build;
 using Matinee.Update;
 
 namespace Matinee.Build.Tests;

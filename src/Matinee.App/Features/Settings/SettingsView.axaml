@@ -214,7 +214,7 @@
           <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
             <TextBlock Text="Outline" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
-              <Slider Width="180" Minimum="0" Maximum="{Binding MaxOutlineSize}" TickFrequency="0.25" IsSnapToTickEnabled="True"
+              <Slider Width="180" Minimum="0" Maximum="{x:Static settings:SubtitleLimits.MaxOutlineSize}" TickFrequency="0.25" IsSnapToTickEnabled="True"
                       Value="{Binding OutlineSize}" VerticalAlignment="Center" />
               <TextBlock Width="48" TextAlignment="Right" Text="{Binding OutlineSize, StringFormat='{}{0:0.##}'}" VerticalAlignment="Center" />
             </StackPanel>
@@ -222,7 +222,7 @@
           <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
             <TextBlock Text="Shadow" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
-              <Slider Width="180" Minimum="0" Maximum="{Binding MaxShadowOffset}" TickFrequency="0.25" IsSnapToTickEnabled="True"
+              <Slider Width="180" Minimum="0" Maximum="{x:Static settings:SubtitleLimits.MaxShadowOffset}" TickFrequency="0.25" IsSnapToTickEnabled="True"
                       Value="{Binding ShadowOffset}" VerticalAlignment="Center" />
               <TextBlock Width="48" TextAlignment="Right" Text="{Binding ShadowOffset, StringFormat='{}{0:0.##}'}" VerticalAlignment="Center" />
             </StackPanel>

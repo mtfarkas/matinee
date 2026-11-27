@@ -12,7 +12,8 @@ internal enum SmtcStatus { Closed = 0, Changing = 1, Stopped = 2, Playing = 3, P
 /// <summary>
 /// The System Media Transport Controls of one window (the media flyout, the lock screen, Bluetooth headset buttons,
 /// and the media keys while another app has focus), through <c>ISystemMediaTransportControlsInterop.GetForWindow</c>.
-/// Every member is called on the UI thread; <see cref="ButtonPressed"/> is raised on a Windows worker thread.
+/// Every member is called on the UI thread; the <c>onButton</c> callback given to <see cref="Create"/> runs on a Windows
+/// worker thread.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed unsafe partial class SystemMediaControls : IDisposable
@@ -157,7 +158,7 @@ internal sealed unsafe partial class SystemMediaControls : IDisposable
         try
         {
             fixed (byte* p = bytes) memory = SHCreateMemStream(p, (uint)bytes.Length);
-            if (memory == 0) throw new OutOfMemoryException("SHCreateMemStream failed.");
+            if (memory == 0) throw new InvalidOperationException("SHCreateMemStream failed.");
             var iid = IidRandomAccessStream;
             WinRt.Check(CreateRandomAccessStreamOverStream(memory, 0, &iid, out stream));
             statics = WinRt.GetActivationFactory("Windows.Storage.Streams.RandomAccessStreamReference", IidStreamReferenceStatics);

@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Matinee.Build;
 using Matinee.Update;
 
 namespace Matinee.Build.Tests;

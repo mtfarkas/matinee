@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Matinee.App.Playback;
 using Matinee.Core.Playback;
 using Matinee.Core.Trickplay;

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -94,7 +95,7 @@ public sealed class LocalMediaServer : IDisposable
         var extra = "";
         if (headers.TryGetValue("Range", out var range) && range.StartsWith("bytes=", StringComparison.Ordinal))
         {
-            start = long.Parse(range["bytes=".Length..].Split('-')[0]);
+            start = long.Parse(range["bytes=".Length..].Split('-')[0], CultureInfo.InvariantCulture);
             status = "206 Partial Content";
             extra = $"Content-Range: bytes {start}-{file.Body.Length - 1}/{file.Body.Length}\r\n";
         }

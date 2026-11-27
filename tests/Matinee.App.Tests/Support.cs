@@ -17,7 +17,7 @@ public sealed class InMemorySecretStore(string? token = null) : ISecretStore
 public sealed class FailingSecretStore(string? token = null) : ISecretStore
 {
     public string? ReadToken() => token;
-    public void WriteToken(string value) => throw new System.Security.Cryptography.CryptographicException("DPAPI failed");
+    public void WriteToken(string token) => throw new System.Security.Cryptography.CryptographicException("DPAPI failed");
     public void DeleteToken() => throw new IOException("token.bin is locked");
 }
 

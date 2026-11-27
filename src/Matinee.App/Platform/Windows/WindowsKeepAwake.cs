@@ -13,7 +13,8 @@ public sealed class WindowsKeepAwake : IKeepAwake
     {
         if (awake == _awake) return;
         _awake = awake;
-        Win32.SetThreadExecutionState(awake
+        // Returns 0 on failure. Nothing else would keep the screen on, so a failed request is let go.
+        _ = Win32.SetThreadExecutionState(awake
             ? Win32.ES_CONTINUOUS | Win32.ES_SYSTEM_REQUIRED | Win32.ES_DISPLAY_REQUIRED
             : Win32.ES_CONTINUOUS);
     }

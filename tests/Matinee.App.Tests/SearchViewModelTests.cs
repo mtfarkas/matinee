@@ -14,7 +14,7 @@ public sealed class SearchViewModelTests : IDisposable
 
     private SearchViewModel Create() => new(_f.Context with { Time = _time }, new ShellViewModel(_f.Context));
 
-    private int Searches => _f.Server.Calls.Count(c => c.StartsWith("SearchAsync"));
+    private int Searches => _f.Server.Calls.Count(c => c.StartsWith("SearchAsync", StringComparison.Ordinal));
 
     [Fact]
     public async Task SearchWaits300msAfterLastKeystroke()

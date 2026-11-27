@@ -452,7 +452,7 @@ public sealed class UpdateServiceTests : IDisposable
                 }
                 catch (OperationCanceledException)
                 {
-                    await Task.Delay(200);
+                    await Task.Delay(200, CancellationToken.None); // ct is the one that just fired
                     throw;
                 }
 
