@@ -37,7 +37,8 @@ public static class UpdateServiceFactory
         return new UpdateService(new UpdateChecker(source, TrustedKey.Pem), source, current, Platform,
             AppContext.BaseDirectory, dataDirectory, tempPath, new InnoInstallRecords(), new SetupLauncher(), OtherInstancesRunning, time, log,
             () => MutexExists(InstallerIdentity.UninstallingMutex),
-            running => _ = WaitForSetupToTakeOver(running, () => MutexExists(InstallerIdentity.SetupMutex), SetupTakeOverLimit));
+            running => _ = WaitForSetupToTakeOver(running, () => MutexExists(InstallerIdentity.SetupMutex), SetupTakeOverLimit),
+            () => MutexExists(InstallerIdentity.SetupMutex));
     }
 
     /// <summary>

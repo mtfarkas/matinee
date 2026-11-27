@@ -69,6 +69,12 @@ public sealed class SessionWatcher
     /// </summary>
     public event Action? SetupWantsClose;
 
+    /// <summary>
+    /// Raised when the end, or Restart Manager's request, is called off (<c>WM_ENDSESSION</c> FALSE): a main-window
+    /// close put off while the player stops is the app's own from then on (<see cref="MainWindow.ForgetDeferredCloseReason"/>).
+    /// </summary>
+    public event Action? EndCalledOff;
+
     /// <summary>Listens to <paramref name="window"/>'s messages; a window already watched is left as it is.</summary>
     [SupportedOSPlatform("windows")]
     public void Attach(TopLevel window)
@@ -101,8 +107,10 @@ public sealed class SessionWatcher
                 // a later plain close is a plain close again (it installs on close).
                 _endQueried = false;
                 _osShutdown = false;
+                _closingForOS = false;
                 ClosingForSetup = false;
                 Interlocked.Exchange(ref _setupRaised, 0);
+                EndCalledOff?.Invoke();
                 break;
         }
     }
@@ -122,9 +130,11 @@ public sealed class SessionWatcher
     /// <summary>
     /// The main window is closing. A close the operating system asked for (<see cref="WindowCloseReason.OSShutdown"/>)
     /// is no plain close: Restart Manager's request can reach Avalonia's own window first, which then closes ours with
-    /// <c>SM_SHUTTINGDOWN</c> unset and no setup message seen by any watched window. It counts only once the window has
-    /// closed (<see cref="OnWindowClosed"/>): a close that is cancelled (the player stopped first, say) leaves nothing
-    /// behind, and the next close is judged on its own.
+    /// <c>SM_SHUTTINGDOWN</c> unset and no setup message seen by any watched window. It counts once the window has
+    /// closed (<see cref="OnWindowClosed"/>). A close the main window puts off to stop the player, and then makes
+    /// itself, is still the close it was: the app passes its <see cref="MainWindow.DeferredCloseReason"/>. A close
+    /// that is refused for good leaves nothing behind once the next one (the user's, later) is judged; a called-off
+    /// session end clears it too.
     /// </summary>
     public void OnWindowClosing(WindowCloseReason reason) => _closingForOS = reason == WindowCloseReason.OSShutdown;
 

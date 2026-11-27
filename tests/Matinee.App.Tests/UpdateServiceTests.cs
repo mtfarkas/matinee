@@ -114,10 +114,10 @@ public sealed class UpdateServiceTests : IDisposable
     /// <param name="records">Inno's uninstall entries; by default this user's names the install (a per-user install).</param>
     private UpdateService Create(IUpdateSource source, string? install = null, FakeSetupLauncher? launcher = null,
         string? pem = null, Func<bool>? otherInstancesRunning = null, FakeInstallRecords? records = null,
-        Func<bool>? uninstalling = null, Action<Task<int>>? untilSetupRuns = null) =>
+        Func<bool>? uninstalling = null, Action<Task<int>>? untilSetupRuns = null, Func<bool>? setupRunning = null) =>
         new(new UpdateChecker(source, pem ?? _pem), source, Current, "win-x64", install ?? _install, _data, _tempPath,
             records ?? new FakeInstallRecords(perUser: install ?? _install), launcher ?? new FakeSetupLauncher(), otherInstancesRunning ?? (() => false), _time,
-            (category, error) => _logged.Add((category, error)), uninstalling, untilSetupRuns);
+            (category, error) => _logged.Add((category, error)), uninstalling, untilSetupRuns, setupRunning);
 
     private IUpdateSource Folder() => new FolderUpdateSource(_release);
 
@@ -867,6 +867,27 @@ public sealed class UpdateServiceTests : IDisposable
 
         Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(100));
         Assert.True(UpdateServiceFactory.SetupTakeOverLimit <= TimeSpan.FromSeconds(2));
+    }
+
+    /// <summary>
+    /// A setup run by hand (or by winget) asks Matinee to close; however that close looks, Matinee.Setup exists while
+    /// that setup runs, so nothing starts on close. Restart to update starts its setup directly, never through here.
+    /// </summary>
+    [Fact]
+    public async Task InstallOnCloseSkipsWhileASetupRuns()
+    {
+        var setupRunning = true;
+        var launcher = new FakeSetupLauncher();
+        using var service = Create(Folder(), launcher: launcher, setupRunning: () => setupRunning);
+        var staged = await service.DownloadAsync(await Offer(service), null, CancellationToken.None);
+
+        Assert.False(service.InstallOnClose());
+        Assert.Empty(launcher.Starts);
+        Assert.False(File.Exists(Marker));
+
+        // Restart to update isn't held back by it (it is what that check would see once its own setup runs).
+        Assert.NotNull(service.StartSetup(staged, SetupMode.Restart));
+        Assert.Single(launcher.Starts);
     }
 
     [Fact]

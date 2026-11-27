@@ -96,12 +96,23 @@ public partial class App : Application
             if (sender is Avalonia.Controls.Window window && OperatingSystem.IsWindows()) watcher.Attach(window);
         });
         watcher.SetupWantsClose += () => services.CloseForSetupAsync(() => watcher.ClosingForSetup).Forget();
-        window.Closing += (_, e) => watcher.OnWindowClosing(e.CloseReason);
-        window.Closed += (_, _) => watcher.OnWindowClosed();
+        WatchMainWindow(watcher, window);
         desktop.ShutdownRequested += (_, _) =>
         {
             if (OperatingSystem.IsWindows()) watcher.OnShutdownRequested(Platform.Windows.SessionWatcher.IsSystemShuttingDown());
         };
         desktop.Exit += (_, _) => services.OnExit(watcher.SessionEnding, watcher.ClosingForSetup);
+    }
+
+    /// <summary>
+    /// The main window's closes, for the session watcher. A close put off while the player stops, which the window then
+    /// makes itself, is passed on as the close it was (an operating system's stays one); a called-off session end
+    /// makes it the app's own.
+    /// </summary>
+    internal static void WatchMainWindow(Platform.Windows.SessionWatcher watcher, MainWindow window)
+    {
+        window.Closing += (_, e) => watcher.OnWindowClosing(window.DeferredCloseReason ?? e.CloseReason);
+        window.Closed += (_, _) => watcher.OnWindowClosed();
+        watcher.EndCalledOff += window.ForgetDeferredCloseReason;
     }
 }

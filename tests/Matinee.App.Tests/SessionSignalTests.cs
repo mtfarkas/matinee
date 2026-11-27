@@ -103,18 +103,37 @@ public sealed class SessionSignalTests
         Assert.Equal(2, raised);
     }
 
-    /// <summary>A main-window close for the operating system that is cancelled (the player stopped first, say) leaves nothing behind.</summary>
+    /// <summary>
+    /// A main-window close for the operating system that is refused for good (no close follows it from the app) leaves
+    /// nothing behind: the user's own close, later, is a plain close.
+    /// </summary>
     [Fact]
-    public void ACancelledWindowCloseForTheOSIsForgotten()
+    public void ARefusedWindowCloseForTheOSIsForgottenAtTheNextClose()
     {
         var watcher = new SessionWatcher();
 
-        watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.OSShutdown); // cancelled: no Closed follows
+        watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.OSShutdown); // refused: no Closed follows
         Assert.False(watcher.SessionEnding);
 
         watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.WindowClosing); // the user's own close, later
         watcher.OnWindowClosed();
         Assert.False(watcher.SessionEnding);
+    }
+
+    /// <summary>A session end called off while a close for the operating system was still under way clears it.</summary>
+    [Fact]
+    public void ACalledOffEndClearsAWindowCloseUnderWay()
+    {
+        var watcher = new SessionWatcher();
+        var calledOff = 0;
+        watcher.EndCalledOff += () => calledOff++;
+
+        watcher.OnWindowClosing(Avalonia.Controls.WindowCloseReason.OSShutdown);
+        watcher.OnMessage(EndSession, 0, CloseApp);
+        watcher.OnWindowClosed();
+
+        Assert.False(watcher.SessionEnding);
+        Assert.Equal(1, calledOff);
     }
 
     /// <summary>Once the main window has closed for the operating system the app is going: a cancel arriving after that changes nothing.</summary>

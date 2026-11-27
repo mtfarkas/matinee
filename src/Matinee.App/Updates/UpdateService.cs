@@ -45,7 +45,8 @@ public sealed class UpdateService(
     TimeProvider time,
     Action<string, Exception> log,
     Func<bool>? uninstalling = null,
-    Action<Task<int>>? untilSetupRuns = null) : IDisposable
+    Action<Task<int>>? untilSetupRuns = null,
+    Func<bool>? setupRunning = null) : IDisposable
 {
     public static readonly TimeSpan FirstCheckDelay = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
@@ -333,7 +334,9 @@ public sealed class UpdateService(
     /// is open, and no setup was started this run already. The install is looked at again first: one uninstalled
     /// while Matinee was open (no uninstaller, or its uninstall entry gone or naming another folder) gets nothing,
     /// and so does a close while the uninstaller runs (<c>uninstalling</c>: its
-    /// <see cref="InstallerIdentity.UninstallingMutex"/> exists), which asks for Matinee to be closed. Once the setup is
+    /// <see cref="InstallerIdentity.UninstallingMutex"/> exists), which asks for Matinee to be closed, and so does a close
+    /// while any Matinee setup runs (<c>setupRunning</c>: its <see cref="InstallerIdentity.SetupMutex"/> exists; one run
+    /// by hand or by winget, which asked for the close). Restart to update never comes here. Once the setup is
     /// started, <c>untilSetupRuns</c> holds Matinee back a moment, until setup holds its own mutex: an uninstaller
     /// started meanwhile then waits for that setup, not only for Matinee.
     /// </summary>
@@ -350,6 +353,7 @@ public sealed class UpdateService(
             return false;
         if (otherInstancesRunning()) return false;
         if (uninstalling?.Invoke() == true) return false;
+        if (setupRunning?.Invoke() == true) return false;
         if (InstallFolder.KindOf(installFolder, tempPath, records) != InstallKind.PerUser) return false;
         if (StartSetup(ready, SetupMode.OnClose) is not { } running) return false;
         untilSetupRuns?.Invoke(running);
