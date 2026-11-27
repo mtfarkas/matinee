@@ -24,7 +24,7 @@ runs:
         global-json-file: global.json
 
     # Packages go inside the workspace so actions/cache can reach them on every OS. The key is what decides the package
-    # set: the versions (Directory.Packages.props) and the SDK, which picks the runtime-pack and ILCompiler versions.
+    # set: the versions (Directory.Packages.props) and the SDK, which picks the runtime-pack versions.
     # A csproj edit, such as release-please's version bump, leaves it alone, so a release's own commit still hits the
     # release jobs' caches. No restore-keys: a changed package set restores from nuget.org once and saves a clean cache,
     # instead of carrying every older version along.

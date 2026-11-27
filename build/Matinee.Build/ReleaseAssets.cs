@@ -8,7 +8,7 @@ namespace Matinee.Build;
 
 /// <summary>
 /// Writes the files that go with a release's packages, in the folder that holds them: SHA256SUMS.txt (sha256sum -c
-/// format) and release.json, the manifest an updater reads, each with a detached signature (.sig). It checks first
+/// format) and release.json, the manifest the app's update check reads, each with a detached signature (.sig). It checks first
 /// that every zip there is a package of the version being released.
 /// <para>
 /// Signatures are ECDSA P-256 over SHA-256, DER-encoded, so .NET verifies them without a package and openssl can

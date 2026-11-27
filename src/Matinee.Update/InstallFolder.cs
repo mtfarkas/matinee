@@ -1,20 +1,5 @@
 namespace Matinee.Update;
 
-public enum FolderKind
-{
-    /// <summary><c>Matinee.exe</c>, a readable file list, and nothing in the folder that the list doesn't name.</summary>
-    Matinee,
-
-    /// <summary>A Matinee install with files of someone else's in it.</summary>
-    Mixed,
-
-    /// <summary>No readable file list (0.6.0 and earlier) or no <c>Matinee.exe</c>.</summary>
-    NotMatinee,
-
-    /// <summary>The folder doesn't exist.</summary>
-    Missing,
-}
-
 /// <summary>How the running copy of Matinee got where it is, which decides how it can be updated.</summary>
 public enum InstallKind
 {
@@ -29,8 +14,7 @@ public enum InstallKind
 }
 
 /// <summary>
-/// What counts as a Matinee install folder. The swap renames and deletes whole folders, so a folder is only
-/// <see cref="FolderKind.Matinee"/> when every file in it is accounted for.
+/// How an install folder was set up and whether this user can write to it.
 /// </summary>
 public static class InstallFolder
 {
@@ -50,46 +34,6 @@ public static class InstallFolder
 
     private static StringComparison PathComparison =>
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-
-    public static FolderKind Inspect(string folder)
-    {
-        if (!Directory.Exists(folder)) return FolderKind.Missing;
-        if (!File.Exists(Path.Combine(folder, "Matinee.exe"))) return FolderKind.NotMatinee;
-        var list = ReadList(folder);
-        if (list is null) return FolderKind.NotMatinee;
-
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var listed = new HashSet<string>(list.Files, comparer) { FileList.Name };
-        var root = Path.GetFullPath(folder);
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-            {
-                var relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
-                if (!listed.Contains(relative)) return FolderKind.Mixed;
-            }
-        }
-        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
-        {
-            // Can't see everything in it, so don't treat it as ours.
-            return FolderKind.NotMatinee;
-        }
-
-        return FolderKind.Matinee;
-    }
-
-    /// <summary>The folder's file list, or null if there is none or it can't be read.</summary>
-    public static FileList? ReadList(string folder)
-    {
-        try
-        {
-            return FileList.Read(Path.Combine(folder, FileList.Name));
-        }
-        catch (UpdateCheckException)
-        {
-            return null;
-        }
-    }
 
     /// <summary>
     /// True if a file can be created and deleted both in the folder and in its parent (the swap renames the
@@ -137,6 +81,7 @@ public static class InstallFolder
         return full.StartsWith(temp + Path.DirectorySeparatorChar, PathComparison);
     }
 
+    /// <summary>True if the folder doesn't exist or has nothing in it.</summary>
     public static bool IsEmptyOrMissing(string folder) =>
         !Directory.Exists(folder) || !Directory.EnumerateFileSystemEntries(folder).Any();
 }

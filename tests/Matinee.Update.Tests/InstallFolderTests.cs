@@ -33,88 +33,6 @@ public sealed class InstallFolderTests : IDisposable
     }
 
     [Fact]
-    public void CleanFolderIsMatinee()
-    {
-        var folder = MakeInstall();
-        Assert.Equal(FolderKind.Matinee, InstallFolder.Inspect(folder));
-        Assert.Equal(new AppVersion(1, 2, 3), InstallFolder.ReadList(folder)!.Version);
-    }
-
-    [Fact]
-    public void ExtraFileMakesItMixed()
-    {
-        var folder = MakeInstall();
-        File.WriteAllText(Path.Combine(folder, "notes.txt"), "n");
-        Assert.Equal(FolderKind.Mixed, InstallFolder.Inspect(folder));
-    }
-
-    [Fact]
-    public void ExtraFileInSubfolderMakesItMixed()
-    {
-        var folder = MakeInstall();
-        Directory.CreateDirectory(Path.Combine(folder, "other"));
-        File.WriteAllText(Path.Combine(folder, "other", "mine.txt"), "n");
-        Assert.Equal(FolderKind.Mixed, InstallFolder.Inspect(folder));
-    }
-
-    [Fact]
-    public void EmptyDirectoriesAreIgnored()
-    {
-        var folder = MakeInstall();
-        Directory.CreateDirectory(Path.Combine(folder, "empty"));
-        Assert.Equal(FolderKind.Matinee, InstallFolder.Inspect(folder));
-    }
-
-    [Fact]
-    public void NoListIsNotMatinee()
-    {
-        var folder = MakeInstall();
-        File.Delete(Path.Combine(folder, FileList.Name));
-        Assert.Equal(FolderKind.NotMatinee, InstallFolder.Inspect(folder));
-        Assert.Null(InstallFolder.ReadList(folder));
-    }
-
-    [Fact]
-    public void NoExeIsNotMatinee()
-    {
-        var folder = MakeInstall();
-        File.Delete(Path.Combine(folder, "Matinee.exe"));
-        Assert.Equal(FolderKind.NotMatinee, InstallFolder.Inspect(folder));
-    }
-
-    [Fact]
-    public void MalformedListIsNotMatinee()
-    {
-        var folder = MakeInstall();
-        File.WriteAllText(Path.Combine(folder, FileList.Name), "Matinee.exe\nversion=1.2.3\n");
-        Assert.Null(InstallFolder.ReadList(folder));
-        Assert.Equal(FolderKind.NotMatinee, InstallFolder.Inspect(folder));
-        Assert.Throws<UpdateCheckException>(() => FileList.Read(Path.Combine(folder, FileList.Name)));
-
-        File.WriteAllText(Path.Combine(folder, FileList.Name), "version=banana\nMatinee.exe\n");
-        Assert.Null(InstallFolder.ReadList(folder));
-        Assert.Throws<UpdateCheckException>(() => FileList.Read(Path.Combine(folder, FileList.Name)));
-        Assert.Throws<UpdateCheckException>(() => FileList.Read(Path.Combine(folder, "nope.txt")));
-    }
-
-    [Fact]
-    public void MissingFolderIsMissing()
-    {
-        Assert.Equal(FolderKind.Missing, InstallFolder.Inspect(Path.Combine(_root, "nope")));
-        Assert.True(InstallFolder.IsEmptyOrMissing(Path.Combine(_root, "nope")));
-    }
-
-    [Fact]
-    public void IsEmptyOrMissingSeesFilesAndFolders()
-    {
-        var folder = Path.Combine(_root, "e");
-        Directory.CreateDirectory(folder);
-        Assert.True(InstallFolder.IsEmptyOrMissing(folder));
-        Directory.CreateDirectory(Path.Combine(folder, "sub"));
-        Assert.False(InstallFolder.IsEmptyOrMissing(folder));
-    }
-
-    [Fact]
     public void FileListRoundTrips()
     {
         var folder = Path.Combine(_root, "rt");
@@ -189,7 +107,6 @@ public sealed class InstallFolderTests : IDisposable
         var list = Path.Combine(folder, FileList.Name);
         File.WriteAllText(list, "version=1.2.3\nMatinee.exe\n" + entry + "\n");
         Assert.Throws<UpdateCheckException>(() => FileList.Read(list));
-        Assert.Null(InstallFolder.ReadList(folder));
     }
 
     [Fact]
@@ -203,25 +120,17 @@ public sealed class InstallFolderTests : IDisposable
         var read = FileList.Read(list);
         Assert.Equal(new AppVersion(1, 2, 3), read.Version);
         Assert.Equal(new[] { "Matinee.exe", "lib/a.dll" }, read.Files);
-        Assert.Equal(FolderKind.Matinee, InstallFolder.Inspect(folder));
     }
 
-    [SkippableOnWindowsFact]
-    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    public void UnreadableSubfolderIsNotMatinee()
+    [Fact]
+    public void IsEmptyOrMissingSeesFilesAndFolders()
     {
-        var folder = MakeInstall();
-        var sub = Path.Combine(folder, "lib");
-        File.SetUnixFileMode(sub, UnixFileMode.None);
-        try
-        {
-            if (Environment.UserName == "root") return;
-            Assert.Equal(FolderKind.NotMatinee, InstallFolder.Inspect(folder));
-        }
-        finally
-        {
-            File.SetUnixFileMode(sub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        Assert.True(InstallFolder.IsEmptyOrMissing(Path.Combine(_root, "nope")));
+        var folder = Path.Combine(_root, "e");
+        Directory.CreateDirectory(folder);
+        Assert.True(InstallFolder.IsEmptyOrMissing(folder));
+        Directory.CreateDirectory(Path.Combine(folder, "sub"));
+        Assert.False(InstallFolder.IsEmptyOrMissing(folder));
     }
 
     [SkippableOnWindowsFact]

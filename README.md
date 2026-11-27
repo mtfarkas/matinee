@@ -6,7 +6,7 @@ A calm, fast Windows player for your [Jellyfin](https://jellyfin.org) server. It
 Matinee is for people whose server can't, or shouldn't, transcode (a small home server, say), and who want watching
 to feel like a good native app: quick to open, light on resources, out of the way while you watch.
 
-> **Status: early.** Signing in, browsing, playback, settings and self-updating work on Windows 10/11 x64. It's a hobby
+> **Status: early.** Signing in, browsing, playback, settings and updating work on Windows 10/11 x64. It's a hobby
 > project by one person; expect rough edges, and please [report them](#reporting-a-problem).
 
 ## Screenshots
@@ -93,36 +93,41 @@ A single click on the video never pauses.
 
 ## Install
 
-Download from the [releases page](https://github.com/mtfarkas/matinee/releases). Nothing else is needed: the package
-is self-contained and includes mpv.
+Download from the [releases page](https://github.com/mtfarkas/matinee/releases). Nothing else is needed: everything is
+self-contained and includes mpv.
 
-- **Setup:** run `Matinee-<version>-win-x64-setup.exe`. It installs into `%LOCALAPPDATA%\Programs\Matinee` (or any
-  folder you pick), adds a Start menu shortcut (and a desktop one if you tick it) and an entry in Settings → Apps, and
-  offers to open Matinee. Run it normally, not as administrator; it asks for admin rights itself if the folder needs
-  them, such as `C:\Program Files\Matinee`.
-- **Zip:** unzip `Matinee-<version>-win-x64.zip` anywhere and run `Matinee.exe`. Nothing is installed or registered.
+- **Setup (recommended):** run `Matinee-<version>-win-x64-setup.exe`. It shows the license, then asks whether to
+  install for **only me** (into `%LOCALAPPDATA%\Programs\Matinee`, no admin rights) or **all users** (into
+  `C:\Program Files\Matinee`, with one admin prompt). You can pick another empty folder. It adds a Start menu
+  shortcut (and a desktop one if you tick it) and an entry in Settings → Apps, and offers to open Matinee, which always
+  runs as a normal user.
+- **Zip (portable):** unzip `Matinee-<version>-win-x64.zip` anywhere and run `Matinee.exe`. Nothing is installed or
+  registered, and this copy doesn't update itself: download the new zip when you want it.
 
-**"Windows protected your PC":** Matinee isn't code-signed (signing certificates cost money every year, and this is a
-hobby project), so Windows SmartScreen warns the first time you run the setup exe or `Matinee.exe`. Click **More info**,
-then **Run anyway**. Every release lists its files' SHA-256 in `SHA256SUMS.txt`, and both that file and `release.json`
-are signed with the project's key (`.sig` beside each). The updater checks `release.json`'s signature and the package's
-SHA-256 in it before it installs anything.
+**"Windows protected your PC":** Matinee isn't code-signed yet (signing certificates cost money every year, and this
+is a hobby project), so Windows SmartScreen warns the first time you run the setup exe or `Matinee.exe`. Click **More
+info**, then **Run anyway**. Every release lists its files' SHA-256 in `SHA256SUMS.txt`, and both that file and
+`release.json` are signed with the project's key (`.sig` beside each). Matinee checks `release.json`'s signature and the
+setup exe's SHA-256 in it before it runs anything.
 
 ## Updates
 
-Matinee checks GitHub for a newer release shortly after it starts and then every 24 hours (Settings → About has "Check
-for updates"), and shows "Matinee x is available" at the top of the window. "Update now" downloads the package, checks
-its signature and SHA-256, closes Matinee, swaps the folder and starts the new version; if that doesn't start, the
-previous one is put back. A video that's playing is never cut off: the update waits until you close it. A folder that
-needs admin rights (Program Files) asks once per update, and Matinee itself always runs as a normal user.
+A setup install checks GitHub for a newer release shortly after it starts and then every 24 hours (Settings → About has
+"Check for updates"), and downloads the new setup in the background (not on a metered connection, where the banner
+offers a Download button instead). When it's ready the banner says "Matinee x is ready":
 
-A Matinee folder that shares its folder with other files can't be swapped safely; it's updated by hand (replace the
-folder, or run the setup exe). Copies from 0.6.0 and earlier also update by hand once.
+- **Restart to update** closes Matinee, installs the update and opens it again. An all-users install asks for admin
+  rights here.
+- **Later** hides the banner. For an only-me install, the update then installs by itself the next time you close
+  Matinee, with no window.
+
+A video that's playing is never cut off. Updates keep your settings and sign-in; files that a new version no longer
+ships are removed, and nothing else in the folder is touched. The zip copy doesn't update itself.
 
 ## Uninstall
 
-From Settings → Apps (if you used the setup exe); it asks whether to remove your settings and sign-in too. A zip copy is
-just its folder: delete it, and `%LOCALAPPDATA%\Matinee` if you want your settings gone.
+From Settings → Apps (if you used the setup exe); an only-me uninstall asks whether to remove your settings and sign-in
+too. A zip copy is just its folder: delete it, and `%LOCALAPPDATA%\Matinee` if you want your settings gone.
 
 ## Privacy
 
