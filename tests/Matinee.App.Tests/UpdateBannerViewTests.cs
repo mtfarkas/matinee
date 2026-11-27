@@ -24,35 +24,46 @@ public sealed class UpdateBannerViewTests
         public Task<int>? TryStart(string setup, IReadOnlyList<string> args, string installFolder) => null;
     }
 
-    private static UpdateBannerViewModel Banner(BannerState state, int percent = 0, bool needsAdmin = false)
+    private static UpdateBannerViewModel Banner(BannerState state, int percent = 0, bool needsAdmin = false, bool setupExited = false)
     {
         var temp = Path.GetTempPath();
         var service = new UpdateService(new UpdateChecker(new NoSource(), "-"), new NoSource(), new AppVersion(0, 6, 0), "win-x64",
             temp, temp, temp, new NoLauncher(), () => false, new FakeTimeProvider(), (_, _) => { });
-        var banner = new UpdateBannerViewModel(service, () => false, () => Task.CompletedTask);
-        banner.Preview(state, percent: percent, needsAdmin: needsAdmin);
+        var banner = new UpdateBannerViewModel(service, () => false, _ => true);
+        banner.Preview(state, percent: percent, needsAdmin: needsAdmin, setupExited: setupExited);
         return banner;
     }
 
-    private static Window Show(BannerState state, int percent = 0, bool needsAdmin = false)
+    private static Window Show(BannerState state, int percent = 0, bool needsAdmin = false, bool setupExited = false)
     {
-        var banner = Banner(state, percent, needsAdmin);
+        var banner = Banner(state, percent, needsAdmin, setupExited);
         var window = new Window { Width = 900, Height = 200, Content = new UpdateBanner { DataContext = banner } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         return window;
     }
 
-    private static List<string?> VisibleButtons(Window window) => window.GetVisualDescendants().OfType<Button>()
-        .Where(b => b.IsEffectivelyVisible).Select(b => (b.Content as string) ?? (b.Content as StackPanel)?.Children.OfType<TextBlock>().First().Text).ToList();
+    private static List<string> VisibleButtons(Window window) => window.GetVisualDescendants().OfType<Button>()
+        .Where(b => b.IsEffectivelyVisible).Select(b => b.Name!).ToList();
+
+    private static T Named<T>(Window window, string name) where T : Control =>
+        window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+
+    private static string Message(Window window) => Named<TextBlock>(window, "Message").Text!;
+
+    private static bool BarShown(Window window) => window.FindDescendantOfType<ProgressBar>()!.IsEffectivelyVisible;
+
+    private static bool ShieldShown(Window window) => Named<Avalonia.Controls.Shapes.Path>(window, "Shield").IsEffectivelyVisible;
 
     [AvaloniaFact]
-    public void AvailableShowsTextUpdateAndLater()
+    public void AvailableShowsDownloadAndLater()
     {
         var window = Show(BannerState.Available);
 
-        Assert.Equal("Matinee 0.7.0 is available.", window.FindDescendantOfType<TextBlock>()!.Text);
-        Assert.Equal(["Update now", "Later"], VisibleButtons(window));
+        Assert.Equal("Matinee 0.7.0 is available.", Message(window));
+        Assert.Equal(["DownloadButton", "LaterButton"], VisibleButtons(window));
+        Assert.Equal("Download", Named<Button>(window, "DownloadButton").Content);
+        Assert.False(BarShown(window));
         window.Close();
     }
 
@@ -61,18 +72,76 @@ public sealed class UpdateBannerViewTests
     {
         var window = Show(BannerState.Downloading, percent: 42);
 
-        Assert.Equal("Downloading Matinee 0.7.0… 42%", window.FindDescendantOfType<TextBlock>()!.Text);
-        Assert.Equal(["Cancel"], VisibleButtons(window));
-        Assert.True(window.FindDescendantOfType<ProgressBar>()!.IsEffectivelyVisible);
+        Assert.Equal("Downloading Matinee 0.7.0… 42%", Message(window));
+        Assert.Equal(["CancelButton"], VisibleButtons(window));
+        Assert.True(BarShown(window));
         window.Close();
     }
 
     [AvaloniaFact]
-    public void FailedShowsRetry()
+    public void ReadyShowsRestartAndLater()
+    {
+        var window = Show(BannerState.Ready);
+
+        Assert.Equal("Matinee 0.7.0 is ready.", Message(window));
+        Assert.Equal(["RestartButton", "LaterButton"], VisibleButtons(window));
+        var label = Named<Button>(window, "RestartButton").GetVisualDescendants().OfType<TextBlock>().Single();
+        Assert.Equal("Restart to update", label.Text);
+        Assert.False(ShieldShown(window));
+        Assert.False(BarShown(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void ReadyForAllUsersShowsTheShield()
+    {
+        var window = Show(BannerState.Ready, needsAdmin: true);
+
+        Assert.True(ShieldShown(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void InstallingShowsNoButtons()
+    {
+        var window = Show(BannerState.Installing);
+
+        Assert.Equal("Installing Matinee 0.7.0…", Message(window));
+        Assert.Empty(VisibleButtons(window));
+        Assert.False(BarShown(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void FailedShowsRetryAndLater()
     {
         var window = Show(BannerState.Failed);
 
-        Assert.Equal(["Retry", "Later"], VisibleButtons(window));
+        Assert.Equal("Couldn't download the update.", Message(window));
+        Assert.Equal(["RetryButton", "LaterButton"], VisibleButtons(window));
+        Assert.Equal("Retry", Named<Button>(window, "RetryButton").Content);
+        Assert.False(BarShown(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void SetupThatExitedShowsRestartAgain()
+    {
+        var window = Show(BannerState.Failed, setupExited: true);
+
+        Assert.Equal("The update wasn't installed.", Message(window));
+        Assert.Equal(["RestartButton", "LaterButton"], VisibleButtons(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void BlockedShowsOnlyLater()
+    {
+        var window = Show(BannerState.Blocked);
+
+        Assert.Equal("Matinee is already being updated.", Message(window));
+        Assert.Equal(["LaterButton"], VisibleButtons(window));
+        Assert.False(BarShown(window));
         window.Close();
     }
 

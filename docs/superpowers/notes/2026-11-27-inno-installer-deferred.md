@@ -1,6 +1,6 @@
 # Inno Setup installer: deferred items
 
-**Open:** 1, 2, 4, 5 (Task 3); 6–10 (Task 5). Done: 3 (Task 5). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
+**Open:** 1, 2, 4, 5 (Task 3); 6–10 (Task 5); 11–14 (Task 6). Done: 3 (Task 5). Plan `docs/superpowers/plans/2026-11-27-inno-installer.md`.
 
 1. **Owner's manual check: run the setup.** `artifacts/Matinee-0.11.1-win-x64-setup.exe` (72.5 MB) compiled cleanly
    with Inno Setup 7 on the dev machine (no ISCC warnings), but it hasn't been run. The user would notice any
@@ -59,3 +59,26 @@
     from this run's offer instead of trusting the record, so a hand-made `StagedUpdate` with another path silently
     starts the offer's file. Deliberate (only a file this run's signed offer names is ever started), but surprising to
     a caller. Fix idea: none needed unless a caller ever builds its own `StagedUpdate`; then return null on a mismatch.
+
+11. **Retry after a failed install has no UAC shield.** On an all-users install, "Couldn't install Matinee {v}." offers
+    **Retry**, which starts setup with `/ALLUSERS` (an admin prompt), but only **Restart to update** carries the shield
+    (`ShowsShield`, `src/Matinee.App/Updates/UpdateBannerViewModel.cs:86`; the brief scoped it to Restart). The user
+    gets a UAC prompt from a button that didn't warn of one. Fix idea: a `RetryShowsShield` (`_allUsers && CanRetry &&
+    Failure == Install`) and a shield `Path` in `RetryButton` (`UpdateBanner.axaml`).
+
+12. **A quiet download can't be seen or stopped, and swallows a manual check.** While the background download runs the
+    banner is hidden and ignores offers (`AtWork`, `UpdateBannerViewModel.cs:89`), so Settings → About → Check for
+    updates brings nothing up until the download ends (then "ready" shows). The user may see "an update is available"
+    in About with no banner for a while on a slow link. Fix idea: on a manual offer during a quiet download, switch it
+    to the visible `Downloading` state (join the same flight with a progress reporter).
+
+13. **Restart to update doesn't flush settings before starting setup.** The spec ("The update flow (app)", step 4)
+    says "flush settings, then start the setup"; the banner calls `StartSetup` directly (`InstallAsync`), and the
+    flush happens when setup's close request ends the app (Task 7, `CloseForSetupAsync`). The user would lose a setting
+    changed in the last moments only if setup killed Matinee instead of asking. Fix idea: if Task 7's close path proves
+    unreliable, pass a flush callback to the banner and await it before `StartSetup`.
+
+14. **`AppServices.FlushAndExitAsync` is unused between Task 6 and Task 7.** `src/Matinee.App/AppServices.cs:103`; the
+    build doesn't flag it. The user notices nothing. Fix idea: Task 7 renames it to public `CloseForSetupAsync` and
+    calls it from setup's close request (planned); also Task 7 swaps the banner's `isMetered: () => false` for
+    `MeteredConnection.IsMetered`.

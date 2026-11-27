@@ -105,9 +105,6 @@ public sealed partial class RootViewModel(
     [ObservableProperty]
     public partial bool IsPinnedPlayback { get; private set; }
 
-    /// <summary>Raised after the player layer has gone.</summary>
-    public event Action? PlayerClosed;
-
     public void ShowLogin(string? message) => Show(RootScreen.Login, () => createLogin(message));
 
     public void ShowShell() => Show(RootScreen.Shell, createShell);
@@ -168,7 +165,6 @@ public sealed partial class RootViewModel(
         TitleText = AppTitle;
         UpdateCanGoBack();
         if (_refreshAfterPlayer) (Current as IRefreshable)?.Refresh();
-        PlayerClosed?.Invoke();
     });
 
     partial void OnCurrentChanged(ObservableObject? oldValue, ObservableObject? newValue)

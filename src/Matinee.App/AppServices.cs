@@ -79,9 +79,8 @@ public sealed class AppServices
         if (Updates is not null)
         {
             // Created here (on the UI thread, which the banner captures); the first check only starts in StartUpdates.
-            Root.Update = new UpdateBannerViewModel(Updates, () => Root.Player is not null, FlushAndExitAsync,
+            Root.Update = new UpdateBannerViewModel(Updates, isMetered: () => false, Platform.Windows.BrowserLink.Open,
                 e => Log.Write("update", e));
-            Root.PlayerClosed += Root.Update.PlayerClosed;
         }
     }
 
