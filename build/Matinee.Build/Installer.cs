@@ -65,7 +65,8 @@ internal static class Installer
         if (File.Exists(setup)) File.Delete(setup);
 
         var script = Path.Combine(repo, "build", "installer", "Matinee.iss");
-        Processes.Exec(iscc, [.. IsccArguments(script, version, publishDir, outputDir, repo)]);
+        // Named after the script, not its first argument (/Qp).
+        Processes.Exec(iscc, [.. IsccArguments(script, version, publishDir, outputDir, repo)], what: script);
 
         if (!File.Exists(setup)) throw new BuildFailure($"ISCC finished but {setup} was not written");
         log.WriteLine($"{setup} ({Math.Round(new FileInfo(setup).Length / 1048576.0, 1)} MB)");

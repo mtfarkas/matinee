@@ -46,6 +46,69 @@ public sealed class InstallerTests
         Assert.Contains("if CurStep = ssPostInstall then DeleteStaleFiles;", iss);
     }
 
+    /// <summary>A setup started while the uninstaller runs refuses, before anything else (the version check included).</summary>
+    [Fact]
+    public void SetupRefusesWhileTheUninstallerRuns()
+    {
+        var iss = File.ReadAllText(Path.Combine(Repo.Root, "build", "installer", "Matinee.iss"));
+        var setup = Function(iss, "function InitializeSetup");
+        var refusal = setup.IndexOf("if CheckForMutexes(UninstallingMutex) then", StringComparison.Ordinal);
+        Assert.True(refusal >= 0, "InitializeSetup must refuse while the uninstalling mutex exists");
+        Assert.True(refusal < setup.IndexOf("InstalledVersion", StringComparison.Ordinal), "the refusal comes first");
+        var branch = setup[refusal..setup.IndexOf("Installed := InstalledVersion;", StringComparison.Ordinal)];
+        Assert.Contains("Result := False;", branch);
+        Assert.Contains("if not WizardSilent then", branch); // a message only when someone is there to read it
+        // Only the uninstaller creates that mutex (once, in InitializeUninstall), and the app never creates it or the
+        // setup's: so neither Restart to update nor install on close is ever refused by them.
+        Assert.Single(Regex.Matches(iss, @"CreateMutex\(UninstallingMutex\)"));
+        foreach (var source in Directory.EnumerateFiles(Path.Combine(Repo.Root, "src"), "*.cs", SearchOption.AllDirectories))
+        foreach (var line in File.ReadLines(source).Where(l => l.Contains("new Mutex(", StringComparison.Ordinal)))
+        {
+            Assert.DoesNotContain(nameof(InstallerIdentity.UninstallingMutex), line);
+            Assert.DoesNotContain(nameof(InstallerIdentity.SetupMutex), line);
+        }
+    }
+
+    /// <summary>A failed ISCC run names the script it compiled, not its first argument (/Qp).</summary>
+    [Fact]
+    public void AFailedToolRunNamesWhatItWasGiven()
+    {
+        var failure = Assert.Throws<BuildFailure>(() => Processes.Exec("dotnet", ["--no-such-option"], what: "Matinee.iss"));
+
+        Assert.StartsWith("dotnet Matinee.iss exited with ", failure.Message);
+    }
+
+    /// <summary>The stale-file step: lists read as UTF-8, entries as strict as FileList.Read, empty folders removed.</summary>
+    [Fact]
+    public void TheStaleFileStepReadsUtf8AndCleansUp()
+    {
+        var iss = File.ReadAllText(Path.Combine(Repo.Root, "build", "installer", "Matinee.iss"));
+        // FileList.Write writes UTF-8 without a BOM; the script decodes the bytes as UTF-8 itself.
+        Assert.Contains("Text := Utf8Decode(Raw);", iss);
+        var find = Function(iss, "procedure FindStaleFiles");
+        Assert.Equal(2, Regex.Matches(find, @"\bLoadFileList\(").Count);
+        Assert.DoesNotContain("LoadStringsFromFile", find);
+        // Any \ is refused, as FileList.Read does.
+        Assert.Contains(@"(Pos('\', Line) = 0)", Function(iss, "function IsSafeEntry"));
+        // Empty parents go, never the install folder itself, and RemoveDir (empty folders only), never DelTree.
+        var parents = Function(iss, "procedure RemoveEmptyParents");
+        Assert.Contains("(Length(Dir) > Length(App))", parents);
+        Assert.Contains("IsEmptyDir(Dir)", parents);
+        Assert.Contains("RemoveDir(Dir)", parents);
+        Assert.DoesNotContain("DelTree", parents);
+        Assert.Contains("RemoveEmptyParents(StaleFiles[I], App);", Function(iss, "procedure DeleteStaleFiles"));
+    }
+
+    /// <summary>The script's text from <paramref name="header"/> to the end of that routine (the next top-level <c>end;</c>).</summary>
+    private static string Function(string iss, string header)
+    {
+        var start = iss.IndexOf(header, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"no {header} in Matinee.iss");
+        var end = Regex.Match(iss[start..], @"^end;", RegexOptions.Multiline);
+        Assert.True(end.Success, $"{header} has no end");
+        return iss.Substring(start, end.Index + end.Length);
+    }
+
     /// <summary>The app finds its install by the uninstall entry the script's AppGuid names: the two must agree.</summary>
     [Fact]
     public void TheAppKnowsTheScriptsAppGuid()

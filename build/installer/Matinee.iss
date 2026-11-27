@@ -79,7 +79,8 @@ const
   { The mutex names are InstallerIdentity's in src/Matinee.Update (a test keeps them equal). }
   { Held by a running Matinee: the uninstaller asks for it to be closed first. }
   RunningMutex = 'Matinee.Running';
-  { Created by the uninstaller for its whole run: a Matinee closed meanwhile doesn't install on close. }
+  { Created by the uninstaller for its whole run: a Matinee closed meanwhile doesn't install on close, and a setup
+    started meanwhile refuses to run. }
   UninstallingMutex = 'Matinee.Uninstalling';
   { [Setup] SetupMutex: a setup running (an update started on close, say) makes the uninstaller wait too. }
   SetupMutexName = 'Matinee.Setup';
@@ -119,13 +120,23 @@ begin
   Result := '';
 end;
 
-{ Refuses to install over the same or a newer version. Silent setup just fails; its exit code tells the app. }
+{ Refuses to run while Matinee is being uninstalled (the two would fight over the folder), and to install over the same
+  or a newer version. Silent setup just fails; its exit code tells the app. The uninstalling mutex exists only while
+  the uninstaller runs, so it never stops Restart to update or install on close. }
 function InitializeSetup: Boolean;
 var
   Installed: String;
   InstalledPacked, ThisPacked: Int64;
 begin
   Result := True;
+  if CheckForMutexes(UninstallingMutex) then
+  begin
+    Log('Matinee is being uninstalled: not installed.');
+    if not WizardSilent then
+      MsgBox('Matinee is being uninstalled. Run this setup again once that has finished.', mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
   Installed := InstalledVersion;
   if Installed = '' then Exit;
   if not StrToVersion(Installed, InstalledPacked) then Exit;
@@ -173,11 +184,26 @@ begin
   end;
 end;
 
-{ A file list entry that stays inside the install folder; the first (version=) line never is one. }
+{ A file list entry that stays inside the install folder; the first (version=) line never is one. Entries are
+  /-separated, so a \ anywhere is refused, as FileList.Read does. }
 function IsSafeEntry(const Line: String): Boolean;
 begin
   Result := (Line <> '') and (Pos('..', Line) = 0) and (Pos(':', Line) = 0)
-    and (Line[1] <> '\') and (Line[1] <> '/');
+    and (Pos('\', Line) = 0) and (Line[1] <> '/');
+end;
+
+{ Reads a file list into lines. FileList.Write writes UTF-8 without a BOM, so the bytes are decoded as UTF-8 here,
+  whatever the system's code page: a non-ASCII file name then matches its entry in the other list. }
+function LoadFileList(const FileName: String; var Lines: TArrayOfString): Boolean;
+var
+  Raw: AnsiString;
+  Text: String;
+begin
+  Result := LoadStringFromFile(FileName, Raw);
+  if not Result then Exit;
+  Text := Utf8Decode(Raw);
+  StringChangeEx(Text, #13#10, #10, True);
+  Lines := StringSplit(Text, [#10], stAll);
 end;
 
 { Before the copy: remembers each file the installed version listed that this version doesn't ship. Deletes nothing,
@@ -192,9 +218,9 @@ begin
   StaleFiles := TStringList.Create;
   App := ExpandConstant('{app}');
   if not FileExists(AddBackslash(App) + FileListName) then Exit;
-  if not LoadStringsFromFile(AddBackslash(App) + FileListName, OldList) then Exit;
+  if not LoadFileList(AddBackslash(App) + FileListName, OldList) then Exit;
   ExtractTemporaryFile('new-files.txt');
-  if not LoadStringsFromFile(ExpandConstant('{tmp}\new-files.txt'), NewList) then Exit;
+  if not LoadFileList(ExpandConstant('{tmp}\new-files.txt'), NewList) then Exit;
 
   Keep := TStringList.Create;
   try
@@ -213,15 +239,35 @@ begin
   end;
 end;
 
-{ After a successful install: deletes the files FindStaleFiles found. Nothing else; a file that won't go is logged. }
+{ Removes the folders above a deleted stale file that it left empty, up to (never including) the install folder.
+  Stops at the first one that still holds anything: RemoveDir only ever removes an empty folder. }
+procedure RemoveEmptyParents(const FileName, App: String);
+var
+  Dir: String;
+begin
+  Dir := ExtractFileDir(FileName);
+  while (Length(Dir) > Length(App)) and (CompareText(Copy(Dir, 1, Length(App) + 1), AddBackslash(App)) = 0)
+    and IsEmptyDir(Dir) do
+  begin
+    if not RemoveDir(Dir) then Exit;
+    Dir := ExtractFileDir(Dir);
+  end;
+end;
+
+{ After a successful install: deletes the files FindStaleFiles found, and the folders that leaves empty. Nothing
+  else; a file that won't go is logged. }
 procedure DeleteStaleFiles;
 var
   I: Integer;
+  App: String;
 begin
   if StaleFiles = nil then Exit;
+  App := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
   for I := 0 to StaleFiles.Count - 1 do
     if FileExists(StaleFiles[I]) and not DeleteFile(StaleFiles[I]) then
-      Log('Could not delete the stale file ' + StaleFiles[I]);
+      Log('Could not delete the stale file ' + StaleFiles[I])
+    else
+      RemoveEmptyParents(StaleFiles[I], App);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
