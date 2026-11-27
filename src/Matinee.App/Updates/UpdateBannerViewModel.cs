@@ -321,7 +321,7 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
         {
             State = BannerState.Downloading;
             ReportProgress(0);
-            ShowStaged(await _service.DownloadAsync(offer, new Progress<double>(ReportProgress), cts.Token));
+            ShowStaged(await _service.DownloadAsync(offer, new UiProgress(_ui, ReportProgress), cts.Token));
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -384,6 +384,16 @@ public sealed partial class UpdateBannerViewModel : ObservableObject
             _log?.Invoke(e);
         }
         Fail(BannerFailure.SetupExited, "The update wasn't installed.");
+    }
+
+    /// <summary>
+    /// Progress reported through the banner's own context. <see cref="Progress{T}"/> would post each report to the
+    /// thread pool when there is no context (unit tests), where a late 100% could land after the banner shows "ready";
+    /// here a report runs inline there, before the download completes, and is posted to the UI thread in the app.
+    /// </summary>
+    private sealed class UiProgress(UiContext ui, Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => ui.Run(() => report(value));
     }
 
     private void ReportProgress(double fraction)
