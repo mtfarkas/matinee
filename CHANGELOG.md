@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.1](https://github.com/mtfarkas/matinee/compare/v0.12.0...v0.12.1) (2026-11-27)
+
+
+### Bug fixes
+
+* **update:** banner download progress can't land after "ready" ([0dae694](https://github.com/mtfarkas/matinee/commit/0dae6945a8b3272136cbc5782c538016e5d42b2c))
+* **update:** banner download progress can't land after "ready" ([a310e0f](https://github.com/mtfarkas/matinee/commit/a310e0f63c9f077f34e64994177935246ecd943e))
+
 ## [0.12.0](https://github.com/mtfarkas/matinee/compare/v0.11.1...v0.12.0) (2026-11-27)
 
 
