@@ -1,0 +1,212 @@
+; Matinee's Windows installer (Inno Setup 7). Compiled by the build tool's "installer" command over the folder that
+; "publish" leaves in artifacts/publish/Matinee/; it passes AppVersion, PublishDir, OutputDir and RepoRoot with /D.
+;
+; Command line the app relies on when it updates itself: /SILENT or /VERYSILENT, /SUPPRESSMSGBOXES, /NORESTART,
+; /CLOSEAPPLICATIONS, /CURRENTUSER or /ALLUSERS, /LOG="<path>", and Matinee's own /RELAUNCH (start Matinee again
+; after a silent install).
+
+#ifndef AppVersion
+  #error AppVersion is not defined: compile with the build tool's installer command
+#endif
+
+; Never change: it ties every version to the same install (and names its uninstall registry key).
+#define AppGuid "239CFE4D-EE8A-495A-8B4B-63D604DA2E5C"
+
+[Setup]
+AppId={{{#AppGuid}}
+AppName=Matinee
+AppVerName=Matinee {#AppVersion}
+AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}
+AppPublisher=Matinee
+AppPublisherURL=https://github.com/mtfarkas/matinee
+AppSupportURL=https://github.com/mtfarkas/matinee
+AppUpdatesURL=https://github.com/mtfarkas/matinee
+; {autopf} is %LOCALAPPDATA%\Programs for an only-me install, Program Files for all users.
+DefaultDirName={autopf}\Matinee
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog commandline
+UsePreviousPrivileges=yes
+UsePreviousAppDir=yes
+DisableDirPage=auto
+DisableProgramGroupPage=yes
+DisableWelcomePage=yes
+DisableReadyPage=yes
+; GPL: shown for information, not as a licence to accept.
+InfoBeforeFile={#RepoRoot}\LICENSE
+SetupIconFile={#RepoRoot}\src\Matinee.App\Assets\matinee.ico
+UninstallDisplayIcon={app}\Matinee.exe
+UninstallDisplayName=Matinee
+WizardStyle=modern
+WizardSmallImageFile=wizard-small-55.bmp,wizard-small-83.bmp,wizard-small-110.bmp
+CloseApplications=yes
+RestartApplications=no
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir={#OutputDir}
+OutputBaseFilename=Matinee-{#AppVersion}-win-x64-setup
+Compression=lzma2/max
+SolidCompression=yes
+SetupLogging=yes
+#ifdef SignedUninstallerDir
+SignedUninstaller=yes
+SignedUninstallerDir={#SignedUninstallerDir}
+#endif
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+
+[Files]
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The new file list, read before the copy to delete what the previous version shipped and this one doesn't.
+Source: "{#PublishDir}\matinee-files.txt"; DestName: "new-files.txt"; Flags: dontcopy
+
+[Icons]
+Name: "{autoprograms}\Matinee"; Filename: "{app}\Matinee.exe"
+Name: "{autodesktop}\Matinee"; Filename: "{app}\Matinee.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\Matinee.exe"; Description: "Launch Matinee"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\Matinee.exe"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
+
+[Code]
+const
+  FileListName = 'matinee-files.txt';
+
+{ Where Inno keeps this app's uninstall entry: the AppId (the GUID in braces) plus _is1. }
+function UninstallKey: String;
+begin
+  Result := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#AppGuid}' + '}_is1';
+end;
+
+{ True for a silent install started with /RELAUNCH: the app updating itself wants to be started again. }
+function ShouldRelaunch: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if not WizardSilent then Exit;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RELAUNCH') = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ The installed version's DisplayVersion, or '' when Matinee isn't installed. }
+function InstalledVersion: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', Result) then Exit;
+  if RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Result) then Exit;
+  if RegQueryStringValue(HKLM, UninstallKey, 'DisplayVersion', Result) then Exit;
+  Result := '';
+end;
+
+{ Refuses to install over the same or a newer version. Silent setup just fails; its exit code tells the app. }
+function InitializeSetup: Boolean;
+var
+  Installed: String;
+  InstalledPacked, ThisPacked: Int64;
+begin
+  Result := True;
+  Installed := InstalledVersion;
+  if Installed = '' then Exit;
+  if not StrToVersion(Installed, InstalledPacked) then Exit;
+  if not StrToVersion('{#AppVersion}', ThisPacked) then Exit;
+  if ComparePackedVersion(InstalledPacked, ThisPacked) >= 0 then
+  begin
+    if not WizardSilent then
+      MsgBox('Matinee ' + Installed + ' is already installed.', mbInformation, MB_OK);
+    Result := False;
+  end;
+end;
+
+function IsEmptyDir(const Dir: String): Boolean;
+var
+  Find: TFindRec;
+begin
+  Result := True;
+  if FindFirst(AddBackslash(Dir) + '*', Find) then
+  try
+    repeat
+      if (Find.Name <> '.') and (Find.Name <> '..') then
+      begin
+        Result := False;
+        Exit;
+      end;
+    until not FindNext(Find);
+  finally
+    FindClose(Find);
+  end;
+end;
+
+{ A folder that already has things in it must be a Matinee install: the stale-file step and uninstall delete in it. }
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  if CurPageID <> wpSelectDir then Exit;
+  Dir := WizardDirValue;
+  if DirExists(Dir) and not IsEmptyDir(Dir)
+    and (not FileExists(AddBackslash(Dir) + 'Matinee.exe') or not FileExists(AddBackslash(Dir) + FileListName)) then
+  begin
+    MsgBox('Pick an empty folder.', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
+{ A file list entry that stays inside the install folder; the first (version=) line never is one. }
+function IsSafeEntry(const Line: String): Boolean;
+begin
+  Result := (Line <> '') and (Pos('..', Line) = 0) and (Pos(':', Line) = 0)
+    and (Line[1] <> '\') and (Line[1] <> '/');
+end;
+
+{ Before the copy: deletes each file the installed version listed that this version doesn't ship. Nothing else. }
+procedure DeleteStaleFiles;
+var
+  OldList, NewList: TArrayOfString;
+  Keep: TStringList;
+  App, Entry: String;
+  I: Integer;
+begin
+  App := ExpandConstant('{app}');
+  if not FileExists(AddBackslash(App) + FileListName) then Exit;
+  if not LoadStringsFromFile(AddBackslash(App) + FileListName, OldList) then Exit;
+  ExtractTemporaryFile('new-files.txt');
+  if not LoadStringsFromFile(ExpandConstant('{tmp}\new-files.txt'), NewList) then Exit;
+
+  Keep := TStringList.Create;
+  try
+    for I := 1 to GetArrayLength(NewList) - 1 do
+      Keep.Add(Lowercase(Trim(NewList[I])));
+    for I := 1 to GetArrayLength(OldList) - 1 do
+    begin
+      Entry := Trim(OldList[I]);
+      if not IsSafeEntry(Entry) then Continue;
+      if Keep.IndexOf(Lowercase(Entry)) >= 0 then Continue;
+      StringChangeEx(Entry, '/', '\', True);
+      DeleteFile(AddBackslash(App) + Entry);
+    end;
+  finally
+    Keep.Free;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then DeleteStaleFiles;
+end;
+
+{ Settings and the sign-in live in the user's %LOCALAPPDATA%\Matinee; only ask about them for an only-me install. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep <> usPostUninstall then Exit;
+  if UninstallSilent or IsAdminInstallMode then Exit;
+  if MsgBox('Also remove your settings and sign-in?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    DelTree(ExpandConstant('{localappdata}\Matinee'), True, True, True);
+end;

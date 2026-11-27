@@ -16,7 +16,7 @@ public sealed class PackageLayoutTests : IDisposable
         var folder = Path.Combine(_dir, "pkg");
         Directory.CreateDirectory(Path.Combine(folder, "licenses"));
         File.WriteAllText(Path.Combine(folder, "Matinee.exe"), "exe");
-        File.WriteAllText(Path.Combine(folder, "Matinee.Updater.exe"), "updater");
+        File.WriteAllText(Path.Combine(folder, "libmpv-2.dll"), "mpv");
         File.WriteAllText(Path.Combine(folder, "licenses", "a.txt"), "a");
         return folder;
     }
@@ -31,7 +31,7 @@ public sealed class PackageLayoutTests : IDisposable
 
         var list = FileList.Read(Path.Combine(folder, FileList.Name));
         Assert.Equal("0.6.0", list.Version.ToString());
-        Assert.Equal(["Matinee.Updater.exe", "Matinee.exe", "licenses/a.txt"], list.Files);
+        Assert.Equal(["Matinee.exe", "libmpv-2.dll", "licenses/a.txt"], list.Files);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class PackageLayoutTests : IDisposable
 
         using var archive = ZipFile.OpenRead(zip);
         var names = archive.Entries.Select(e => e.FullName).Where(n => !n.EndsWith('/')).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(["Matinee/Matinee.Updater.exe", "Matinee/Matinee.exe", "Matinee/licenses/a.txt", "Matinee/matinee-files.txt"], names);
+        Assert.Equal(["Matinee/Matinee.exe", "Matinee/libmpv-2.dll", "Matinee/licenses/a.txt", "Matinee/matinee-files.txt"], names);
         Assert.All(archive.Entries, e => Assert.StartsWith("Matinee/", e.FullName));
     }
 }

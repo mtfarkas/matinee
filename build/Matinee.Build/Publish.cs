@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO.Enumeration;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -6,8 +5,8 @@ using System.Xml.Linq;
 namespace Matinee.Build;
 
 /// <summary>
-/// Builds the portable Windows package: a self-contained, ReadyToRun win-x64 folder (with the Native AOT updater beside
-/// the exe and a matinee-files.txt listing everything) and its zip, whose files sit under a top-level Matinee/ folder. Writes
+/// Builds the portable Windows package: a self-contained, ReadyToRun win-x64 folder (with a matinee-files.txt listing
+/// everything) and its zip, whose files sit under a top-level Matinee/ folder. Writes
 /// artifacts/publish/Matinee/ and artifacts/Matinee-&lt;version&gt;-win-x64.zip, then checks the result: the exe and the
 /// pinned libmpv are there, no debug symbols or diagnostics files, the GPL text is included, every shipped third-party
 /// DLL has a notice, and the libmpv source copy for this build is kept (see THIRD-PARTY-NOTICES.md).
@@ -16,7 +15,6 @@ namespace Matinee.Build;
 internal static class Publish
 {
     private const string Platform = "win-x64";
-    private const string UpdaterExe = "Matinee.Updater.exe";
 
     // Every shipped DLL that isn't ours or the .NET runtime's must have a notice (its licence travels with it).
     private static readonly (string Pattern, string Component)[] Noticed =
@@ -48,7 +46,7 @@ internal static class Publish
         var output = Path.Combine(repo, "artifacts", "publish", "Matinee");
         if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
 
-        Exec("dotnet", ["publish", appProject, "-c", "Release", "-r", platform, "--self-contained", "true",
+        Processes.Exec("dotnet", ["publish", appProject, "-c", "Release", "-r", platform, "--self-contained", "true",
             "-p:PublishReadyToRun=true", "-p:DebugType=none", "-o", output]);
 
         // DebugType=none covers our assemblies, so none of our symbols may be here; SkiaSharp and HarfBuzzSharp ship native
@@ -65,18 +63,8 @@ internal static class Publish
         }
         CopyDirectory(Path.Combine(repo, "licenses"), Path.Combine(output, "licenses"));
 
-        // The updater is Native AOT, published on its own and shipped as one exe next to Matinee.exe.
-        var updaterOutput = Path.Combine(repo, "artifacts", "publish", "updater");
-        if (Directory.Exists(updaterOutput)) Directory.Delete(updaterOutput, recursive: true);
-        Exec("dotnet", ["publish", Path.Combine(repo, "src", "Matinee.Updater", "Matinee.Updater.csproj"), "-c", "Release", "-r", platform,
-            "-o", updaterOutput]);
-        var updaterExe = Path.Combine(updaterOutput, UpdaterExe);
-        if (!File.Exists(updaterExe)) throw new BuildFailure($"{UpdaterExe} was not built");
-        File.Copy(updaterExe, Path.Combine(output, UpdaterExe));
-
         // Checks.
         if (!File.Exists(Path.Combine(output, "Matinee.exe"))) throw new BuildFailure("Matinee.exe is missing");
-        if (!File.Exists(Path.Combine(output, UpdaterExe))) throw new BuildFailure($"{UpdaterExe} is missing");
         var libmpv = Path.Combine(output, "libmpv-2.dll");
         if (!File.Exists(libmpv)) throw new BuildFailure("libmpv-2.dll is missing");
         var hash = Files.Sha256(libmpv);
@@ -98,7 +86,7 @@ internal static class Publish
         }
         if (!Directory.Exists(Path.Combine(output, "licenses"))) throw new BuildFailure("the licenses folder is missing from the package");
 
-        var mpvDir = Capture("dotnet", ["msbuild", Path.Combine(repo, "src", "Matinee.Mpv", "Matinee.Mpv.csproj"), "-getProperty:MpvDir"]);
+        var mpvDir = Processes.Capture("dotnet", ["msbuild", Path.Combine(repo, "src", "Matinee.Mpv", "Matinee.Mpv.csproj"), "-getProperty:MpvDir"]);
         if (mpvDir.Length == 0) throw new BuildFailure("could not read MpvDir from src/Matinee.Mpv");
         var sourceDir = Path.Combine(mpvDir, "source");
         foreach (var archive in sourceArchives)
@@ -120,29 +108,5 @@ internal static class Publish
         Directory.CreateDirectory(to);
         foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
         foreach (var dir in Directory.GetDirectories(from)) CopyDirectory(dir, Path.Combine(to, Path.GetFileName(dir)));
-    }
-
-    private static void Exec(string file, string[] args)
-    {
-        using var process = Process.Start(Start(file, args, redirect: false))!;
-        process.WaitForExit();
-        if (process.ExitCode != 0) throw new BuildFailure($"{file} {args[0]} exited with {process.ExitCode}");
-    }
-
-    private static string Capture(string file, string[] args)
-    {
-        using var process = Process.Start(Start(file, args, redirect: true))!;
-        var stderr = process.StandardError.ReadToEndAsync();
-        var stdout = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode != 0) throw new BuildFailure($"{file} {args[0]} exited with {process.ExitCode}: {stderr.Result}");
-        return stdout.Trim();
-    }
-
-    private static ProcessStartInfo Start(string file, string[] args, bool redirect)
-    {
-        var psi = new ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardOutput = redirect, RedirectStandardError = redirect };
-        foreach (var arg in args) psi.ArgumentList.Add(arg);
-        return psi;
     }
 }

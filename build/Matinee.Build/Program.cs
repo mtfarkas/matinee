@@ -11,6 +11,9 @@ internal static class Cli
                          Fetches the pinned libmpv and its source archives (build/deps.json) into lib/.
           publish        [--platform win-x64]
                          Builds the self-contained package (artifacts/Matinee-<version>-<platform>.zip) and checks it.
+          installer      [--iscc PATH]
+                         Compiles the published folder (artifacts/publish/Matinee/) with Inno Setup 7 into
+                         artifacts/Matinee-<version>-win-x64-setup.exe. Run publish first.
           release-notes  --body-file FILE --out-file FILE [--manifest FILE] [--platform win-x64]
                          Appends the libmpv source note to a release body.
           release-assets --dir DIR --version VERSION [--public-key FILE]
@@ -47,6 +50,9 @@ internal static class Cli
                     return 0;
                 case "publish":
                     Publish.Run(platform, Console.Out);
+                    return 0;
+                case "installer":
+                    Installer.Run(options.GetValueOrDefault("iscc"), Console.Out);
                     return 0;
                 case "release-notes":
                     ReleaseNotes.Run(Require("body-file"), Require("out-file"),
