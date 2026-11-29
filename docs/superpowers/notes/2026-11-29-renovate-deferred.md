@@ -1,13 +1,17 @@
 # Renovate: deferred items
 
-**Open:** 2, 3, 5 (waiting on Avalonia). Done: 1, 4. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
+**Open:** 5 (waiting on Avalonia). Done: 1, 2, 3, 4. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
 the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it in `CONTRIBUTING.md`.
 
 1. **Done (2026-11-29, the owner installed the app):** install the Renovate GitHub App on this repository. Until
    `renovate.json` is on `main`, Renovate may open its own "Configure Renovate" onboarding PR with a default config.
    Close that one; merging this branch puts the real config on `main`, and Renovate then works from it.
 
-2. **The first weekend opens a wave of PRs, each running the Windows CI job.** A local dry run (`renovate
+2. **Done (2026-11-29): the first wave is through.** Merged: the action digest pins (#59), TimeProvider.Testing
+   10.11.1 and 11 (#60, #65), SharpCompress (#62), Microsoft.NET.Test.Sdk 18 (#66), the .NET 11 SDK with ProtectedData 11
+   (#69), and Avalonia 12.2.0 (#64, after the owner ran it locally and CI re-ran on top of #66 and #69). Renovate closed
+   #61 and #63 as superseded; SkiaSharp 4 and xunit 4 were closed (items 4, 5). Was: **The first weekend opens a wave of
+   PRs, each running the Windows CI job.** A local dry run (`renovate
    --platform=local --dry-run=lookup`, 2026-11-29) found: a pin-digests PR for every action (it merges itself),
    patches for Microsoft.NET.Test.Sdk, TimeProvider.Testing, SharpCompress and the SDK (10.0.404, together with
    ProtectedData as "dotnet runtime"; these merge themselves), Avalonia 12.2.0 (a minor update, not merged
@@ -17,7 +21,9 @@ the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it i
    `"dependencyDashboardApproval": true` for `"matchUpdateTypes": ["major"]` so majors wait for a tick on the
    dashboard issue.
 
-3. **The .NET 11 SDK PR moves `global.json` but not the target framework.** The app still targets `net10.0`, so the
+3. **Done (2026-11-29): the owner merged #69 as it was.** The build now uses the .NET 11 SDK while the app still
+   targets and ships `net10.0`; moving to `net11.0` is a separate, deliberate change. Was: **The .NET 11 SDK PR moves
+   `global.json` but not the target framework.** The app still targets `net10.0`, so the
    self-contained package keeps shipping the .NET 10 runtime; only the build tools change. The user notices nothing,
    but the PR's title oversells it. Fix idea: retarget to `net11.0` by hand in that PR, or close it until a deliberate
    move to .NET 11 (closing ignores that major until 12).
