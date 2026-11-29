@@ -82,7 +82,7 @@ public sealed class SessionWatcher
         if (_hooks.TryGetValue(window, out _)) return;
         Win32Properties.CustomWndProcHookCallback hook = Hook;
         _hooks.Add(window, hook); // the window keeps it alive as long as its hook may be called
-        Win32Properties.AddWndProcHookCallback(window, hook);
+        WndProcHookChain.Add(window, hook);
     }
 
     private nint Hook(nint hwnd, uint msg, nint wParam, nint lParam, ref bool handled)
