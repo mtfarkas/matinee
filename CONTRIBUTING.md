@@ -127,6 +127,13 @@ tab with its tag.
 Repository setting this needs: *Settings → Actions → General → "Allow GitHub Actions to create and approve pull
 requests"*.
 
+Dependency updates come from Renovate (`renovate.json`), on weekends: NuGet packages, the SDK in `global.json`,
+GitHub Actions (pinned to commit digests) and the actionlint image. Patch updates merge themselves once `ci` passes.
+Updates to what ships in the app (its packages and the SDK, whose runtime the self-contained package bundles) are
+`fix(deps):`, so they cut a release; the rest are `chore(deps):`. Two pins are bumped by hand, because Renovate can't
+update their hashes: Inno Setup (`INNO_URL` and `INNO_SHA256` in `release-please.yml`) and libmpv (see
+[libmpv](#libmpv)). Add an app package to the `fix` rule in `renovate.json` when you add it to the app.
+
 ## Project layout
 
 | Path | What it is |
