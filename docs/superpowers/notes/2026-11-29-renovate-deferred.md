@@ -1,6 +1,6 @@
 # Renovate: deferred items
 
-**Open:** 5 (waiting on Avalonia), 6 (owner). Done: 1, 2, 3, 4. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
+**Open:** 5 (waiting on Avalonia). Done: 1, 2, 3, 4, 6. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
 the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it in `CONTRIBUTING.md`.
 
 1. **Done (2026-11-29, the owner installed the app):** install the Renovate GitHub App on this repository. Until
@@ -48,7 +48,8 @@ the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it i
    `--blame-hang-timeout` and `--logger trx` arguments to their MTP equivalents, and drops
    `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`; or close the PR and stay on xunit 3.
 
-6. **Owner: install the .NET 11 SDK on the dev machine.** Since #69, `global.json` asks for SDK 11.0.100
+6. **Done (2026-11-29): the owner installed SDK 11.0.100;** the solution builds (0 warnings) and all 1,471 tests
+   pass locally on it. Was: **Owner: install the .NET 11 SDK on the dev machine.** Since #69, `global.json` asks for SDK 11.0.100
    (`rollForward: latestFeature` doesn't cross a major version), and the dev PC has only 10.0.401 and 10.0.404, so
    `dotnet build` / `dotnet test` / the VS Code tasks fail locally with no project built (CI installs the SDK itself, so
    it's green). What the owner notices: any local build of `main` fails at once. Fix: install the .NET 11 SDK
