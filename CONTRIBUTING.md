@@ -127,6 +127,10 @@ on Linux, waits for `ci` to pass on that commit and attaches the zip, the setup 
 `SHA256SUMS.txt`, each with its signature. To rebuild a release's package, run the `release` workflow from the Actions
 tab with its tag.
 
+The release PR is opened by github-actions[bot], so GitHub holds its own CI run for approval; the release job starts
+`ci.yml` on the release PR's branch instead (`workflow_dispatch`), which gives it the `ci` check the `main` ruleset
+requires.
+
 Repository setting this needs: *Settings → Actions → General → "Allow GitHub Actions to create and approve pull
 requests"*.
 

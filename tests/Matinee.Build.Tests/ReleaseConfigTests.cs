@@ -59,6 +59,27 @@ public class ReleaseConfigTests
     }
 
     [Fact]
+    public void ReleasePleaseJobStartsCiOnTheReleasePullRequest()
+    {
+        // The release PR's own pull_request run is held for approval (it's opened by github-actions[bot]), so it would
+        // never get the ci check the main ruleset requires. A workflow_dispatch run isn't held: the job starts ci.yml on
+        // the release PR's branch.
+        var workflow = File.ReadAllText(Repo.PathOf(".github/workflows/release-please.yml")).Replace("\r\n", "\n");
+        var start = workflow.IndexOf("\n  release-please:", StringComparison.Ordinal);
+        var end = workflow.IndexOf("\n  package:", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "release-please and package jobs not found");
+        var job = workflow[start..end];
+
+        Assert.Contains("actions: write", job);
+        Assert.Contains("autorelease: pending", job);
+        Assert.Contains("gh workflow run ci.yml --ref", job);
+
+        var ci = File.ReadAllText(Repo.PathOf(".github/workflows/ci.yml")).Replace("\r\n", "\n");
+        var on = ci[ci.IndexOf("\non:", StringComparison.Ordinal)..ci.IndexOf("\nconcurrency:", StringComparison.Ordinal)];
+        Assert.Contains("\n  workflow_dispatch:", on);
+    }
+
+    [Fact]
     public void ReleaseIsPublishedOnlyAfterItsPackagesAreAttached()
     {
         // release-please creates a draft (with its tag, so it can find its last release); the release job publishes it
