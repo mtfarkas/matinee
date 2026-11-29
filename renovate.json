@@ -1,0 +1,49 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "timezone": "Europe/Budapest",
+  "schedule": ["every weekend"],
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 0,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "actionlint runs as a docker image in a run: step, which the github-actions manager doesn't read",
+      "managerFilePatterns": ["/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["docker run [^\\n]*?(?<depName>rhysd/actionlint):(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "What ships in the app (its packages, and the SDK, whose runtime the self-contained publish bundles) is a fix, so release-please cuts a release for it; tests, the build tool and CI stay chore",
+      "matchPackageNames": [
+        "Avalonia",
+        "Avalonia.Desktop",
+        "Avalonia.Themes.Fluent",
+        "CommunityToolkit.Mvvm",
+        "SkiaSharp",
+        "System.Security.Cryptography.ProtectedData",
+        "dotnet-sdk"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "The SDK and ProtectedData both ship (the SDK's runtime and a runtime package) and release together; kept out of the dotnet monorepo group so test-only packages there stay chore",
+      "matchPackageNames": ["dotnet-sdk", "System.Security.Cryptography.ProtectedData"],
+      "groupName": "dotnet runtime"
+    },
+    {
+      "description": "xunit's packages release together",
+      "matchPackageNames": ["xunit.v3", "xunit.runner.visualstudio"],
+      "groupName": "xunit"
+    },
+    {
+      "description": "Patches merge once checks pass; Renovate merges itself since the repo has no GitHub auto-merge",
+      "matchUpdateTypes": ["patch", "digest", "pinDigest"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": false
+    }
+  ]
+}
