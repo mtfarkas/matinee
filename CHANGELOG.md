@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.12.2](https://github.com/mtfarkas/matinee/compare/v0.12.1...v0.12.2) (2026-11-29)
+
+
+### Bug fixes
+
+* **deps:** update avalonia monorepo to 12.2.0 ([19fa276](https://github.com/mtfarkas/matinee/commit/19fa2764f32af57ecb9b4b3b431edcd8b7954ec1))
+* **deps:** update avalonia monorepo to 12.2.0 ([ca58f88](https://github.com/mtfarkas/matinee/commit/ca58f88b0ff238ebe21e7b3d0547a1a6b5def911))
+* **deps:** update dotnet runtime to v11 ([65a032f](https://github.com/mtfarkas/matinee/commit/65a032f68ebb07e9cfafb74c37356bdae3cdc908))
+* **deps:** update dotnet runtime to v11 ([1f84ff0](https://github.com/mtfarkas/matinee/commit/1f84ff096ac89db96153b7adee6a89826ac21297))
+
 ## [0.12.1](https://github.com/mtfarkas/matinee/compare/v0.12.0...v0.12.1) (2026-11-27)
 
 
