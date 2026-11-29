@@ -34,6 +34,7 @@ jobs:
       contents: write
       issues: write # the autorelease labels, by which release-please finds its merged release PR
       pull-requests: write
+      actions: write # to start ci.yml on the release PR's branch
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -44,6 +45,31 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # The release PR is opened by github-actions[bot], and GitHub holds its pull_request run for approval
+      # (action_required, under the repository's first-time-contributor rule), so it never gets the ci check the main
+      # ruleset requires. A workflow_dispatch run isn't held: start ci.yml on the release PR's branch, unless its head
+      # commit already has a run that wasn't held (release-please left the branch alone this time).
+      - name: Run CI on the release PR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          branch="$(gh pr list --label 'autorelease: pending' --state open --json headRefName --jq '.[0].headRefName // empty')"
+          if [ -z "$branch" ]; then
+            echo "no open release PR"
+            exit 0
+          fi
+          sha="$(gh api "repos/$GH_REPO/branches/$branch" --jq .commit.sha)"
+          runs="$(gh run list --workflow ci.yml --commit "$sha" --json conclusion --jq '[.[] | select(.conclusion != "action_required")] | length')"
+          if [ "$runs" != "0" ]; then
+            echo "ci already ran for $branch at $sha"
+            exit 0
+          fi
+          gh workflow run ci.yml --ref "$branch"
+          echo "started ci on $branch at $sha"
 
   package:
     # Runs for a release release-please just created, or for a manual rebuild of an existing tag. No build or test
