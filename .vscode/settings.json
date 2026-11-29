@@ -1,0 +1,10 @@
+{
+  // Claude Code's worktrees live inside the checkout, each one a full copy of the repo: keep them out of the Explorer
+  // and search. Open a worktree from the Source Control view's Repositories section instead.
+  "files.exclude": {
+    "**/.claude/worktrees": true
+  },
+  "search.exclude": {
+    "**/.claude/worktrees": true
+  }
+}
