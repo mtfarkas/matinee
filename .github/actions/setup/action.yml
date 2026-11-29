@@ -19,7 +19,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-dotnet@v6
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
       with:
         global-json-file: global.json
 
@@ -36,7 +36,7 @@ runs:
         echo "sdk=$(dotnet --version)" >> "$GITHUB_OUTPUT"
 
     - name: NuGet cache
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: .nuget/packages
         key: nuget-${{ runner.os }}-${{ inputs.scope }}-sdk${{ steps.nuget.outputs.sdk }}-${{ hashFiles('Directory.Packages.props') }}
@@ -47,7 +47,7 @@ runs:
     - name: Dependency cache (${{ inputs.platform }})
       id: deps
       if: inputs.platform != ''
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |
           lib/mpv
