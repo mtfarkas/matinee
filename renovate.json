@@ -39,9 +39,10 @@
       "allowedVersions": "<4"
     },
     {
-      "description": "xunit's packages release together",
+      "description": "xunit's packages release together. Below 4 until Avalonia.Headless.XUnit is built on xunit 4 (12.2.0 is on 3.2.2; PR #67); 4 also needs the switch to Microsoft.Testing.Platform",
       "matchPackageNames": ["xunit.v3", "xunit.runner.visualstudio"],
-      "groupName": "xunit"
+      "groupName": "xunit",
+      "allowedVersions": "<4"
     },
     {
       "description": "Patches merge once checks pass; Renovate merges itself since the repo has no GitHub auto-merge",

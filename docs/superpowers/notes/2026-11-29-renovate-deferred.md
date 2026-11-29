@@ -1,6 +1,6 @@
 # Renovate: deferred items
 
-**Open:** 2, 3, 5. Done: 1, 4. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
+**Open:** 2, 3, 5 (waiting on Avalonia). Done: 1, 4. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
 the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it in `CONTRIBUTING.md`.
 
 1. **Done (2026-11-29, the owner installed the app):** install the Renovate GitHub App on this repository. Until
@@ -29,7 +29,13 @@ the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it i
    versions. The user would notice seek-bar previews failing to decode (or worse) if it merged. Fix idea: close the PR
    and add `"allowedVersions": "<4"` for SkiaSharp in `renovate.json` until an Avalonia release moves to SkiaSharp 4.
 
-5. **xunit 4 (PR #67) doesn't run under the current `dotnet test`.** Every test project fails with "Testing with VSTest
+5. **Waiting on Avalonia (2026-11-29): PR #67 closed and `renovate.json` keeps xunit below 4.** The blocker:
+   `Avalonia.Headless.XUnit` (12.1.6 and 12.2.0, the newest) is built on `xunit.v3.extensibility.core` 3.2.2, and xunit
+   4 changes the extensibility APIs its runner uses, so the headless UI tests would very likely break even after the
+   runner switch below. When an `Avalonia.Headless.XUnit` release depends on xunit 4, lift the rule and do the
+   migration in one PR. xunit 4 itself adds little Matinee uses (AOT test projects, finer parallel opt-outs, more
+   orderers and fixture hooks); the reason to move is staying on the maintained line (the 4.0 notes don't say whether
+   3.x keeps getting fixes). Was: **xunit 4 (PR #67) doesn't run under the current `dotnet test`.** Every test project fails with "Testing with VSTest
    target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later" (see
    https://aka.ms/dotnet-test-mtp-error). Nothing a user notices; CI is red. Fix idea: a small PR that opts into the new
    `dotnet test` (Microsoft.Testing.Platform mode, a `test` section in `global.json`), adjusts `ci.yml`'s `--filter`,
