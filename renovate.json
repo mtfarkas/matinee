@@ -45,11 +45,11 @@
       "allowedVersions": "<4"
     },
     {
-      "description": "Patches merge once checks pass; Renovate merges itself since the repo has no GitHub auto-merge",
+      "description": "Patches merge once checks pass, through GitHub's auto-merge: it waits for the ci check the main ruleset requires",
       "matchUpdateTypes": ["patch", "digest", "pinDigest"],
       "automerge": true,
       "automergeType": "pr",
-      "platformAutomerge": false
+      "platformAutomerge": true
     }
   ]
 }

@@ -7,12 +7,15 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # release-please.yml starts this on the release PR's branch: that PR's own pull_request run is held for approval
+  # (it's opened by github-actions[bot]), and the main ruleset requires the ci check.
+  workflow_dispatch:
 
-# Superseded pull request runs are cancelled. Runs on main are not: each one fills the shared caches, and the release
-# workflow looks up the run for the commit it releases.
+# Superseded pull request and release-PR runs are cancelled. Runs on main are not: each one fills the shared caches,
+# and the release workflow looks up the run for the commit it releases.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read

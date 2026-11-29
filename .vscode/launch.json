@@ -1,0 +1,88 @@
+{
+  // Launch configurations for Matinee (C# Dev Kit / the C# extension's "coreclr" debugger). Each one builds first
+  // through a task in tasks.json. The app needs the pinned libmpv in lib/mpv: run the "fetch-deps" task once.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Matinee (Debug)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build (Debug)",
+      "program": "${workspaceFolder}/src/Matinee.App/bin/Debug/net10.0/Matinee.dll",
+      "cwd": "${workspaceFolder}/src/Matinee.App/bin/Debug/net10.0",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Matinee (Release)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build (Release)",
+      "program": "${workspaceFolder}/src/Matinee.App/bin/Release/net10.0/Matinee.dll",
+      "cwd": "${workspaceFolder}/src/Matinee.App/bin/Release/net10.0",
+      "console": "internalConsole",
+      // Optimized code: step through it as it runs, not as the source reads.
+      "justMyCode": false,
+      "suppressJITOptimizations": false
+    },
+    {
+      "name": "Matinee (Debug, startup trace)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build (Debug)",
+      "program": "${workspaceFolder}/src/Matinee.App/bin/Debug/net10.0/Matinee.dll",
+      "cwd": "${workspaceFolder}/src/Matinee.App/bin/Debug/net10.0",
+      "console": "internalConsole",
+      // Startup marks (names and milliseconds) go to trace.log in the data directory once Home is on screen.
+      "env": { "MATINEE_TRACE": "1" }
+    },
+    {
+      "name": "Matinee (Release, perf probe)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build (Release)",
+      "program": "${workspaceFolder}/src/Matinee.App/bin/Release/net10.0/Matinee.dll",
+      "cwd": "${workspaceFolder}/src/Matinee.App/bin/Release/net10.0",
+      "console": "internalConsole",
+      // Startup trace plus 60 s of memory sampling. Release, so the numbers mean something.
+      "args": ["--perf-probe"],
+      "justMyCode": false
+    },
+    {
+      "name": "Matinee (published package)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "publish",
+      // What ships: self-contained, ReadyToRun, from the build tool's publish folder.
+      "program": "${workspaceFolder}/artifacts/publish/Matinee/Matinee.exe",
+      "cwd": "${workspaceFolder}/artifacts/publish/Matinee",
+      "console": "internalConsole",
+      "justMyCode": false
+    },
+    {
+      "name": "Build tool (pick a command)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build tool (Debug)",
+      "program": "${workspaceFolder}/build/Matinee.Build/bin/Debug/net10.0/Matinee.Build.dll",
+      "args": ["${input:buildCommand}"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Attach to Matinee",
+      "type": "coreclr",
+      "request": "attach",
+      "processId": "${command:pickProcess}"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "buildCommand",
+      "type": "pickString",
+      "description": "Build tool command",
+      "options": ["fetch-deps", "publish", "installer", "help"],
+      "default": "publish"
+    }
+  ]
+}

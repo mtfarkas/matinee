@@ -117,12 +117,19 @@ Every PR, and every push to `main`, runs `.github/workflows/ci.yml`. It checks a
 - `ci`: green only when all of the above are; this is the one status to look at.
 
 Versions come from the commit messages ([Conventional Commits](https://www.conventionalcommits.org/): `feat:`,
-`fix:`, `perf:` …). release-please keeps a release PR open that bumps the version in
+`fix:`, `perf:` …). Pull requests are squash-merged (the only method the repository allows): the PR title becomes the
+one commit on `main`, with an empty body, so the PR title is what lands in the changelog and needs the conventional
+type. Merge commits were turned off because release-please read both a merge commit's body (the PR title) and the PR's
+own commits, listing each change twice. release-please keeps a release PR open that bumps the version in
 `src/Matinee.App/Matinee.App.csproj` and writes `CHANGELOG.md`. Merging it tags `v<x.y.z>` and creates the release;
 the `release` workflow, the only one that builds a package, makes `Matinee-<x.y.z>-win-x64.zip` on Windows and then,
 on Linux, waits for `ci` to pass on that commit and attaches the zip, the setup exe built from it, `release.json` and
 `SHA256SUMS.txt`, each with its signature. To rebuild a release's package, run the `release` workflow from the Actions
 tab with its tag.
+
+The release PR is opened by github-actions[bot], so GitHub holds its own CI run for approval; the release job starts
+`ci.yml` on the release PR's branch instead (`workflow_dispatch`), which gives it the `ci` check the `main` ruleset
+requires.
 
 Repository setting this needs: *Settings → Actions → General → "Allow GitHub Actions to create and approve pull
 requests"*.
