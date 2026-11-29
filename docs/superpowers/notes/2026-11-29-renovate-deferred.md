@@ -1,6 +1,6 @@
 # Renovate: deferred items
 
-**Open:** 5 (waiting on Avalonia). Done: 1, 2, 3, 4. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
+**Open:** 5 (waiting on Avalonia), 6 (owner). Done: 1, 2, 3, 4. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
 the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it in `CONTRIBUTING.md`.
 
 1. **Done (2026-11-29, the owner installed the app):** install the Renovate GitHub App on this repository. Until
@@ -47,6 +47,13 @@ the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it i
    `dotnet test` (Microsoft.Testing.Platform mode, a `test` section in `global.json`), adjusts `ci.yml`'s `--filter`,
    `--blame-hang-timeout` and `--logger trx` arguments to their MTP equivalents, and drops
    `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`; or close the PR and stay on xunit 3.
+
+6. **Owner: install the .NET 11 SDK on the dev machine.** Since #69, `global.json` asks for SDK 11.0.100
+   (`rollForward: latestFeature` doesn't cross a major version), and the dev PC has only 10.0.401 and 10.0.404, so
+   `dotnet build` / `dotnet test` / the VS Code tasks fail locally with no project built (CI installs the SDK itself, so
+   it's green). What the owner notices: any local build of `main` fails at once. Fix: install the .NET 11 SDK
+   (for example `winget install Microsoft.DotNet.SDK.11`); the app keeps targeting `net10.0`, so nothing else changes.
+   Until then, a local build can pin `"version": "10.0.404"` in `global.json` without committing it.
 
 Not Renovate's: Inno Setup (`INNO_URL`/`INNO_SHA256` in `.github/workflows/release-please.yml`) and libmpv
 (`build/deps.json`) stay manual on purpose. Renovate can't recompute either hash, and a bad Inno bump would pass CI
