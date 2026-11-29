@@ -1,0 +1,109 @@
+{
+  // Build, test and package tasks for Matinee. The launch configurations in launch.json use the build tasks.
+  // The app needs the pinned libmpv in lib/mpv (run "fetch-deps" once), or MATINEE_MPV_DIR pointing at a folder holding it.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build (Debug)",
+      "detail": "Build the app in Debug",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/src/Matinee.App/Matinee.App.csproj", "-c", "Debug", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build (Release)",
+      "detail": "Build the app in Release",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/src/Matinee.App/Matinee.App.csproj", "-c", "Release", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build solution (Release)",
+      "detail": "Build every project with warnings as errors, like CI",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/Matinee.slnx", "-c", "Release", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build tool (Debug)",
+      "detail": "Build the build tool (build/Matinee.Build), for debugging it",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/build/Matinee.Build/Matinee.Build.csproj", "-c", "Debug", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "test",
+      "detail": "Run every test project",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "${workspaceFolder}/Matinee.slnx", "/property:GenerateFullPaths=true"],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "test (one project)",
+      "detail": "Run the tests of one project",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "${workspaceFolder}/tests/${input:testProject}/${input:testProject}.csproj", "/property:GenerateFullPaths=true"],
+      "group": "test",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "fetch-deps",
+      "detail": "Download the pinned libmpv into lib/mpv (once, and after a pin change in build/deps.json)",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "${workspaceFolder}/build/Matinee.Build", "--", "fetch-deps"],
+      "problemMatcher": []
+    },
+    {
+      "label": "publish",
+      "detail": "Package the self-contained win-x64 zip into artifacts/",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "${workspaceFolder}/build/Matinee.Build", "--", "publish", "--platform", "win-x64"],
+      "problemMatcher": []
+    },
+    {
+      "label": "installer",
+      "detail": "Compile the setup exe from the published folder (needs Inno Setup 7; run publish first)",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "${workspaceFolder}/build/Matinee.Build", "--", "installer"],
+      "dependsOn": "publish",
+      "problemMatcher": []
+    },
+    {
+      "label": "clean",
+      "detail": "dotnet clean the solution (Debug and Release)",
+      "type": "shell",
+      "command": "dotnet clean \"${workspaceFolder}/Matinee.slnx\" -c Debug; dotnet clean \"${workspaceFolder}/Matinee.slnx\" -c Release",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "testProject",
+      "type": "pickString",
+      "description": "Test project",
+      "options": [
+        "Matinee.App.Tests",
+        "Matinee.Core.Tests",
+        "Matinee.Jellyfin.Tests",
+        "Matinee.Mpv.Tests",
+        "Matinee.Update.Tests",
+        "Matinee.Build.Tests"
+      ],
+      "default": "Matinee.App.Tests"
+    }
+  ]
+}
