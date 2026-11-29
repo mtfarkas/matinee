@@ -192,6 +192,14 @@ public sealed class DiskImageCacheTests : IDisposable
         // download has cleaned up.
         var server = new ImageServer { Blocking = true, IgnoreCancellation = true };
         var cache = Create(server);
+        // The cancelled download keeps running after `back` returns (the server ignores the cancellation); wait for
+        // both, or the temp folder's cleanup races its .tmp file ("Directory not empty").
+        var finished = 0;
+        var bothFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        cache.AfterDownload = () =>
+        {
+            if (Interlocked.Increment(ref finished) == 2) bothFinished.TrySetResult();
+        };
         using var cts = new CancellationTokenSource();
 
         var leaving = cache.GetFileAsync(Url("a"), "a", cts.Token);
@@ -202,6 +210,7 @@ public sealed class DiskImageCacheTests : IDisposable
 
         Assert.NotNull(await back);
         Assert.Equal(2, server.Requests);
+        await bothFinished.Task.WaitAsync(Wait.DefaultTimeout);
     }
 
     [Fact]
