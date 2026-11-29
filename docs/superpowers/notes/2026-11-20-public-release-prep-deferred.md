@@ -1,6 +1,6 @@
 # Public release prep — deferred items and owner checks
 
-**Status (2026-11-21):** open: the five approved "fix before public" items (own plan and PR, below), and item 15's two
+**Status (2026-11-29):** public; see the checklist's progress line at the end. **Status (2026-11-21):** open: the five approved "fix before public" items (own plan and PR, below), and item 15's two
 checks for the owner (both are steps of the go-public checklist at the end of this note). The final review ran on
 2026-11-21; its fixes and deferred minors are below. Done: repo hygiene, relicense to
 GPL-3.0-or-later, README/CONTRIBUTING/SECURITY/issue forms, the libmpv capability check. Dropped (owner's decision):
@@ -129,6 +129,12 @@ Deferred (open):
    on old release pages. Fix: edit those three bodies on GitHub to the new wording, or delete the old releases after all.
 
 ## Go-public checklist (for the owner, in order)
+
+**Progress (2026-11-29):** the repository is **public**. Done: 1 (PRs #17, #18), 2 (installer checks, PR #55), 4
+(v0.12.1 has every asset), 5, 6, 7 (still on), 8 (v0.12.1 is Latest; the anonymous `releases/latest` API and
+`release.json` download both answer 200). 9 in part: a ruleset named `main` (id 28330761) requires a PR and the `ci` check, and blocks force pushes
+and deletion; no bypass, not "up to date with main" (so Renovate PRs don't rebase each other). Open: 3 (screenshots,
+issue #38; the README's Screenshots heading is empty until then), 9's auto-merge half, 10. Secret scanning and push protection were turned on the same day. Also open: SignPath signing (`2026-11-27-inno-installer-deferred.md` item 27), which needed the repo public first.
 
 1. **Merge this branch** (`feat/public-release-prep`) and the follow-up PR with the five approved fixes.
 2. **Run item 15's two checks** (**Removed** by the Inno installer plan, `docs/superpowers/plans/2026-11-27-inno-installer.md`; now see `2026-11-27-inno-installer-deferred.md` items 18 and 20) (self-updater note) on a published `Matinee.Updater.exe`: no arguments → "Run Matinee

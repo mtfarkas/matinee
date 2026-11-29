@@ -34,6 +34,11 @@
       "groupName": "dotnet runtime"
     },
     {
+      "description": "Avalonia 12 is built against SkiaSharp 3; SkiaSharp 4 broke image decoding (PR #68). Lift once Avalonia moves to 4",
+      "matchPackageNames": ["SkiaSharp"],
+      "allowedVersions": "<4"
+    },
+    {
       "description": "xunit's packages release together",
       "matchPackageNames": ["xunit.v3", "xunit.runner.visualstudio"],
       "groupName": "xunit"
