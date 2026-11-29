@@ -1,6 +1,6 @@
 # Renovate: deferred items
 
-**Open:** 2, 3. Done: 1. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
+**Open:** 2, 3, 4, 5. Done: 1. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
 the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it in `CONTRIBUTING.md`.
 
 1. **Done (2026-11-29, the owner installed the app):** install the Renovate GitHub App on this repository. Until
@@ -21,6 +21,19 @@ the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it i
    self-contained package keeps shipping the .NET 10 runtime; only the build tools change. The user notices nothing,
    but the PR's title oversells it. Fix idea: retarget to `net11.0` by hand in that PR, or close it until a deliberate
    move to .NET 11 (closing ignores that major until 12).
+
+4. **SkiaSharp 4 (PR #68) fails the App tests.** `PreviewJpegTests` (`tests/Matinee.App.Tests/PreviewJpegTests.cs`)
+   throws `TypeInitializationException` from `SkiaSharp.SKImageInfo` on the Linux job. Likely cause: Avalonia 12.x is
+   built against SkiaSharp 3 and its native assets, so a direct SkiaSharp 4 reference splits the managed and native
+   versions. The user would notice seek-bar previews failing to decode (or worse) if it merged. Fix idea: close the PR
+   and add `"allowedVersions": "<4"` for SkiaSharp in `renovate.json` until an Avalonia release moves to SkiaSharp 4.
+
+5. **xunit 4 (PR #67) doesn't run under the current `dotnet test`.** Every test project fails with "Testing with VSTest
+   target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later" (see
+   https://aka.ms/dotnet-test-mtp-error). Nothing a user notices; CI is red. Fix idea: a small PR that opts into the new
+   `dotnet test` (Microsoft.Testing.Platform mode, a `test` section in `global.json`), adjusts `ci.yml`'s `--filter`,
+   `--blame-hang-timeout` and `--logger trx` arguments to their MTP equivalents, and drops
+   `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`; or close the PR and stay on xunit 3.
 
 Not Renovate's: Inno Setup (`INNO_URL`/`INNO_SHA256` in `.github/workflows/release-please.yml`) and libmpv
 (`build/deps.json`) stay manual on purpose. Renovate can't recompute either hash, and a bad Inno bump would pass CI
