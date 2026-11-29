@@ -47,7 +47,7 @@ internal sealed unsafe partial class ThumbBar : IDisposable
         var size = GetSystemMetricsForDpi(SmCxSmIcon, GetDpiForWindow(_hwnd));
         _icons = ThumbBarIcons.Create(size > 0 ? size : 16, LightTaskbar());
         _hook = WndProc;
-        Win32Properties.AddWndProcHookCallback(window, _hook);
+        WndProcHookChain.Add(window, _hook);
     }
 
     /// <summary>An initialised ITaskbarList3 (released by the caller).</summary>
@@ -152,7 +152,7 @@ internal sealed unsafe partial class ThumbBar : IDisposable
     public void Dispose()
     {
         if (_taskbar == 0) return;
-        Win32Properties.RemoveWndProcHookCallback(_window, _hook); // the buttons go with the window's taskbar button
+        WndProcHookChain.Remove(_window, _hook); // the buttons go with the window's taskbar button
         WinRt.Release(_taskbar);
         _taskbar = 0;
         _icons?.Dispose();

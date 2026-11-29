@@ -48,8 +48,8 @@ public sealed class OverlayLink : IDisposable
 
         _mainHook = MainWndProc;
         _overlayHook = OverlayWndProc;
-        Win32Properties.AddWndProcHookCallback(main, _mainHook);
-        Win32Properties.AddWndProcHookCallback(overlay, _overlayHook);
+        WndProcHookChain.Add(main, _mainHook);
+        WndProcHookChain.Add(overlay, _overlayHook);
 
         main.PositionChanged += OnMainMoved;
         main.Resized += OnMainResized;
@@ -159,8 +159,8 @@ public sealed class OverlayLink : IDisposable
         _main.ScalingChanged -= OnMainScalingChanged;
         _main.PropertyChanged -= OnMainPropertyChanged;
         _overlay.Opened -= OnOverlayOpened;
-        Win32Properties.RemoveWndProcHookCallback(_main, _mainHook);
-        Win32Properties.RemoveWndProcHookCallback(_overlay, _overlayHook);
+        WndProcHookChain.Remove(_main, _mainHook);
+        WndProcHookChain.Remove(_overlay, _overlayHook);
         _overlay.Close();
     }
 }

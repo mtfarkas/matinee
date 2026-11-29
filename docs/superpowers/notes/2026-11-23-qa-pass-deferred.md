@@ -1,11 +1,33 @@
 # QA pass 2026-11-23 (issue #48): deferred
 
-**Status:** 1 open (why the first click-activation failed; the bug itself is fixed).
+**Status:** 1 open (why the first click-activation fails; the bug itself is fixed, and so is its v0.12.0 regression).
 
 All four reported items are fixed on `claude/qa-issues-manual-pass-1a6071` (PR #49): the toolbar icons, the settings
 row alignment, the captions, and track names in the player's track menu. Headless tests cover each one.
 
 ## Done
+
+### Manual check: the first-video click fix of 2026-11-29 (regression since v0.12.0)
+- **Where:** `src/Matinee.App/Platform/Windows/WndProcHookChain.cs`, and its callers `OverlayLink`, `SessionSignals`
+  (`SessionWatcher.Attach`) and `ThumbBar`.
+- **The bug:** the PR #49 bug was back in v0.12.0 to v0.12.2: buttons lit up on hover, no click completed on the first
+  video after launch.
+- **Why:** `e7063de` (install on close) hooks every window as it opens, the overlay included, through
+  `Win32Properties.AddWndProcHookCallback`. Avalonia chains hooks as one multicast delegate: every hook runs, and the
+  last one's return value is the answer. The session watcher's hook runs after OverlayLink's and returns 0, so
+  OverlayLink's MA_NOACTIVATE became 0 and Windows activated the overlay on the click again. A trace in a dev build
+  showed the PR #49 pattern exactly: `WM_MOUSEACTIVATE`, `WM_NCACTIVATE(FALSE)` to the main window, no
+  `WM_LBUTTONDOWN`.
+- **Fixed by:** `WndProcHookChain`: one Avalonia hook per window that runs Matinee's hooks in order, every one on every
+  message, and keeps the first handling hook's answer. Every Matinee hook goes through it. Tests:
+  `WndProcHookChainTests`. Checked in a dev build with Sol Levante: the first click on pause paused, space resumed, and
+  the next click paused again. The trace showed the button-down arriving first, then activation from SetFocus.
+- **Owner's check (2026-11-29), all fine:** clicking the video while another app is in front brings Matinee forward and
+  keys reach the player; the controls work on a second video; the taskbar thumbnail buttons and the media flyout still
+  work (`ThumbBar` now goes through the chain). Fixed in PR #82.
+- **Side note:** the same multicast rule could also have overwritten OverlayLink's `WM_NCACTIVATE` answer on the main
+  window (TRUE, so the frame stays drawn active) with ThumbBar's, depending on which was added last. The chain covers
+  that as well.
 
 ### Manual check: track menu in the real player
 - **Where:** `src/Matinee.App/Features/Player/PlayerOverlayView.axaml`, the `TracksButton` flyout.
