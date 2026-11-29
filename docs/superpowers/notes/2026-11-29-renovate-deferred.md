@@ -1,6 +1,6 @@
 # Renovate: deferred items
 
-**Open:** 2, 3, 4, 5. Done: 1. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
+**Open:** 2, 3, 5. Done: 1, 4. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
 the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it in `CONTRIBUTING.md`.
 
 1. **Done (2026-11-29, the owner installed the app):** install the Renovate GitHub App on this repository. Until
@@ -22,7 +22,8 @@ the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it i
    but the PR's title oversells it. Fix idea: retarget to `net11.0` by hand in that PR, or close it until a deliberate
    move to .NET 11 (closing ignores that major until 12).
 
-4. **SkiaSharp 4 (PR #68) fails the App tests.** `PreviewJpegTests` (`tests/Matinee.App.Tests/PreviewJpegTests.cs`)
+4. **Done (2026-11-29): PR #68 closed and `renovate.json` keeps SkiaSharp below 4.** Lift the rule when an Avalonia
+   release moves to SkiaSharp 4. Was: **SkiaSharp 4 (PR #68) fails the App tests.** `PreviewJpegTests` (`tests/Matinee.App.Tests/PreviewJpegTests.cs`)
    throws `TypeInitializationException` from `SkiaSharp.SKImageInfo` on the Linux job. Likely cause: Avalonia 12.x is
    built against SkiaSharp 3 and its native assets, so a direct SkiaSharp 4 reference splits the managed and native
    versions. The user would notice seek-bar previews failing to decode (or worse) if it merged. Fix idea: close the PR
