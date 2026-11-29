@@ -1,11 +1,11 @@
 # Renovate: deferred items
 
-**Open:** 1, 2, 3. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on the
-configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it in `CONTRIBUTING.md`.
+**Open:** 2, 3. Done: 1. Branch `claude/renovate-dependency-management-555929`, which added `renovate.json` (based on
+the configs in mtfarkas/infra and mtfarkas/mtfarkas-dev) and a paragraph on it in `CONTRIBUTING.md`.
 
-1. **Owner: install the Renovate GitHub App on this repository.** Until then `renovate.json` does nothing. Because the
-   config is already on `main`, Renovate skips its onboarding PR and goes straight to work. Fix: in the Renovate app's
-   GitHub settings, add `mtfarkas/matinee` to its repository list.
+1. **Done (2026-11-29, the owner installed the app):** install the Renovate GitHub App on this repository. Until
+   `renovate.json` is on `main`, Renovate may open its own "Configure Renovate" onboarding PR with a default config.
+   Close that one; merging this branch puts the real config on `main`, and Renovate then works from it.
 
 2. **The first weekend opens a wave of PRs, each running the Windows CI job.** A local dry run (`renovate
    --platform=local --dry-run=lookup`, 2026-11-29) found: a pin-digests PR for every action (it merges itself),
