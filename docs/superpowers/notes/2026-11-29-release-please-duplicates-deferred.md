@@ -1,6 +1,6 @@
 # release-please duplicate changelog entries: deferred items
 
-**Open:** 1. Fixed 2026-11-29 for future merges: the repository allows only squash merges (title = PR title, body
+**Open:** 1, 2. Fixed 2026-11-29 for future merges: the repository allows only squash merges (title = PR title, body
 blank), and the `main` ruleset allows only squash.
 
 **Cause.** With merge commits, GitHub's only settings combinations were: the default title with the PR title as the
@@ -16,3 +16,12 @@ next to that PR's commits); hidden types (`build:`, `docs:` …) were doubled to
    `CHANGELOG.md` on the release branch and from the PR body; release-please rewrites both whenever another commit
    lands on `main`, so merge straight after. Or accept the duplicates for this one release. Releases after 0.12.2 are
    clean. The older entries in `CHANGELOG.md` can stay as they are (history) or be tidied by hand in any PR.
+
+2. **The release job's CI dispatch (#79) hasn't started a run yet.** On #79's merge, `gh workflow run ci.yml` failed
+   with HTTP 422 ("does not have 'workflow_dispatch' trigger"): a dispatch runs the branch's own `ci.yml`, and #73's
+   branch predated #79. That release run (46250882397) was re-run and passed. #73 was unblocked by updating its branch
+   from `main` (a push by the owner, so its CI ran without approval). The step's "already ran" path was seen working
+   on the re-run; the path that actually starts a run hasn't been seen yet. What the owner would notice if it doesn't
+   work: the next release PR blocked with no `ci` check, as #73 was. Check: on the next release PR, the release run
+   logs "started ci on …" and the PR gets a `ci` check from a `workflow_dispatch` run. Fallback if it doesn't: update
+   the release PR's branch from `main`, as was done for #73.
