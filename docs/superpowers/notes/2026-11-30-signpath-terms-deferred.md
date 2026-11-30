@@ -58,6 +58,16 @@ still marked Draft). Related: SignPath signing follow-up in `2026-11-27-inno-ins
    build test that every published `Matinee*.dll`/`.exe` carries both. Then configure the SignPath artifact
    configuration with matching `product-name`/`product-version` restrictions.
 
+**Timing (from the apply form at <https://signpath.org/apply>, read 2026-11-30):** the form's "Download URL" field
+says that page must mention the project uses SignPath Foundation for code signing. So items 1–5 (with the attribution,
+or at least a line saying signing will come from SignPath Foundation) go on the README / releases page **before**
+applying, not after approval. The form also asks for a required "Reputation" field: links or evidence that the project
+is widely used or trusted (media coverage, blog posts, download statistics, GitHub insights, community discussions).
+Matinee is young; gather what there is (release download counts, stars, any Jellyfin community mentions) before
+applying. Other fields: project name, repository URL, homepage URL, optional privacy policy URL (needed if the
+software collects user data), tagline, category, description, maintainer type, build system (GitHub Actions), contact
+name and email, and a tick box accepting the Code of Conduct.
+
 ## Owner's checks
 
 8. **MFA on GitHub (and SignPath once the account exists).** Required for every team member. `gh api user` couldn't
