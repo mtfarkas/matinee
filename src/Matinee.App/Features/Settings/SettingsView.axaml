@@ -336,6 +336,15 @@
               <Button x:Name="CheckForUpdatesButton" Content="Check for updates" Command="{Binding CheckForUpdatesCommand}" />
               <TextBlock Classes="muted" Text="{Binding UpdateResult}" VerticalAlignment="Center" />
             </StackPanel>
+            <Grid Classes="settingRow" ColumnDefinitions="*,Auto" IsVisible="{Binding CanCheckForUpdates}">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="Check for updates automatically" />
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="Asks GitHub for the latest version soon after Matinee starts, then once a day." />
+              </StackPanel>
+              <ToggleSwitch x:Name="AutomaticUpdateChecksSwitch" Grid.Column="1" IsChecked="{Binding AutomaticUpdateChecks}"
+                            OnContent="" OffContent="" />
+            </Grid>
             <TextBlock Classes="caption" TextWrapping="Wrap"
                        Text="Plays video through libmpv (GPL). See THIRD-PARTY-NOTICES.md next to the app." />
           </StackPanel>

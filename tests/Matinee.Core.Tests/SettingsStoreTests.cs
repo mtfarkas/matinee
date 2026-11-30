@@ -29,6 +29,19 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(custom, new SettingsStore(_dir).Load());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AutomaticUpdateChecksRoundTripEitherWay(bool on)
+    {
+        // Both values are written: the default is "not picked" (null), so a pick of either way must stick.
+        var custom = AppSettings.Default with { AutomaticUpdateChecks = on };
+        await new SettingsStore(_dir).SaveAsync(custom, CancellationToken.None);
+
+        Assert.Equal(on, new SettingsStore(_dir).Load().AutomaticUpdateChecks);
+        Assert.Null(AppSettings.Default.AutomaticUpdateChecks);
+    }
+
     [Fact]
     public async Task CorruptSettingsFallBackToDefault()
     {

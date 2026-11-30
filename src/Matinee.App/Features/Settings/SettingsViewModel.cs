@@ -76,6 +76,17 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
     /// <summary>False when this build doesn't check for updates (non-Windows, tests); the About page then has no button.</summary>
     public bool CanCheckForUpdates => context.Updates is not null;
 
+    /// <summary>Check GitHub for a new version by itself. Shown as the setting in effect (setup's choice until the user
+    /// picks); a change is saved and applied to the schedule at once.</summary>
+    [ObservableProperty] public partial bool AutomaticUpdateChecks { get; set; }
+
+    partial void OnAutomaticUpdateChecksChanged(bool value)
+    {
+        if (_loading) return;
+        Save(s => s with { AutomaticUpdateChecks = value });
+        context.Updates?.SetAutomaticChecks(value);
+    }
+
     /// <summary>The result of the last "Check for updates", or null (an available update shows in the banner instead).</summary>
     [ObservableProperty]
     public partial string? UpdateResult { get; private set; }
@@ -128,6 +139,7 @@ public sealed partial class SettingsViewModel(ShellContext context) : PageViewMo
             ShowKeywords(s.IntroKeywords, s.OutroKeywords);
             SubtitleStyle.Load(s.SubtitleStyle, s.SubtitleScale);
             AutoSkip = s.AutoSkip;
+            AutomaticUpdateChecks = context.Updates?.AutomaticChecks(s.AutomaticUpdateChecks) ?? false;
         }
         finally
         {

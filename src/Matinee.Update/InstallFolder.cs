@@ -24,6 +24,12 @@ public interface IInstallRecords
     /// <see cref="InstallKind.PerUser"/>) names, or null when there is none.
     /// </summary>
     string? FolderOf(InstallKind kind);
+
+    /// <summary>
+    /// True when the setup of <paramref name="kind"/> recorded that its "Check for updates automatically" box was
+    /// unticked (<see cref="InstallerIdentity.AutomaticUpdateChecksValue"/> is 0). False otherwise, portable included.
+    /// </summary>
+    bool UpdateChecksTurnedOff(InstallKind kind) => false;
 }
 
 /// <summary>The identity Matinee's Inno Setup script gives every version: kept equal to its <c>#define AppGuid</c> (a test checks).</summary>
@@ -49,6 +55,14 @@ public static class InstallerIdentity
 
     /// <summary>Held by a running setup (the script's <c>SetupMutex=</c>): the uninstaller waits for it.</summary>
     public const string SetupMutex = "Matinee.Setup";
+
+    /// <summary>Where setup records the user's choices, under HKLM (all users, 64-bit view) or HKCU (only me): the
+    /// script's <c>[Registry]</c> Subkey.</summary>
+    public const string ChoicesKey = @"Software\Matinee";
+
+    /// <summary>A DWORD under <see cref="ChoicesKey"/>: 0 when setup's "Check for updates automatically" box was
+    /// unticked, absent when it was ticked.</summary>
+    public const string AutomaticUpdateChecksValue = "AutomaticUpdateChecks";
 }
 
 /// <summary>

@@ -97,8 +97,9 @@ public sealed class AppServices
     /// <summary>Set by the app lifetime: closes the main window and ends the process.</summary>
     public Action? Exit { get; set; }
 
-    /// <summary>Starts the update schedule (first check 10 s later). Called once the window is up, never before the first frame.</summary>
-    public void StartUpdates() => Updates?.Start();
+    /// <summary>Starts the update schedule (first check 10 s later) unless automatic checks are off. Called once the
+    /// window is up, never before the first frame.</summary>
+    public void StartUpdates() => Updates?.Start(Updates.AutomaticChecks(Settings.Load().AutomaticUpdateChecks));
 
     /// <summary>
     /// Setup asked Matinee to close so it can update it: settings are written, then the app closes, unless the request

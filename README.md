@@ -100,7 +100,8 @@ self-contained and includes mpv.
   install for **only me** (into `%LOCALAPPDATA%\Programs\Matinee`, no admin rights) or **all users** (into
   `C:\Program Files\Matinee`, with one admin prompt). You can pick another empty folder. It adds a Start menu
   shortcut (and a desktop one if you tick it) and an entry in Settings → Apps, and offers to open Matinee, which always
-  runs as a normal user.
+  runs as a normal user. Untick **Check for updates automatically** there if you don't want Matinee to contact GitHub
+  by itself.
 - **Zip (portable):** unzip `Matinee-<version>-win-x64.zip` anywhere and run `Matinee.exe`. Nothing is installed or
   registered, and this copy doesn't update itself: download the new zip when you want it.
 
@@ -113,7 +114,8 @@ setup exe's SHA-256 in it before it runs anything.
 ## Updates
 
 A setup install checks GitHub for a newer release shortly after it starts and then every 24 hours (Settings → About has
-"Check for updates"), and downloads the new setup in the background (not on a metered connection, where the banner
+"Check for updates", and a switch that turns the automatic check off; the setup's checkbox picks its starting
+value), and downloads the new setup in the background (not on a metered connection, where the banner
 offers a Download button instead). When it's ready the banner says "Matinee x is ready":
 
 - **Restart to update** closes Matinee, installs the update and opens it again. An all-users install asks for admin
@@ -134,7 +136,8 @@ uninstall asks whether to remove your settings and sign-in too. A zip copy is ju
 
 ## Privacy
 
-Matinee talks only to the server you sign in to, and to GitHub to check for updates. Nothing else is sent anywhere.
+Matinee talks only to the server you sign in to, and to GitHub to check for updates (unless you turn the automatic
+check off in setup or Settings → About; "Check for updates" still works). Nothing else is sent anywhere.
 The access token is sent only in the `Authorization` header, never in a URL, never written to logs, and stored
 encrypted for your Windows account (DPAPI). Settings, the image cache and previews live in `%LOCALAPPDATA%\Matinee`.
 

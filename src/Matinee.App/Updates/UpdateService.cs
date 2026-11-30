@@ -80,26 +80,63 @@ public sealed class UpdateService(
     public event Action<UpdateOffer>? Offered;
 
     /// <summary>
-    /// Clears out the downloads of versions already installed, then begins the schedule: a check after
-    /// <see cref="FirstCheckDelay"/>, then every <see cref="CheckInterval"/>. Failures are only logged.
+    /// Whether automatic checks are on, given the user's setting (null: never picked): the setting when there is one,
+    /// otherwise what setup's "Check for updates automatically" box said (<see cref="IInstallRecords.UpdateChecksTurnedOff"/>;
+    /// on for a portable copy).
     /// </summary>
-    public void Start()
+    public bool AutomaticChecks(bool? setting) => setting ?? !records.UpdateChecksTurnedOff(Kind);
+
+    private bool _started;
+    private bool _disposed;
+
+    /// <summary>
+    /// Clears out the downloads of versions already installed, then, when <paramref name="automaticChecks"/>, begins
+    /// the schedule: a check after <see cref="FirstCheckDelay"/>, then every <see cref="CheckInterval"/>. Failures are
+    /// only logged. Only the first call does anything.
+    /// </summary>
+    public void Start(bool automaticChecks = true)
     {
         lock (_gate)
         {
-            if (_timer is not null) return;
-            _timer = time.CreateTimer(_ => _ = CheckInBackgroundAsync(), null, FirstCheckDelay, CheckInterval);
+            if (_started || _disposed) return;
+            _started = true;
+            if (automaticChecks) StartTimer();
         }
 
         CleanUp();
+    }
+
+    /// <summary>
+    /// Turns the automatic schedule on (the first check <see cref="FirstCheckDelay"/> later) or off, after
+    /// <see cref="Start"/>. A check already running finishes. "Check for updates" works either way.
+    /// </summary>
+    public void SetAutomaticChecks(bool on)
+    {
+        lock (_gate)
+        {
+            if (!_started || _disposed) return;
+            if (on) StartTimer();
+            else StopTimer();
+        }
+    }
+
+    // Under _gate.
+    private void StartTimer() =>
+        _timer ??= time.CreateTimer(_ => _ = CheckInBackgroundAsync(), null, FirstCheckDelay, CheckInterval);
+
+    // Under _gate.
+    private void StopTimer()
+    {
+        _timer?.Dispose();
+        _timer = null;
     }
 
     public void Dispose()
     {
         lock (_gate)
         {
-            _timer?.Dispose();
-            _timer = null;
+            _disposed = true;
+            StopTimer();
         }
     }
 
