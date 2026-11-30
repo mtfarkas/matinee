@@ -121,7 +121,8 @@ Versions come from the commit messages ([Conventional Commits](https://www.conve
 one commit on `main`, with an empty body, so the PR title is what lands in the changelog and needs the conventional
 type. Merge commits were turned off because release-please read both a merge commit's body (the PR title) and the PR's
 own commits, listing each change twice. release-please keeps a release PR open that bumps the version in
-`src/Matinee.App/Matinee.App.csproj` and writes `CHANGELOG.md`. Merging it tags `v<x.y.z>` and creates the release;
+`Directory.Build.props` (one version and product name for every project under `src`; `publish` fails if a shipped
+`Matinee*.dll` or `Matinee.exe` says otherwise) and writes `CHANGELOG.md`. Merging it tags `v<x.y.z>` and creates the release;
 the `release` workflow, the only one that builds a package, makes `Matinee-<x.y.z>-win-x64.zip` on Windows and then,
 on Linux, waits for `ci` to pass on that commit and attaches the zip, the setup exe built from it, `release.json` and
 `SHA256SUMS.txt`, each with its signature. To rebuild a release's package, run the `release` workflow from the Actions

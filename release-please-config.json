@@ -12,7 +12,7 @@
       "force-tag-creation": true,
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
-        { "type": "generic", "path": "src/Matinee.App/Matinee.App.csproj" }
+        { "type": "generic", "path": "Directory.Build.props" }
       ],
       "changelog-sections": [
         { "type": "feat", "section": "Features" },

@@ -40,8 +40,9 @@ internal static class Publish
         var sourceArchives = pin.Files.Where(f => f.To.StartsWith("lib/mpv/source/", StringComparison.Ordinal)).Select(f => f.Name).ToList();
 
         var appProject = Path.Combine(repo, "src", "Matinee.App", "Matinee.App.csproj");
-        var version = XDocument.Load(appProject).Descendants("Version").Select(v => v.Value.Trim()).FirstOrDefault(v => v.Length > 0)
-            ?? throw new BuildFailure("no <Version> in src/Matinee.App/Matinee.App.csproj");
+        var version = XDocument.Load(Path.Combine(repo, "Directory.Build.props")).Descendants("Version")
+            .Select(v => v.Value.Trim()).FirstOrDefault(v => v.Length > 0)
+            ?? throw new BuildFailure("no <Version> in Directory.Build.props");
 
         var output = Path.Combine(repo, "artifacts", "publish", "Matinee");
         if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
@@ -85,6 +86,7 @@ internal static class Publish
                 throw new BuildFailure($"THIRD-PARTY-NOTICES.md has no '## {component}' section (for {dll})");
         }
         if (!Directory.Exists(Path.Combine(output, "licenses"))) throw new BuildFailure("the licenses folder is missing from the package");
+        ProductMetadata.Check(output, version);
 
         var mpvDir = Processes.Capture("dotnet", ["msbuild", Path.Combine(repo, "src", "Matinee.Mpv", "Matinee.Mpv.csproj"), "-getProperty:MpvDir"]);
         if (mpvDir.Length == 0) throw new BuildFailure("could not read MpvDir from src/Matinee.Mpv");
