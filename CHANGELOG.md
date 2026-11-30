@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/mtfarkas/matinee/compare/v0.12.3...v0.13.0) (2026-11-30)
+
+
+### Features
+
+* **updates:** a switch to turn the automatic update check off ([#85](https://github.com/mtfarkas/matinee/issues/85)) ([ea563f3](https://github.com/mtfarkas/matinee/commit/ea563f3f397b414feb491d687068eacd88e7ef71))
+
 ## [0.12.3](https://github.com/mtfarkas/matinee/compare/v0.12.2...v0.12.3) (2026-11-29)
 
 
