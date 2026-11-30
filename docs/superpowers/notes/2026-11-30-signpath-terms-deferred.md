@@ -1,10 +1,10 @@
 # SignPath Foundation terms: compliance check (deferred)
 
-**Open:** 1–7 (gaps to fix before or while applying); 8–9 (owner's checks); 10–12 (grey areas to settle with
-SignPath). Nothing done yet. **On hold (2026-11-30):** the apply form needs reputation (evidence of use), and
-Matinee went public on 2026-11-29 with one user, so applying now would likely be refused. Revisit once other people
-use it; until then releases stay unsigned (README already explains the SmartScreen warning). Items 6 and 7 are worth
-doing anyway whenever convenient.
+**Open:** 1–5 (gaps to fix before applying); the SignPath-side half of 7; 8–9 (owner's checks); 10–12 (grey areas to
+settle with SignPath); 13 (owner's manual setup check). Done: 6 (60baa76), 7's build half (1475556), both 2026-11-30.
+**On hold (2026-11-30):** the apply form needs reputation (evidence of use), and Matinee went public on 2026-11-29
+with one user, so applying now would likely be refused. Revisit once other people use it; until then releases stay
+unsigned (README already explains the SmartScreen warning).
 
 Checked 2026-11-30 against <https://signpath.org/terms> ("SignPath Foundation conditions for Open Source projects",
 still marked Draft). Related: SignPath signing follow-up in `2026-11-27-inno-installer-deferred.md` item 27.
@@ -51,6 +51,11 @@ still marked Draft). Related: SignPath signing follow-up in `2026-11-27-inno-ins
    this may not apply; (a) is met by README "Privacy". Fix idea, cheap and removes the doubt: a Settings toggle
    "Check for updates automatically" (default on), an installer task to untick it, and a short privacy note shown by
    the setup (e.g. append it to the `InfoBeforeFile` page, `build/installer/Matinee.iss:37`).
+   **Done (60baa76):** Settings → About has the switch; setup's tasks page has a "Check for updates automatically"
+   box (ticked) and its text (`[Messages] SelectTasksLabel2`) is the privacy notice. An unticked box writes DWORD
+   `AutomaticUpdateChecks`=0 under `HKA\Software\Matinee` (ticked deletes it); `AppSettings.AutomaticUpdateChecks` is
+   null until the user picks in Settings, and until then the app follows setup's value (`UpdateService.AutomaticChecks`).
+   README Install / Updates / Privacy say so. Owner's setup check: item 13.
 7. **Assembly metadata won't pass SignPath's metadata restrictions.** The terms require every signed file's product
    name to be the project name and its product version to be the same across a build. Today only the app sets them:
    `Matinee.exe`/`Matinee.dll` say Product "Matinee", 0.12.x, but `Matinee.Core.dll`, `Matinee.Jellyfin.dll`,
@@ -60,6 +65,10 @@ still marked Draft). Related: SignPath signing follow-up in `2026-11-27-inno-ins
    `x-release-please-version` marker and the `extra-files` path in `release-please-config.json` with it), and add a
    build test that every published `Matinee*.dll`/`.exe` carries both. Then configure the SignPath artifact
    configuration with matching `product-name`/`product-version` restrictions.
+   **Build half done (1475556):** `Directory.Build.props` sets `Product` Matinee and the release-please `Version` for
+   `src/`; `publish` fails via `ProductMetadata.Check` (`build/Matinee.Build/ProductMetadata.cs`) on any mismatch.
+   Checked on a real publish: all five DLLs and `Matinee.exe` say Matinee 0.12.3. **Still open:** the SignPath
+   artifact configuration's restrictions, when signing is set up.
 
 **Timing (from the apply form at <https://signpath.org/apply>, read 2026-11-30):** the form's "Download URL" field
 says that page must mention the project uses SignPath Foundation for code signing. So items 1–5 (with the attribution,
@@ -78,6 +87,15 @@ name and email, and a tick box accepting the Code of Conduct.
    authentication shows two-factor on.
 9. **Release body / README wording after signing goes live.** `README.md` "Windows protected your PC" says Matinee isn't
    code-signed; update it when the first signed release ships (and the AppPublisher line, item 11).
+
+13. **Owner's manual check: the setup's update-check box (60baa76).** The setup compiled cleanly with Inno Setup 7
+    (`artifacts/Matinee-0.12.3-win-x64-setup.exe`) and the script/app agreement is unit-tested, but the setup wasn't
+    run: it shares the AppGuid with your real install. What you'd notice if it's wrong: the box missing or unticked
+    by default, the tasks page text cut off, or Settings → About showing the wrong state. Check (with a build newer
+    than your installed one, or in a VM): the tasks page shows the privacy text and the box ticked; untick it, finish,
+    open Settings → About → the switch is off and `HKCU\Software\Matinee\AutomaticUpdateChecks` is 0 (HKLM for all
+    users); an update over it keeps the box unticked; flipping the Settings switch on works and sticks; uninstall
+    removes `Software\Matinee`.
 
 ## Grey areas to settle with SignPath
 
