@@ -1,7 +1,10 @@
 # SignPath Foundation terms: compliance check (deferred)
 
 **Open:** 1–7 (gaps to fix before or while applying); 8–9 (owner's checks); 10–12 (grey areas to settle with
-SignPath). Nothing done yet.
+SignPath). Nothing done yet. **On hold (2026-11-30):** the apply form needs reputation (evidence of use), and
+Matinee went public on 2026-11-29 with one user, so applying now would likely be refused. Revisit once other people
+use it; until then releases stay unsigned (README already explains the SmartScreen warning). Items 6 and 7 are worth
+doing anyway whenever convenient.
 
 Checked 2026-11-30 against <https://signpath.org/terms> ("SignPath Foundation conditions for Open Source projects",
 still marked Draft). Related: SignPath signing follow-up in `2026-11-27-inno-installer-deferred.md` item 27.
