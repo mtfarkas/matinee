@@ -1,7 +1,7 @@
 # SignPath Foundation terms: compliance check (deferred)
 
-**Open:** 1–5 (gaps to fix before applying); 6 (SignPath setting, once signing is set up); 7–9 (owner's checks);
-10–12 (grey areas to settle with SignPath). **On hold (2026-11-30):** the apply form needs reputation (evidence of
+**Open:** 1–5 (gaps to fix before applying); 6 (SignPath setting, once signing is set up); 7 (README wording once
+signed); 8–10 (grey areas to settle with SignPath). **On hold (2026-11-30):** the apply form needs reputation (evidence of
 use), and Matinee went public on 2026-11-29 with one user, so applying now would likely be refused. Revisit once other
 people use it; until then releases stay unsigned (README already explains the SmartScreen warning).
 
@@ -67,28 +67,18 @@ name and email, and a tick box accepting the Code of Conduct.
 
 ## Owner's checks
 
-7. **MFA on GitHub (and SignPath once the account exists).** Required for every team member. `gh api user` couldn't
-   read `two_factor_authentication` with the current token's scopes. Check: github.com → Settings → Password and
-   authentication shows two-factor on.
-8. **Release body / README wording after signing goes live.** `README.md` "Windows protected your PC" says Matinee isn't
-   code-signed; update it when the first signed release ships (and the AppPublisher line, item 11).
-9. **Run the setup's "Check for updates automatically" box once.** The setup compiles cleanly with Inno Setup 7 and the
-   script/app agreement is unit-tested, but the setup wasn't run: it shares the AppGuid with your real install. What
-   you'd notice if it's wrong: the box missing or unticked by default, the tasks page text cut off, or Settings → About
-   showing the wrong state. Check (with a build newer than your installed one, or in a VM): the tasks page shows the
-   privacy text and the box ticked; untick it, finish, open Settings → About → the switch is off and
-   `HKCU\Software\Matinee\AutomaticUpdateChecks` is 0 (HKLM for all users); an update over it keeps the box unticked;
-   flipping the Settings switch on works and sticks; uninstall removes `Software\Matinee`.
+7. **Release body / README wording after signing goes live.** `README.md` "Windows protected your PC" says Matinee isn't
+   code-signed; update it when the first signed release ships (and the AppPublisher line, item 9).
 
 ## Grey areas to settle with SignPath
 
-10. **Inno Setup's uninstaller stub and setup stub.** The setup exe and `unins000.exe` are Inno's prebuilt stubs
-    wrapping our files (`SignedUninstaller` in `Matinee.iss:55`). Signing installers is the normal SignPath use, but the
-    "sign only your own binaries" rule is strict. Ask SignPath when applying whether signing the Inno setup and
-    uninstaller is fine (it's common among SignPath Foundation projects).
-11. **Publisher name.** With a Foundation certificate the publisher Windows shows is "SignPath Foundation", while
-    `Matinee.iss:22` says `AppPublisher=Matinee`. Not a requirement; consider making the two consistent or explaining
-    it in the policy.
-12. **Matinee's own release-signing key.** `release.json` and `SHA256SUMS.txt` are signed with the project's key
+8. **Inno Setup's uninstaller stub and setup stub.** The setup exe and `unins000.exe` are Inno's prebuilt stubs
+   wrapping our files (`SignedUninstaller` in `Matinee.iss:55`). Signing installers is the normal SignPath use, but the
+   "sign only your own binaries" rule is strict. Ask SignPath when applying whether signing the Inno setup and
+   uninstaller is fine (it's common among SignPath Foundation projects).
+9. **Publisher name.** With a Foundation certificate the publisher Windows shows is "SignPath Foundation", while
+   `Matinee.iss:22` says `AppPublisher=Matinee`. Not a requirement; consider making the two consistent or explaining
+   it in the policy.
+10. **Matinee's own release-signing key.** `release.json` and `SHA256SUMS.txt` are signed with the project's key
     (`build/release-signing.pub.pem`). Not covered by the terms and not a conflict; mention it in the policy so the two
     kinds of signature aren't confused.
