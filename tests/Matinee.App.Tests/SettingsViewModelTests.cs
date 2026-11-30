@@ -149,7 +149,7 @@ public sealed class SettingsViewModelTests : IDisposable
             throw new NotSupportedException();
     }
 
-    private static UpdateService UpdatesOver(string version, bool online)
+    internal static UpdateService UpdatesOver(string version, bool online)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var json = Encoding.UTF8.GetBytes(
@@ -201,6 +201,24 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Null(vm.UpdateResult);
         // Offered as the user's own check, so a banner hidden with "Later" shows it again.
         Assert.True(offers[^1].Manual);
+    }
+
+    [Fact]
+    public async Task AutomaticUpdateChecksShowsOnUntilPickedAndSavesThePick()
+    {
+        using var f = new ShellFixture();
+        var vm = new SettingsViewModel(f.Context with { Updates = UpdatesOver("0.6.0", online: true) });
+        await vm.OnNavigatedToAsync(CancellationToken.None);
+        Assert.True(vm.AutomaticUpdateChecks); // never picked, no setup choice: on
+        Assert.Null(f.Settings.Load().AutomaticUpdateChecks); // loading writes nothing
+
+        vm.AutomaticUpdateChecks = false;
+        await vm.PendingSave!;
+
+        Assert.False(f.Settings.Load().AutomaticUpdateChecks);
+        var reopened = new SettingsViewModel(f.Context with { Updates = UpdatesOver("0.6.0", online: true) });
+        await reopened.OnNavigatedToAsync(CancellationToken.None);
+        Assert.False(reopened.AutomaticUpdateChecks);
     }
 
     [Fact]

@@ -282,7 +282,8 @@ public sealed class LayoutBehaviourTests : IDisposable
 
     private async Task<SettingsView> ShowSettings(double width)
     {
-        var page = new SettingsViewModel(_f.Context);
+        // With an update service, so the About card's update rows are laid out too.
+        var page = new SettingsViewModel(_f.Context with { Updates = SettingsViewModelTests.UpdatesOver("0.6.0", online: false) });
         await page.OnNavigatedToAsync(CancellationToken.None);
         var view = new SettingsView { DataContext = page };
         Show(view, width, 3000);
@@ -305,7 +306,7 @@ public sealed class LayoutBehaviourTests : IDisposable
     public async Task SettingsControlsLineUpOnTheRight(double width)
     {
         var view = await ShowSettings(width);
-        var rows = view.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("settingRow")).ToList();
+        var rows = view.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("settingRow") && g.IsEffectivelyVisible).ToList();
         Assert.NotEmpty(rows);
 
         foreach (var row in rows)
@@ -318,7 +319,7 @@ public sealed class LayoutBehaviourTests : IDisposable
 
         // In the subtitle style card, sliders start where the dropdowns start.
         var style = view.FindControl<Border>("SubtitleStyleCard")!;
-        var lefts = style.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("settingRow"))
+        var lefts = style.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("settingRow") && g.IsEffectivelyVisible)
             .Select(r => (Row: r, Control: r.Children.OfType<Control>().Single(c => Grid.GetColumn(c) == 1)))
             .Where(x => x.Control is ComboBox or StackPanel)
             .Select(x => x.Control.TranslatePoint(default, x.Row)!.Value.X)
@@ -332,7 +333,7 @@ public sealed class LayoutBehaviourTests : IDisposable
     public async Task SettingsCaptionsStayLeftAndClearOfTheirControl(double width)
     {
         var view = await ShowSettings(width);
-        foreach (var row in view.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("settingRow")))
+        foreach (var row in view.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("settingRow") && g.IsEffectivelyVisible))
         {
             var label = row.Children.OfType<Control>().Single(c => Grid.GetColumn(c) == 0);
             var control = row.Children.OfType<Control>().Single(c => Grid.GetColumn(c) == 1);

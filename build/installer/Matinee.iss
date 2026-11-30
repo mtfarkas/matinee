@@ -57,8 +57,19 @@ SignedUninstaller=yes
 SignedUninstallerDir={#SignedUninstallerDir}
 #endif
 
+[Messages]
+; The tasks page doubles as the privacy notice: what Matinee contacts, and the box that turns the update check off.
+SelectTasksLabel2=Matinee talks only to the Jellyfin server you sign in to and, if you leave the update box ticked, to GitHub to look for a new version (soon after it starts, then once a day). Nothing else is sent anywhere. You can change this later in Settings.
+
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: "updatecheck"; Description: "Check for updates automatically"
+
+[Registry]
+; The app reads this (InstallerIdentity.ChoicesKey / AutomaticUpdateChecksValue in src/Matinee.Update; a test keeps
+; them equal) until the user picks in Settings. Updates run setup again with the remembered tasks, so it stays as chosen.
+Root: HKA; Subkey: "Software\Matinee"; ValueType: dword; ValueName: "AutomaticUpdateChecks"; ValueData: 0; Tasks: not updatecheck; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Matinee"; ValueType: none; ValueName: "AutomaticUpdateChecks"; Tasks: updatecheck; Flags: deletevalue uninsdeletekeyifempty
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

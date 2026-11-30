@@ -4,10 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace Matinee.Build.Tests;
 
-/// <summary>release-please owns the version: its manifest, its config and the app csproj must agree.</summary>
+/// <summary>release-please owns the version: its manifest, its config and Directory.Build.props (which sets it for
+/// every project under src) must agree.</summary>
 public class ReleaseConfigTests
 {
-    private const string AppCsproj = "src/Matinee.App/Matinee.App.csproj";
+    private const string VersionFile = "Directory.Build.props";
 
     private static JsonElement Json(string relative)
     {
@@ -18,7 +19,7 @@ public class ReleaseConfigTests
     [Fact]
     public void CsprojVersionMatchesReleaseManifest()
     {
-        var csproj = File.ReadAllText(Repo.PathOf(AppCsproj));
+        var csproj = File.ReadAllText(Repo.PathOf(VersionFile));
         var version = Regex.Match(csproj, "<Version>([^<]+)</Version>").Groups[1].Value.Trim();
 
         Assert.Equal(Json(".release-please-manifest.json").GetProperty(".").GetString(), version);
@@ -27,19 +28,19 @@ public class ReleaseConfigTests
     [Fact]
     public void VersionLineCarriesReleasePleaseMarker()
     {
-        var line = Assert.Single(File.ReadAllLines(Repo.PathOf(AppCsproj)), l => l.Contains("<Version>"));
+        var line = Assert.Single(File.ReadAllLines(Repo.PathOf(VersionFile)), l => l.Contains("<Version>"));
 
         Assert.Contains("x-release-please-version", line);
     }
 
     [Fact]
-    public void ConfigUpdatesTheAppCsproj()
+    public void ConfigUpdatesTheVersionFile()
     {
         var package = Json("release-please-config.json").GetProperty("packages").GetProperty(".");
         var extraFiles = package.GetProperty("extra-files").EnumerateArray()
             .Select(f => f.ValueKind == JsonValueKind.String ? f.GetString() : f.GetProperty("path").GetString());
 
-        Assert.Contains(AppCsproj, extraFiles);
+        Assert.Contains(VersionFile, extraFiles);
         Assert.True(package.GetProperty("bump-minor-pre-major").GetBoolean());
     }
 

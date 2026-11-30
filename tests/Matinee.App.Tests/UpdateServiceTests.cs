@@ -158,6 +158,77 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task StartWithAutomaticChecksOffNeverChecks()
+    {
+        var source = new CountingSource(Folder());
+        using var service = Create(source);
+
+        service.Start(automaticChecks: false);
+        _time.Advance(TimeSpan.FromHours(25));
+        await Task.Delay(200);
+
+        Assert.Equal(0, source.Reads);
+    }
+
+    [Fact]
+    public async Task TurningAutomaticChecksOnStartsTheScheduleAndOffStopsIt()
+    {
+        var source = new CountingSource(Folder());
+        using var service = Create(source);
+        using var offered = new SemaphoreSlim(0);
+        service.Offered += _ => offered.Release();
+        service.Start(automaticChecks: false);
+
+        service.SetAutomaticChecks(true);
+        _time.Advance(UpdateService.FirstCheckDelay);
+        Assert.True(await offered.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(1, source.Reads);
+
+        service.SetAutomaticChecks(false);
+        _time.Advance(TimeSpan.FromHours(25));
+        Assert.False(await offered.WaitAsync(TimeSpan.FromMilliseconds(200)));
+        Assert.Equal(1, source.Reads);
+    }
+
+    [Fact]
+    public void SetAutomaticChecksBeforeStartDoesNothing()
+    {
+        var source = new CountingSource(Folder());
+        using var service = Create(source);
+
+        service.SetAutomaticChecks(true);
+        _time.Advance(TimeSpan.FromHours(25));
+
+        Assert.Equal(0, source.Reads);
+    }
+
+    [Fact]
+    public void TheSettingWinsOverSetupsChoiceWhichWinsOverOn()
+    {
+        var records = new FakeInstallRecords(perUser: _install);
+        using var service = Create(Folder(), records: records);
+        Assert.Equal(InstallKind.PerUser, service.Kind);
+
+        Assert.True(service.AutomaticChecks(null)); // setup left the box ticked
+        records.UpdateChecksOff.Add(InstallKind.PerUser);
+        Assert.False(service.AutomaticChecks(null)); // setup's box was unticked
+        Assert.True(service.AutomaticChecks(true));
+        Assert.False(service.AutomaticChecks(false));
+    }
+
+    [Fact]
+    public void APortableCopyChecksUnlessTheSettingSaysNo()
+    {
+        var records = new FakeInstallRecords(); // no uninstall entry names the folder
+        records.UpdateChecksOff.Add(InstallKind.PerUser);
+        using var service = Create(Folder(), records: records);
+        Assert.Equal(InstallKind.Portable, service.Kind);
+
+        Assert.True(service.AutomaticChecks(null));
+        Assert.False(service.AutomaticChecks(false));
+    }
+
+    [Fact]
     public async Task AutomaticCheckFailuresAreOnlyLogged()
     {
         File.Delete(Path.Combine(_release, "release.json"));

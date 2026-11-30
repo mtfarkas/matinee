@@ -47,6 +47,10 @@ public sealed record AppSettings
     /// <summary>Which segments the player skips by itself instead of offering the skip button.</summary>
     public AutoSkipMode AutoSkip { get; init; } = AutoSkipMode.Off;
 
+    /// <summary>Check GitHub for a new version by itself (soon after start, then daily). Null until the user picks in
+    /// Settings: then setup's "Check for updates automatically" box decides (on without a setup).</summary>
+    public bool? AutomaticUpdateChecks { get; init; }
+
     // Value equality, lists included (a record would compare the lists by reference).
     public bool Equals(AppSettings? other) =>
         other is not null
@@ -62,10 +66,11 @@ public sealed record AppSettings
         && Volume == other.Volume
         && IntroKeywords.SequenceEqual(other.IntroKeywords)
         && OutroKeywords.SequenceEqual(other.OutroKeywords)
-        && AutoSkip == other.AutoSkip;
+        && AutoSkip == other.AutoSkip
+        && AutomaticUpdateChecks == other.AutomaticUpdateChecks;
 
     public override int GetHashCode() =>
-        HashCode.Combine(HashCode.Combine(DefaultTracks, SeekStepSeconds, AutoplayNext, HardwareDecoding, SeekBarPreviews, SubtitleScale, CacheMiB, Volume), PreviewStorageMiB, AutoSkip);
+        HashCode.Combine(HashCode.Combine(DefaultTracks, SeekStepSeconds, AutoplayNext, HardwareDecoding, SeekBarPreviews, SubtitleScale, CacheMiB, Volume), PreviewStorageMiB, AutoSkip, AutomaticUpdateChecks);
 }
 
 /// <summary>What the player skips by itself: nothing (the skip button only), intros, or intros and credits.</summary>

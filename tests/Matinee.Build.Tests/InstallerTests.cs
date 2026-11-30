@@ -120,6 +120,25 @@ public sealed class InstallerTests
         Assert.EndsWith("{" + InstallerIdentity.AppGuid + "}_is1", InstallerIdentity.UninstallKey);
     }
 
+    /// <summary>The app reads setup's "Check for updates automatically" choice from the registry value the script writes
+    /// when the box is unticked (and deletes when it is ticked): the two must agree on where.</summary>
+    [Fact]
+    public void TheAppKnowsWhereTheScriptRecordsTheUpdateCheckChoice()
+    {
+        var iss = File.ReadAllText(Path.Combine(Repo.Root, "build", "installer", "Matinee.iss"));
+        var entries = Regex.Matches(iss, @"^Root: HKA; Subkey: ""([^""]+)""; ValueType: (\w+); ValueName: ""([^""]+)"";.*Tasks: ([\w ]+);",
+            RegexOptions.Multiline);
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, e =>
+        {
+            Assert.Equal(InstallerIdentity.ChoicesKey, e.Groups[1].Value);
+            Assert.Equal(InstallerIdentity.AutomaticUpdateChecksValue, e.Groups[3].Value);
+        });
+        Assert.Contains(entries, e => e.Groups[2].Value == "dword" && e.Groups[4].Value == "not updatecheck" && e.Value.Contains("ValueData: 0;"));
+        Assert.Contains(entries, e => e.Groups[2].Value == "none" && e.Groups[4].Value == "updatecheck");
+        Assert.Matches(@"(?m)^Name: ""updatecheck""; Description: ""Check for updates automatically""\s*$", iss); // ticked by default
+    }
+
     /// <summary>The app and the script meet on three mutex names: the two must agree on each.</summary>
     [Fact]
     public void TheAppKnowsTheScriptsMutexNames()
