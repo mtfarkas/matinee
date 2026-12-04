@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/mtfarkas/matinee/compare/v0.13.0...v0.13.1) (2026-12-04)
+
+
+### Bug fixes
+
+* **deps:** update avalonia monorepo to 12.2.1 ([#88](https://github.com/mtfarkas/matinee/issues/88)) ([4002991](https://github.com/mtfarkas/matinee/commit/40029919a1aff86d04e4bd385be8df6cfac09b82))
+
 ## [0.13.0](https://github.com/mtfarkas/matinee/compare/v0.12.3...v0.13.0) (2026-11-30)
 
 
