@@ -33,7 +33,7 @@ public sealed record AppSettings
     /// <summary>How much disk the seek-bar thumbnails Matinee makes may use, in MiB, all videos together.</summary>
     public int PreviewStorageMiB { get; init; } = 200;
 
-    /// <summary>The player's volume (0–100), kept from the last playback.</summary>
+    /// <summary>The player's volume (0–150; above 100 is a software boost), kept from the last playback.</summary>
     public int Volume { get; init; } = 100;
 
     /// <summary>Chapter names (lowercase) that mark an intro, when the server has no media segments.</summary>

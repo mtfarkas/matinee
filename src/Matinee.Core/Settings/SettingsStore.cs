@@ -124,7 +124,7 @@ internal sealed class SettingsFile
             CacheMiB = Math.Clamp(CacheMiB ?? d.CacheMiB, SettingsLimits.MinCacheMiB, SettingsLimits.MaxCacheMiB),
             PreviewStorageMiB = Math.Clamp(PreviewStorageMiB ?? d.PreviewStorageMiB,
                 SettingsLimits.MinPreviewStorageMiB, SettingsLimits.MaxPreviewStorageMiB),
-            Volume = Math.Clamp(Volume ?? d.Volume, 0, 100),
+            Volume = Math.Clamp(Volume ?? d.Volume, 0, Playback.PlayerVolume.Max),
             IntroKeywords = IntroKeywords is null ? d.IntroKeywords : Segments.ChapterKeywords.Normalize(IntroKeywords),
             OutroKeywords = OutroKeywords is null ? d.OutroKeywords : Segments.ChapterKeywords.Normalize(OutroKeywords),
             AutoSkip = AutoSkip is { } skip && Enum.IsDefined(skip) ? skip : d.AutoSkip,

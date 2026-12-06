@@ -53,7 +53,7 @@ public sealed class FakePlayer : IPlayer
 
     public void SeekBy(TimeSpan delta) => SeeksBy.Add(delta);
 
-    public void SetVolume(int percent) => Emit(State with { Volume = Math.Clamp(percent, 0, 100) });
+    public void SetVolume(int percent) => Emit(State with { Volume = Math.Clamp(percent, 0, PlayerVolume.Max) });
 
     public void SetMuted(bool muted) => Emit(State with { IsMuted = muted });
 

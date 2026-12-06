@@ -75,7 +75,7 @@ public interface IPlayer : IAsyncDisposable
     /// <summary>Relative, exact.</summary>
     void SeekBy(TimeSpan delta);
 
-    /// <summary>Clamped to 0–100.</summary>
+    /// <summary>Clamped to 0–<see cref="PlayerVolume.Max"/>; above 100 amplifies.</summary>
     void SetVolume(int percent);
 
     void SetMuted(bool muted);
