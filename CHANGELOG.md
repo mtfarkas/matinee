@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/mtfarkas/matinee/compare/v0.13.0...v0.14.0) (2026-12-06)
+
+
+### Features
+
+* **player:** volume boost up to 150% ([#90](https://github.com/mtfarkas/matinee/issues/90)) ([7342e9d](https://github.com/mtfarkas/matinee/commit/7342e9d8a9034890b0952f62b0fb7b1e434318a8))
+
+
+### Bug fixes
+
+* **deps:** update avalonia monorepo to 12.2.1 ([#88](https://github.com/mtfarkas/matinee/issues/88)) ([4002991](https://github.com/mtfarkas/matinee/commit/40029919a1aff86d04e4bd385be8df6cfac09b82))
+
 ## [0.13.0](https://github.com/mtfarkas/matinee/compare/v0.12.3...v0.13.0) (2026-11-30)
 
 
