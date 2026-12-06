@@ -73,7 +73,7 @@
     <Style Selector="FlyoutPresenter.episodes">
       <Setter Property="MaxWidth" Value="560" />
     </Style>
-    <!-- And the two track columns (2 × 260), so the menu opens without a sideways scroll. -->
+    <!-- And the two track columns (2 Ã— 260), so the menu opens without a sideways scroll. -->
     <Style Selector="FlyoutPresenter.tracks">
       <Setter Property="MaxWidth" Value="600" />
       <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
