@@ -341,7 +341,10 @@
               <Path Classes="icon" Data="{StaticResource IconMute}" IsVisible="{Binding IsMuted}" />
             </Panel>
           </Button>
-          <Slider Grid.Column="9" Width="100" Minimum="0" Maximum="100" Focusable="False" VerticalAlignment="Center"
+          <!-- Above 100 is a software boost; the tick marks normal level. -->
+          <Slider Grid.Column="9" Width="100" Minimum="0" Maximum="{x:Static p:PlayerViewModel.MaxVolume}" Focusable="False"
+                  VerticalAlignment="Center" Ticks="100" TickPlacement="BottomRight"
+                  ToolTip.Tip="{Binding Volume, StringFormat={}{0}%}"
                   Value="{Binding Volume, Mode=TwoWay}" Margin="4,0,12,0" />
           <Button Grid.Column="10" Classes="player" Command="{Binding ToggleFullscreenCommand}" ToolTip.Tip="Fullscreen (F)">
             <Panel>
