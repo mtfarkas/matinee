@@ -104,6 +104,30 @@ public sealed class MpvPlayerTests : IDisposable
     }
 
     [Fact]
+    public async Task BoostedVolumeSetBeforeLoadSticks()
+    {
+        // The player applies the saved volume before it loads the first file.
+        await using var player = CreatePlayer();
+        player.SetVolume(140);
+        await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
+
+        await Wait.Until(() => player.State.Volume == 140, "volume 140");
+    }
+
+    [Fact]
+    public async Task VolumeBoostsUpToMaxAndClampsAbove()
+    {
+        await using var player = CreatePlayer();
+        await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
+
+        player.SetVolume(150);
+        await Wait.Until(() => player.State.Volume == 150, "volume 150");
+        player.SetVolume(400);
+        await Task.Delay(200);
+        Assert.Equal(150, player.State.Volume);
+    }
+
+    [Fact]
     public async Task EndOfFileRaisesEndedOnce()
     {
         await using var player = CreatePlayer();

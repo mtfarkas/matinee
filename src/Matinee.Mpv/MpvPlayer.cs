@@ -111,7 +111,7 @@ public sealed class MpvPlayer : IPlayer
             ("cache", "yes"),
             ("demuxer-max-bytes", $"{options.CacheMiB}MiB"),
             ("demuxer-max-back-bytes", "64MiB"),
-            ("volume-max", "100"),
+            ("volume-max", PlayerVolume.Max.ToString(CultureInfo.InvariantCulture)),
         ];
         foreach (var (name, value) in settings) mpv.SetOption(name, value);
         foreach (var (name, value) in SubtitleOptions.For(options.SubtitleStyle ?? Core.Settings.SubtitleStyle.Default, options.SubtitleScale))
@@ -184,7 +184,7 @@ public sealed class MpvPlayer : IPlayer
     public void SeekBy(TimeSpan delta) =>
         TryCommand("seek", delta.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture), "relative+exact");
 
-    public void SetVolume(int percent) => TrySetProperty("volume", Math.Clamp(percent, 0, 100).ToString(CultureInfo.InvariantCulture));
+    public void SetVolume(int percent) => TrySetProperty("volume", Math.Clamp(percent, 0, PlayerVolume.Max).ToString(CultureInfo.InvariantCulture));
 
     public void SetMuted(bool muted) => TrySetProperty("mute", muted ? "yes" : "no");
 

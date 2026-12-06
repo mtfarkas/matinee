@@ -77,6 +77,10 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty] public partial bool IsLoading { get; private set; } = true;
     [ObservableProperty] public partial string? BufferingLabel { get; private set; }
     [ObservableProperty] public partial int Volume { get; set; } = 100;
+
+    /// <summary>The volume slider's end, as the double a slider takes (XAML will not widen the int constant).</summary>
+    public static double MaxVolume => PlayerVolume.Max;
+
     [ObservableProperty] public partial bool IsMuted { get; private set; }
     [ObservableProperty] public partial string? SkipLabel { get; private set; }
     [ObservableProperty] public partial string SeekStepLabel { get; private set; }
