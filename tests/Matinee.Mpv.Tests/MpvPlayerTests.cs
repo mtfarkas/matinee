@@ -104,6 +104,19 @@ public sealed class MpvPlayerTests : IDisposable
     }
 
     [Fact]
+    public async Task VolumeBoostsUpToMaxAndClampsAbove()
+    {
+        await using var player = CreatePlayer();
+        await player.LoadAsync(Media(), CancellationToken.None).WaitAsync(Timeout);
+
+        player.SetVolume(150);
+        await Wait.Until(() => player.State.Volume == 150, "volume 150");
+        player.SetVolume(400);
+        await Task.Delay(200);
+        Assert.Equal(150, player.State.Volume);
+    }
+
+    [Fact]
     public async Task EndOfFileRaisesEndedOnce()
     {
         await using var player = CreatePlayer();
