@@ -36,7 +36,9 @@ container, the library and the settings. The demo user's password is in `<LabRoo
    ```
 
    The lab prints these two lines with your paths when it's ready.
-2. Size the window to 1600×1000.
+2. Size the window to 1600×1000 with `.\build\screenshots\size-window.ps1` (it only touches a Matinee run from this
+   repo, never an installed one, and sizes the frame a window capture keeps). Matinee remembers the size in the
+   throwaway's data folder, so this is once per lab. Stay out of fullscreen (F, double-click) for the player shots.
 3. Capture the window (Alt+PrtScn, or Snipping Tool's window mode) and save each shot as a PNG in
    `docs/screenshots/`:
 
