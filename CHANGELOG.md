@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/mtfarkas/matinee/compare/v0.14.0...v0.15.0) (2026-12-07)
+
+
+### Features
+
+* **player:** easier return to 100% volume ([#92](https://github.com/mtfarkas/matinee/issues/92)) ([385eb39](https://github.com/mtfarkas/matinee/commit/385eb397949e1d8b9e83c612e036c18594c1fa7d))
+
+
+### Bug fixes
+
+* **shell:** keep the rail in place when the update banner shows ([#91](https://github.com/mtfarkas/matinee/issues/91)) ([57e33f6](https://github.com/mtfarkas/matinee/commit/57e33f6e3db3214acc9674d5881576555ebbe200))
+
 ## [0.14.0](https://github.com/mtfarkas/matinee/compare/v0.13.0...v0.14.0) (2026-12-06)
 
 
