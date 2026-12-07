@@ -36,6 +36,9 @@ $Container = 'matinee-screenshot-lab'
 $ConfigVolume = 'matinee-screenshot-lab-config'
 $CacheVolume = 'matinee-screenshot-lab-cache'
 $Marker = '.matinee-screenshot-lab'
+# Everything the lab makes under -LabRoot besides the marker; -Remove deletes these and nothing else.
+$LabItems = @('media', 'demo-password.txt')
+$ServerName = 'Jellyfin'
 $UserName = 'demo'
 $ClientHeader = 'MediaBrowser Client="Matinee screenshot lab", Device="lab", DeviceId="matinee-screenshot-lab", Version="1"'
 
@@ -80,20 +83,41 @@ function Initialize-Podman {
 function Test-ContainerExists { Test-Podman container exists $Container }
 
 function Remove-Lab {
+    # Checked before anything is removed, so a wrong -LabRoot leaves the lab whole.
+    $exists = Test-Path -LiteralPath $LabRoot
+    if ($exists -and -not (Test-Path -LiteralPath (Join-Path $LabRoot $Marker))) {
+        throw "$LabRoot is not a screenshot lab folder (no $Marker file); not deleting anything."
+    }
     $script:Podman = Find-Podman
     Initialize-Podman
     if (Test-ContainerExists) { Invoke-Podman rm -f $Container | Out-Null }
     foreach ($volume in $ConfigVolume, $CacheVolume) {
         if (Test-Podman volume exists $volume) { Invoke-Podman volume rm -f $volume | Out-Null }
     }
-    if (Test-Path $LabRoot) {
-        if (-not (Test-Path (Join-Path $LabRoot $Marker))) {
-            throw "$LabRoot is not a screenshot lab folder (no $Marker file); not deleting it."
+    if ($exists) {
+        # Only what the lab made. The library is hard links: deleting them leaves the source video alone.
+        foreach ($item in $LabItems) {
+            $path = Join-Path $LabRoot $item
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
         }
-        # The library is hard links: deleting them leaves the source video alone.
-        Remove-Item -LiteralPath $LabRoot -Recurse -Force
+        Remove-Item -LiteralPath (Join-Path $LabRoot $Marker) -Force
+        if (-not (Get-ChildItem -LiteralPath $LabRoot -Force)) { Remove-Item -LiteralPath $LabRoot -Force }
+        else { Write-Warning "$LabRoot has files the lab didn't make; left them there." }
     }
     Write-Host 'Screenshot lab removed.'
+}
+
+function Assert-LabRoot {
+    if ([IO.Path]::GetPathRoot($LabRoot).TrimEnd('\') -eq $LabRoot.TrimEnd('\')) {
+        throw "-LabRoot can't be a drive root ($LabRoot); use a folder, e.g. $($LabRoot.TrimEnd('\'))\matinee-screenshot-lab."
+    }
+    if ($script:SourcePath.StartsWith($LabRoot.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw "-LabRoot ($LabRoot) can't be the folder the source video is in; -Remove would empty it."
+    }
+    if ((Test-Path -LiteralPath $LabRoot) -and -not (Test-Path -LiteralPath (Join-Path $LabRoot $Marker)) -and
+        (Get-ChildItem -LiteralPath $LabRoot -Force)) {
+        throw "$LabRoot already has files in it and isn't a screenshot lab; pick a new or empty folder."
+    }
 }
 
 function New-LabLink([string] $Path) {
@@ -124,13 +148,29 @@ function Build-Library($titles) {
     }
 }
 
+function Test-PortInUse {
+    $client = New-Object Net.Sockets.TcpClient
+    try { $client.ConnectAsync('127.0.0.1', $Port).Wait(1000) }
+    catch { $false }
+    finally { $client.Dispose() }
+}
+
 function Start-Container {
+    $identity = "$LabRoot|$Port"
     if (Test-ContainerExists) {
+        # A label name without quotes or dots: Windows PowerShell 5.1 strips the quotes inside a native argument.
+        $existing = (Invoke-Podman inspect --format '{{.Config.Labels.matinee_lab}}' $Container) -join ''
+        if ($existing -ne $identity) {
+            $was = $existing -split '\|'
+            throw "A screenshot lab already exists for $($was[0]) on port $($was[-1]). Run -Remove -LabRoot '$($was[0])' first."
+        }
         Invoke-Podman start $Container | Out-Null
         return
     }
+    # Before a first run: whatever answers here (a real Jellyfin, say) would get the demo sign-in.
+    if (Test-PortInUse) { throw "Something already listens on port $Port. Pass a free one with -Port." }
     Write-Host "Starting $Image..."
-    Invoke-Podman run -d --name $Container -p "${Port}:8096" `
+    Invoke-Podman run -d --name $Container --label "matinee_lab=$identity" -p "127.0.0.1:${Port}:8096" `
         -v "${ConfigVolume}:/config" -v "${CacheVolume}:/cache" `
         -v "$(Join-Path $LabRoot 'media'):/media:ro" $Image | Out-Null
 }
@@ -140,7 +180,7 @@ function Invoke-Jellyfin([string] $Method, [string] $Path, $Body, [string] $Toke
     if ($Token) { $header += ", Token=`"$Token`"" }
     $request = @{ Method = $Method; Uri = "$script:BaseUri$Path"; Headers = @{ Authorization = $header }; UseBasicParsing = $true }
     if ($null -ne $Body) {
-        $request.Body = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 5 -Compress))
+        $request.Body = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 32 -Compress))
         $request.ContentType = 'application/json'
     }
     # A fresh Jellyfin answers /System/Info/Public while it is still starting and returns 503 to the rest for a while.
@@ -167,9 +207,12 @@ function Wait-Server {
     }
 }
 
-function Get-Password {
+function Get-Password([bool] $WizardDone) {
     $file = Join-Path $LabRoot 'demo-password.txt'
-    if (Test-Path $file) { return (Get-Content -LiteralPath $file -Raw).Trim() }
+    if (Test-Path -LiteralPath $file) { return (Get-Content -LiteralPath $file -Raw).Trim() }
+    if ($WizardDone) {
+        throw "The lab's Jellyfin is set up, but $file is gone, so the demo password is lost. Run -Remove -LabRoot '$LabRoot', then run the lab again."
+    }
     $alphabet = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'.ToCharArray()
     $bytes = New-Object byte[] 16
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
@@ -180,7 +223,7 @@ function Get-Password {
 
 function Complete-Wizard([string] $Password) {
     Write-Host 'Finishing Jellyfin setup...'
-    Invoke-Jellyfin POST '/Startup/Configuration' @{ UICulture = 'en-US'; MetadataCountryCode = 'US'; PreferredMetadataLanguage = 'en' } | Out-Null
+    Invoke-Jellyfin POST '/Startup/Configuration' @{ ServerName = $ServerName; UICulture = 'en-US'; MetadataCountryCode = 'US'; PreferredMetadataLanguage = 'en' } | Out-Null
     Invoke-Jellyfin GET '/Startup/User' | Out-Null
     Invoke-Jellyfin POST '/Startup/User' @{ Name = $UserName; Password = $Password } | Out-Null
     Invoke-Jellyfin POST '/Startup/RemoteAccess' @{ EnableRemoteAccess = $true; EnableAutomaticPortMapping = $false } | Out-Null
@@ -199,20 +242,43 @@ function Add-Libraries([string] $Token) {
     }
 }
 
+function Get-ScanTask([string] $Token) {
+    # Assigned before use: Windows PowerShell 5.1 pipes Invoke-RestMethod's JSON array as one object.
+    $tasks = Invoke-Jellyfin GET '/ScheduledTasks' -Token $Token
+    $tasks | Where-Object { $_.Key -eq 'RefreshLibrary' }
+}
+
+function Get-ScanEnd([string] $Token) {
+    $task = Get-ScanTask $Token
+    if ($task.PSObject.Properties['LastExecutionResult'] -and $task.LastExecutionResult) {
+        return "$($task.LastExecutionResult.EndTimeUtc)"
+    }
+    ''
+}
+
+function Set-ServerName([string] $Token) {
+    # Matinee shows the server's name in Settings and on the sign-in page; the container's default is its random
+    # hostname. Set on every run, so a lab made before this also gets it.
+    $config = Invoke-Jellyfin GET '/System/Configuration' -Token $Token
+    if ($config.ServerName -eq $ServerName) { return }
+    $config.ServerName = $ServerName
+    Invoke-Jellyfin POST '/System/Configuration' $config -Token $Token | Out-Null
+}
+
 function Invoke-Scan([string] $Token) {
     Write-Host 'Scanning the library (Jellyfin downloads artwork and metadata; a few minutes)...'
-    $started = (Get-Date).ToUniversalTime()
+    # Done when the task's last end time changes: compared with itself, never with this PC's clock (the WSL VM's
+    # clock can drift from Windows' after a sleep).
+    $before = Get-ScanEnd $Token
     Invoke-Jellyfin POST '/Library/Refresh' -Token $Token | Out-Null
     $deadline = (Get-Date).AddMinutes(15)
     while ($true) {
         Start-Sleep -Seconds 3
-        $tasks = Invoke-Jellyfin GET '/ScheduledTasks' -Token $Token
-        $task = $tasks | Where-Object { $_.Key -eq 'RefreshLibrary' }
+        $task = Get-ScanTask $Token
         if ($task.State -eq 'Running') {
             Write-Host ('  {0:N0} %' -f $task.CurrentProgressPercentage)
         }
-        elseif ($task.PSObject.Properties['LastExecutionResult'] -and $task.LastExecutionResult -and
-            ([datetime]$task.LastExecutionResult.EndTimeUtc).ToUniversalTime() -gt $started) {
+        elseif ((Get-ScanEnd $Token) -ne $before) {
             return
         }
         if ((Get-Date) -gt $deadline) { throw 'The library scan did not finish within 15 minutes.' }
@@ -269,14 +335,16 @@ function Set-States($titles, [string] $UserId, [string] $Token) {
     }
 }
 
+# One resolution for both modes (against PowerShell's current folder), so -Remove finds the folder a run made.
+$LabRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($LabRoot)
+
 if ($Remove) {
     Remove-Lab
     return
 }
 
 $script:SourcePath = (Resolve-Path -LiteralPath $Source).ProviderPath
-$labFull = [IO.Path]::GetFullPath($LabRoot)
-if ((Split-Path -Qualifier $script:SourcePath) -ne (Split-Path -Qualifier $labFull)) {
+if ((Split-Path -Qualifier $script:SourcePath) -ne (Split-Path -Qualifier $LabRoot)) {
     throw "The library is made of hard links to $script:SourcePath, which only work on the same drive. Pass -LabRoot on $(Split-Path -Qualifier $script:SourcePath), e.g. -LabRoot '$(Split-Path -Qualifier $script:SourcePath)\matinee-screenshot-lab'."
 }
 try {
@@ -287,7 +355,7 @@ try {
 catch {
     throw "Can't read $script:SourcePath; another program has it open (is it still being copied?). Try again when it's done."
 }
-$LabRoot = $labFull
+Assert-LabRoot
 $script:BaseUri = "http://localhost:$Port"
 $titles = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'titles.json') -Raw | ConvertFrom-Json
 
@@ -299,10 +367,14 @@ New-Item -ItemType File -Force -Path (Join-Path $LabRoot $Marker) | Out-Null
 Build-Library $titles
 Start-Container
 $info = Wait-Server
-$password = Get-Password
+$password = Get-Password $info.StartupWizardCompleted
 if (-not $info.StartupWizardCompleted) { Complete-Wizard $password }
 
-$auth = Invoke-Jellyfin POST '/Users/AuthenticateByName' @{ Username = $UserName; Pw = $password }
+try { $auth = Invoke-Jellyfin POST '/Users/AuthenticateByName' @{ Username = $UserName; Pw = $password } }
+catch {
+    throw "The demo user couldn't sign in with the password in $(Join-Path $LabRoot 'demo-password.txt'). Run -Remove -LabRoot '$LabRoot', then run the lab again. ($($_.Exception.Message))"
+}
+Set-ServerName $auth.AccessToken
 Add-Libraries $auth.AccessToken
 Invoke-Scan $auth.AccessToken
 Set-States $titles $auth.User.Id $auth.AccessToken
