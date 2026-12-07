@@ -399,17 +399,20 @@ public sealed class PlayerViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task VolumeKeysStepByFive()
+    public async Task VolumeKeysStepByFiveOntoTheGrid()
     {
         var vm = await Started();
         Emit(s => s with { Volume = 98 });
 
         vm.HandleKey(Key.Up, KeyModifiers.None);
-        Assert.Equal(103, _player.State.Volume);
-        Assert.Equal(103, vm.Volume);
+        Assert.Equal(100, _player.State.Volume);
+        Assert.Equal(100, vm.Volume);
+        vm.HandleKey(Key.Up, KeyModifiers.None);
+        Assert.Equal(105, _player.State.Volume);
         vm.HandleKey(Key.Down, KeyModifiers.None);
-        Assert.Equal(98, _player.State.Volume);
-        Assert.Equal(98, vm.Volume);
+        vm.HandleKey(Key.Down, KeyModifiers.None);
+        Assert.Equal(95, _player.State.Volume);
+        Assert.Equal(95, vm.Volume);
 
         vm.HandleKey(Key.M, KeyModifiers.None);
         Assert.True(_player.State.IsMuted);
@@ -425,6 +428,16 @@ public sealed class PlayerViewModelTests : IDisposable
         vm.HandleKey(Key.Up, KeyModifiers.None);
         Assert.Equal(150, _player.State.Volume);
         Assert.Equal(150, vm.Volume);
+    }
+
+    [Fact]
+    public async Task ResetVolumeReturnsToHundred()
+    {
+        var vm = await Started();
+        Emit(s => s with { Volume = 137 });
+        vm.ResetVolume();
+        Assert.Equal(100, _player.State.Volume);
+        Assert.Equal(100, vm.Volume);
     }
 
     [Fact]

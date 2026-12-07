@@ -35,7 +35,8 @@ to feel like a good native app: quick to open, light on resources, out of the wa
   - **Choose the version** when an item has several (a 4K HDR remux and a 1080p copy, say), labelled by name,
     resolution, HDR, codec and size. Matinee never transcodes, so this is the fix when one copy won't play; the next
     episode plays the same kind of version.
-  - Pause, seek, volume, fullscreen; chapter and intro/credits marks on the progress bar.
+  - Pause, seek, volume (boost up to 150 %; the slider sticks at 100 %, Shift drags freely, double-click resets to
+    100 %, the wheel steps by 5), fullscreen; chapter and intro/credits marks on the progress bar.
   - "Skip intro" / "Skip credits" from Jellyfin's media segments or chapter names, or **skipped automatically** (a
     setting: intros, or intros and credits) with an undo for a few seconds.
   - **Chapter** keys and buttons, number keys that jump to 0–90 %, and keys that cycle audio and subtitle tracks.
@@ -73,7 +74,7 @@ to feel like a good native app: quick to open, light on resources, out of the wa
 | Left / Right | Seek back / forward by the step |
 | Page Up / Page Down | Previous / next chapter |
 | 0–9 (main row or numpad) | Jump to 0 %, 10 %, … 90 % |
-| Up / Down | Volume up / down |
+| Up / Down | Volume up / down, in steps of 5 |
 | M | Mute |
 | S | Next subtitle track (Off included), remembered for the show |
 | A | Next audio track, remembered for the show |

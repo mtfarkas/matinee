@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Matinee.Core.Playback;
 
 namespace Matinee.App.Features.Player;
 
@@ -47,6 +48,50 @@ public partial class PlayerOverlayView : UserControl
         }
         // After layout, so the rows exist and have their places.
         EpisodesFlyout.Opened += (_, _) => Dispatcher.UIThread.Post(ScrollToCurrentEpisode, DispatcherPriority.Loaded);
+        WireVolumeSlider();
+    }
+
+    // Whether the pointer is pressed on the volume slider without Shift, so the value it sets sticks to 100%.
+    private bool _snapVolume;
+
+    /// <summary>A pointer drag on the volume slider sticks to 100% (Shift held drags freely); a double-click resets to
+    /// 100%; the wheel steps like the arrow keys. The pointer events tunnel, so the snap state is current before the
+    /// slider moves its value, and are seen even after the slider handles them. The double-click is the second press's
+    /// click count, not DoubleTapped: the first press jumps the thumb under the pointer, so the second lands on the
+    /// thumb rather than the track, and a gesture needs both on one element.</summary>
+    private void WireVolumeSlider()
+    {
+        const RoutingStrategies tunnel = RoutingStrategies.Tunnel;
+        VolumeSlider.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.ClickCount == 2 && e.GetCurrentPoint(VolumeSlider).Properties.IsLeftButtonPressed)
+            {
+                // Handled before the slider sees it, so this press doesn't also move or start dragging the thumb.
+                _snapVolume = false;
+                _vm?.ResetVolume();
+                e.Handled = true;
+                return;
+            }
+            _snapVolume = !e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        }, tunnel, true);
+        VolumeSlider.AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(VolumeSlider).Properties.IsLeftButtonPressed)
+                _snapVolume = !e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        }, tunnel, true);
+        VolumeSlider.AddHandler(PointerReleasedEvent, (_, _) => _snapVolume = false, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, true);
+        VolumeSlider.AddHandler(PointerCaptureLostEvent, (_, _) => _snapVolume = false, RoutingStrategies.Direct | RoutingStrategies.Bubble, true);
+        VolumeSlider.ValueChanged += (_, e) =>
+        {
+            if (!_snapVolume) return;
+            var snapped = PlayerVolume.SnapToNormal((int)Math.Round(e.NewValue));
+            if (snapped == PlayerVolume.Normal && e.NewValue != snapped) VolumeSlider.Value = snapped;
+        };
+        VolumeSlider.AddHandler(PointerWheelChangedEvent, (_, e) =>
+        {
+            if (e.Delta.Y != 0) _vm?.StepVolume(Math.Sign(e.Delta.Y));
+            e.Handled = true;
+        }, tunnel);
     }
 
     /// <summary>Scrolls the episode now playing near the top of the menu, with a little room above it (the scroll

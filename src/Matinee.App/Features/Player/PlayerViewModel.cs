@@ -20,7 +20,6 @@ namespace Matinee.App.Features.Player;
 public sealed partial class PlayerViewModel : ObservableObject
 {
     private static readonly TimeSpan HideAfter = TimeSpan.FromSeconds(3);
-    private const int VolumeStep = 5;
 
     private readonly PlayRequest _request;
     private readonly Func<IPlayer, PlaybackSession> _createSession;
@@ -226,8 +225,8 @@ public sealed partial class PlayerViewModel : ObservableObject
             case PlayerCommand.Stop: PendingClose = CloseAsync(); break;
             case PlayerCommand.SeekBack: SeekBack(); break;
             case PlayerCommand.SeekForward: SeekForward(); break;
-            case PlayerCommand.VolumeUp: _player?.SetVolume(Volume + VolumeStep); break;
-            case PlayerCommand.VolumeDown: _player?.SetVolume(Volume - VolumeStep); break;
+            case PlayerCommand.VolumeUp: StepVolume(1); break;
+            case PlayerCommand.VolumeDown: StepVolume(-1); break;
             case PlayerCommand.ToggleMute: ToggleMute(); break;
             case PlayerCommand.ToggleFullscreen: ToggleFullscreen(); break;
             case PlayerCommand.Escape: Escape(); break;
@@ -274,6 +273,13 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         if (_player is { } p && Duration(p.State) is { } d) p.Seek(d * Math.Clamp(fraction, 0, 1));
     }
+
+    /// <summary>One volume step up (<paramref name="direction"/> &gt; 0) or down, onto the next multiple of five:
+    /// the arrow keys and the wheel over the slider.</summary>
+    public void StepVolume(int direction) => _player?.SetVolume(PlayerVolume.Step(Volume, direction));
+
+    /// <summary>Back to unamplified volume: a double-click on the slider.</summary>
+    public void ResetVolume() => _player?.SetVolume(PlayerVolume.Normal);
 
     [RelayCommand]
     private void ToggleMute()
