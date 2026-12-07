@@ -20,7 +20,8 @@
     { "title": "Her", "year": 2013 },
     { "title": "The Batman", "year": 2022 },
     { "title": "Past Lives", "year": 2023 },
-    { "title": "Drive", "year": 2011 }
+    { "title": "Drive", "year": 2011 },
+    { "title": "Sol Levante", "year": 2020 }
   ],
   "shows": [
     { "title": "Severance", "year": 2022, "seasons": [9, 10], "watchedThrough": "S01E09", "resume": "S02E01" },
