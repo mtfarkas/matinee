@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -13,7 +15,8 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Matinee.App.Tests;
 
-/// <summary>The overlay's volume slider in the real view: it reaches the boost ceiling and marks 100%.</summary>
+/// <summary>The overlay's volume slider in the real view: it reaches the boost ceiling, marks 100%, sticks to it on a
+/// drag (not with Shift), resets to it on a double-click and steps by 5 on the wheel.</summary>
 public sealed class PlayerVolumeSliderViewTests : IDisposable
 {
     private readonly TempDir _dir = new();
@@ -59,6 +62,93 @@ public sealed class PlayerVolumeSliderViewTests : IDisposable
         var slider = await ShowSlider();
         Assert.Equal(PlayerVolume.Max, slider.Maximum);
         Assert.Equal([100.0], slider.Ticks!);
+    }
+
+    private static Window WindowOf(Slider slider) => (Window)TopLevel.GetTopLevel(slider)!;
+
+    private static Point At(Slider slider, double x) =>
+        slider.TranslatePoint(new Point(x, slider.Bounds.Height / 2), WindowOf(slider))!.Value;
+
+    /// <summary>Presses at the slider's left end, drags right a pixel at a time to its right end and releases,
+    /// returning every volume the slider showed on the way.</summary>
+    private static List<int> DragAcross(Slider slider, RawInputModifiers modifiers)
+    {
+        var window = WindowOf(slider);
+        var seen = new List<int>();
+        window.MouseDown(At(slider, 1), MouseButton.Left, modifiers);
+        Pump();
+        for (var x = 1.0; x < slider.Bounds.Width; x++)
+        {
+            window.MouseMove(At(slider, x), modifiers | RawInputModifiers.LeftMouseButton);
+            Pump();
+            seen.Add((int)Math.Round(slider.Value));
+        }
+        window.MouseUp(At(slider, slider.Bounds.Width - 1), MouseButton.Left, modifiers);
+        Pump();
+        return seen;
+    }
+
+    [AvaloniaFact]
+    public async Task DragSticksToHundredAndCarriesOnPastIt()
+    {
+        var slider = await ShowSlider();
+        var seen = DragAcross(slider, RawInputModifiers.None);
+        Assert.Contains(100, seen);
+        Assert.DoesNotContain(seen, v => v != 100 && Math.Abs(v - 100) <= PlayerVolume.SnapRange);
+        Assert.True(seen[^1] > 140, $"drag ended at {seen[^1]}");
+        Assert.Equal(seen[^1], _player.State.Volume);
+    }
+
+    [AvaloniaFact]
+    public async Task ShiftDragDoesNotSnap()
+    {
+        var slider = await ShowSlider();
+        var seen = DragAcross(slider, RawInputModifiers.Shift);
+        Assert.Contains(seen, v => v != 100 && Math.Abs(v - 100) <= PlayerVolume.SnapRange);
+    }
+
+    [AvaloniaFact]
+    public async Task KeyAndPlayerChangesNearHundredAreNotSnapped()
+    {
+        var slider = await ShowSlider();
+        _player.Emit(_player.State with { Volume = 98 });
+        Pump();
+        Assert.Equal(98, slider.Value);
+    }
+
+    [AvaloniaFact]
+    public async Task DoubleClickResetsToHundred()
+    {
+        var slider = await ShowSlider();
+        _player.Emit(_player.State with { Volume = 140 });
+        Pump();
+        var window = WindowOf(slider);
+        var point = At(slider, 10);
+        for (var i = 0; i < 2; i++)
+        {
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+        }
+        Pump();
+        Assert.Equal(100, _player.State.Volume);
+        Assert.Equal(100, slider.Value);
+    }
+
+    [AvaloniaFact]
+    public async Task WheelStepsOntoTheGrid()
+    {
+        var slider = await ShowSlider();
+        _player.Emit(_player.State with { Volume = 97 });
+        Pump();
+        var window = WindowOf(slider);
+        var point = At(slider, slider.Bounds.Width / 2);
+        window.MouseWheel(point, new Vector(0, 1));
+        Pump();
+        Assert.Equal(100, _player.State.Volume);
+        window.MouseWheel(point, new Vector(0, -1));
+        window.MouseWheel(point, new Vector(0, -1));
+        Pump();
+        Assert.Equal(90, _player.State.Volume);
     }
 
     [AvaloniaFact]
