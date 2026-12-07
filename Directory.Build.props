@@ -18,6 +18,27 @@
     <PublishDocumentationFile>false</PublishDocumentationFile>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
+  <!-- Dev build size. Without a runtime identifier, NuGet copies every platform's native assets into bin/runtimes/
+       (SkiaSharp and HarfBuzz alone are ~450 MB with their native .pdb files), once per app and test project. On
+       Windows, builds target win-x64, the one platform we ship: framework-dependent still (a RID no longer implies
+       self-contained), and the output path stays bin/<Configuration>/net10.0. Elsewhere (CI's Linux job) builds stay
+       portable. Copies into bin are hard links where possible (libmpv-2.dll, NuGet assets on the same drive). -->
+  <PropertyGroup>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</RuntimeIdentifier>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CreateHardLinksForCopyLocalIfPossible>true</CreateHardLinksForCopyLocalIfPossible>
+    <CreateHardLinksForCopyFilesToOutputDirectoryIfPossible>true</CreateHardLinksForCopyFilesToOutputDirectoryIfPossible>
+    <CreateHardLinksForAdditionalFilesIfPossible>true</CreateHardLinksForAdditionalFilesIfPossible>
+  </PropertyGroup>
+  <!-- SkiaSharp's and HarfBuzzSharp's native packages carry ~100 MB of .pdb files for their native DLLs. They only
+       help when debugging inside Skia or HarfBuzz, and publish removes them from the package anyway. -->
+  <Target Name="DropNativeAssetSymbols" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)" Condition="'%(Extension)' == '.pdb' and ($([System.String]::Copy('%(NuGetPackageId)').StartsWith('SkiaSharp.NativeAssets')) or $([System.String]::Copy('%(NuGetPackageId)').StartsWith('HarfBuzzSharp.NativeAssets')))" />
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.pdb' and ($([System.String]::Copy('%(NuGetPackageId)').StartsWith('SkiaSharp.NativeAssets')) or $([System.String]::Copy('%(NuGetPackageId)').StartsWith('HarfBuzzSharp.NativeAssets')))" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(Extension)' == '.pdb' and ($([System.String]::Copy('%(NuGetPackageId)').StartsWith('SkiaSharp.NativeAssets')) or $([System.String]::Copy('%(NuGetPackageId)').StartsWith('HarfBuzzSharp.NativeAssets')))" />
+    </ItemGroup>
+  </Target>
   <!-- Projects under <repo>/src are AOT-compatible libraries (Global Constraints); the app opts out in its csproj.
        Every assembly we ship carries the same product name and version (code signing checks both on each signed file).
        release-please bumps the version line; the build tool's publish reads it from here. -->
