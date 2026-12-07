@@ -197,4 +197,32 @@ public sealed class UpdateBannerViewTests
         Assert.Equal(window.FindControl<Grid>("TitleBar")!.Bounds.Height, page.TranslatePoint(new Avalonia.Point(0, 0), window)!.Value.Y);
         window.Close();
     }
+
+    /// <summary>In the shell the banner pushes only the page down: the rail still starts right under the title bar.</summary>
+    [AvaloniaFact]
+    public async Task InTheShellTheBannerPushesThePageButNotTheRail()
+    {
+        using var f = new PlayerFixture();
+        f.Root.ShowShell();
+        await f.ShellVm.StartAsync();
+        var window = new MainWindow { DataContext = f.Root };
+        window.Show();
+        f.Root.Update = Banner(BannerState.Available);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(Named<ContentControl>(window, "UpdateHost").IsEffectivelyVisible);
+        var banner = Named<ContentControl>(window, "ShellUpdateHost");
+        Assert.True(banner.IsEffectivelyVisible);
+        var titleBarHeight = Named<Grid>(window, "TitleBar").Bounds.Height;
+        var top = (Control c) => c.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+        var shell = window.FindDescendantOfType<Features.Shell.ShellView>()!;
+        Assert.Equal(titleBarHeight, top(shell));
+        var bannerBottom = banner.TranslatePoint(new Point(0, banner.Bounds.Height), window)!.Value.Y;
+        Assert.True(top(Named<ContentControl>(window, "PageHost")) >= bannerBottom);
+
+        f.Root.Update.Preview(BannerState.Hidden);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(titleBarHeight, top(Named<ContentControl>(window, "PageHost")));
+        window.Close();
+    }
 }

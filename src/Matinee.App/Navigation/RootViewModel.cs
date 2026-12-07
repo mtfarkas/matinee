@@ -52,6 +52,7 @@ public sealed partial class RootViewModel(
     public partial ObservableObject? Current { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsShellUpdateBanner), nameof(ShowsWindowUpdateBanner))]
     public partial RootScreen Screen { get; private set; }
 
     [ObservableProperty]
@@ -60,16 +61,22 @@ public sealed partial class RootViewModel(
     /// <summary>Non-null while playing. It stays until the player has fully closed (mpv destroyed), so its video window
     /// outlives mpv.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsUpdateBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowsUpdateBanner), nameof(ShowsShellUpdateBanner), nameof(ShowsWindowUpdateBanner))]
     public partial PlayerViewModel? Player { get; private set; }
 
     /// <summary>The update banner; null when updates aren't checked (set once by <see cref="AppServices"/>).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsUpdateBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowsUpdateBanner), nameof(ShowsShellUpdateBanner), nameof(ShowsWindowUpdateBanner))]
     public partial UpdateBannerViewModel? Update { get; set; }
 
     /// <summary>The banner shows while it has something to say, but never over a video.</summary>
     public bool ShowsUpdateBanner => Update is { IsVisible: true } && Player is null;
+
+    /// <summary>In the shell the banner sits above the page, beside the rail, so the rail isn't pushed down.</summary>
+    public bool ShowsShellUpdateBanner => ShowsUpdateBanner && Screen == RootScreen.Shell;
+
+    /// <summary>Elsewhere (login) it takes a row across the window, under the title bar.</summary>
+    public bool ShowsWindowUpdateBanner => ShowsUpdateBanner && Screen != RootScreen.Shell;
 
     partial void OnUpdateChanged(UpdateBannerViewModel? oldValue, UpdateBannerViewModel? newValue)
     {
@@ -79,7 +86,10 @@ public sealed partial class RootViewModel(
 
     private void OnUpdatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(UpdateBannerViewModel.IsVisible)) OnPropertyChanged(nameof(ShowsUpdateBanner));
+        if (e.PropertyName != nameof(UpdateBannerViewModel.IsVisible)) return;
+        OnPropertyChanged(nameof(ShowsUpdateBanner));
+        OnPropertyChanged(nameof(ShowsShellUpdateBanner));
+        OnPropertyChanged(nameof(ShowsWindowUpdateBanner));
     }
 
     /// <summary>The title bar's caption: the app name, or what's playing.</summary>
