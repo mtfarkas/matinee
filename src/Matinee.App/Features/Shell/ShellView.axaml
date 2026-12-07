@@ -3,6 +3,7 @@
              xmlns:vm="using:Matinee.App.Features.Shell"
              xmlns:fmt="using:Matinee.App.Formatting"
              xmlns:nav="using:Matinee.App.Navigation"
+             xmlns:upd="using:Matinee.App.Updates"
              x:Class="Matinee.App.Features.Shell.ShellView"
              x:DataType="vm:ShellViewModel">
   <UserControl.KeyBindings>
@@ -55,9 +56,20 @@
       </DockPanel>
     </Border>
 
-    <ContentControl Grid.Column="1" Content="{Binding Pages.Current}" />
-    <!-- A thin line along the top while the page loads, so a slow server doesn't look like a hang. -->
-    <ProgressBar x:Name="PageLoading" Grid.Column="1" Classes="thin" IsIndeterminate="True" VerticalAlignment="Top"
-                 IsHitTestVisible="False" IsVisible="{Binding Pages.Current.IsLoading, FallbackValue=False}" />
+    <Grid Grid.Column="1" RowDefinitions="Auto,*">
+      <!-- The update banner: its own row above the page, so it pushes the page (not the rail) down instead of covering
+           its top; the row takes no room while it is hidden. -->
+      <ContentControl x:Name="ShellUpdateHost" Grid.Row="0" HorizontalAlignment="Center" Margin="16,12,16,12"
+                      Content="{Binding $parent[Window].((nav:RootViewModel)DataContext).Update, FallbackValue={x:Null}}"
+                      IsVisible="{Binding $parent[Window].((nav:RootViewModel)DataContext).ShowsShellUpdateBanner, FallbackValue=False}">
+        <ContentControl.DataTemplates>
+          <DataTemplate x:DataType="upd:UpdateBannerViewModel"><upd:UpdateBanner /></DataTemplate>
+        </ContentControl.DataTemplates>
+      </ContentControl>
+      <ContentControl x:Name="PageHost" Grid.Row="1" Content="{Binding Pages.Current}" />
+      <!-- A thin line along the top while the page loads, so a slow server doesn't look like a hang. -->
+      <ProgressBar x:Name="PageLoading" Grid.Row="1" Classes="thin" IsIndeterminate="True" VerticalAlignment="Top"
+                   IsHitTestVisible="False" IsVisible="{Binding Pages.Current.IsLoading, FallbackValue=False}" />
+    </Grid>
   </Grid>
 </UserControl>
