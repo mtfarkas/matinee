@@ -1,0 +1,32 @@
+{
+  "movies": [
+    { "title": "Dune", "year": 2021, "state": "watched" },
+    { "title": "Dune Part Two", "year": 2024, "state": "resume" },
+    { "title": "Blade Runner 2049", "year": 2017, "state": "watched" },
+    { "title": "Mad Max Fury Road", "year": 2015 },
+    { "title": "Arrival", "year": 2016, "state": "watched" },
+    { "title": "Interstellar", "year": 2014 },
+    { "title": "Spirited Away", "year": 2001 },
+    { "title": "Princess Mononoke", "year": 1997 },
+    { "title": "Parasite", "year": 2019, "state": "watched" },
+    { "title": "The Grand Budapest Hotel", "year": 2014 },
+    { "title": "Spider-Man Across the Spider-Verse", "year": 2023, "state": "resume" },
+    { "title": "Everything Everywhere All at Once", "year": 2022 },
+    { "title": "Oppenheimer", "year": 2023, "state": "resume" },
+    { "title": "Top Gun Maverick", "year": 2022 },
+    { "title": "La La Land", "year": 2016 },
+    { "title": "Knives Out", "year": 2019 },
+    { "title": "Whiplash", "year": 2014 },
+    { "title": "Her", "year": 2013 },
+    { "title": "The Batman", "year": 2022 },
+    { "title": "Past Lives", "year": 2023 },
+    { "title": "Drive", "year": 2011 },
+    { "title": "Sol Levante", "year": 2020 }
+  ],
+  "shows": [
+    { "title": "Severance", "year": 2022, "seasons": [9, 10], "watchedThrough": "S01E09", "resume": "S02E01" },
+    { "title": "Arcane", "year": 2021, "seasons": [9, 9], "watchedThrough": "S01E04" },
+    { "title": "The Bear", "year": 2022, "seasons": [8, 10], "watchedThrough": "S01E08" },
+    { "title": "Chernobyl", "year": 2019, "seasons": [5] }
+  ]
+}

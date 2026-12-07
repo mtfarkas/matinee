@@ -32,13 +32,23 @@ public sealed record AppEnvironment(
     TimeProvider Time,
     Func<Action<string, Exception>, UpdateService?>? CreateUpdates = null)
 {
+    /// <summary>Set to a folder, Matinee keeps everything there (sign-in, settings, caches, logs) instead of
+    /// %LOCALAPPDATA%\Matinee: a throwaway instance next to the real one, such as the screenshot lab's.</summary>
+    public const string DataDirectoryVariable = "MATINEE_DATA_DIR";
+
     public static AppEnvironment ForCurrentUser()
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Matinee runs on Windows.");
-        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Matinee");
+        var data = ResolveDataDirectory(Environment.GetEnvironmentVariable(DataDirectoryVariable),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
         return new AppEnvironment(data, new DpapiSecretStore(data), CreateHandler(), CreateHandler(), TimeProvider.System,
             log => UpdateServiceFactory.CreateForCurrentUser(data, TimeProvider.System, log));
     }
+
+    /// <summary>The <see cref="DataDirectoryVariable"/> folder made full when it's set (blank counts as unset), else
+    /// Matinee's folder in <paramref name="localAppData"/>.</summary>
+    internal static string ResolveDataDirectory(string? overrideValue, string localAppData) =>
+        string.IsNullOrWhiteSpace(overrideValue) ? Path.Combine(localAppData, "Matinee") : Path.GetFullPath(overrideValue);
 
     private static SocketsHttpHandler CreateHandler() => new()
     {

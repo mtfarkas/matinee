@@ -11,8 +11,16 @@ to feel like a good native app: quick to open, light on resources, out of the wa
 
 ## Screenshots
 
-<!-- Screenshots to add (owner): Home, a show's page, the player with its controls, a seek-bar preview, Settings.
-     Put them in docs/screenshots/ and link them here. -->
+![Home: Next Up, Continue Watching and Recently added rows](docs/screenshots/home.png)
+
+| | |
+|---|---|
+| ![A movie library's poster grid, with sort, filters and the A–Z jump bar](docs/screenshots/collection.png) | ![A show's page with its seasons](docs/screenshots/series.png) |
+| ![The player, playing Sol Levante](docs/screenshots/player.png) | ![The player's controls, with a seek-bar preview](docs/screenshots/seek-preview.png) |
+| ![Settings](docs/screenshots/settings.png) | |
+
+<sub>Video frame from *Sol Levante* © Netflix, CC BY 4.0. Posters and artwork belong to their owners and come from TMDB
+through Jellyfin.</sub>
 
 ## Features
 
