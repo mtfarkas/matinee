@@ -72,6 +72,20 @@ public class ScreenshotLabTests
     }
 
     [Fact]
+    public void ReadmeScreenshotsExist()
+    {
+        var readme = File.ReadAllText(Repo.PathOf("README.md"));
+        var linked = Regex.Matches(readme, @"docs/screenshots/[\w-]+\.png").Select(m => m.Value).Distinct().ToList();
+
+        Assert.Equal(
+            ["collection.png", "home.png", "player.png", "seek-preview.png", "series.png", "settings.png"],
+            linked.Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.All(linked, path => Assert.True(File.Exists(Repo.PathOf(path)), path));
+        Assert.Contains("Video frame from *Sol Levante* © Netflix, CC BY 4.0. Posters and artwork belong to their owners " +
+            "and come from TMDB through Jellyfin.", readme.ReplaceLineEndings(" "), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MovieStatesAreKnown()
     {
         var states = Movies.Select(m => Optional(m, "state")).ToList();
