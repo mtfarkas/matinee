@@ -19,7 +19,9 @@ player shot comes from *Sol Levante* (Netflix, CC BY 4.0), which the owner has o
 ## Non-goals / anti-goals
 
 - No AI-generated images or text anywhere in the shots.
-- No app code and no demo mode in the product.
+- No demo mode in the product. The one app change is a developer setting (owner's decision, 2026-12-07):
+  `MATINEE_DATA_DIR` moves Matinee's data folder, so the screenshots come from a throwaway instance with its own
+  sign-in and settings, not the owner's everyday one. The lab keeps it in `<LabRoot>\app`; `-Remove` deletes it.
 - No decorative framing (gradient backgrounds, device mock-ups): plain window captures. *(Claude's call.)*
 
 ## Approaches considered

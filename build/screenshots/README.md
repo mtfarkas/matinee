@@ -27,7 +27,15 @@ container, the library and the settings. The demo user's password is in `<LabRoo
 
 ## Take the shots
 
-1. Start Matinee and sign in to `http://localhost:8096` as `demo`.
+1. Start a throwaway Matinee and sign in to `http://localhost:8096` as `demo`. `MATINEE_DATA_DIR` gives it its own
+   sign-in, settings and caches in the lab folder, so your everyday Matinee is untouched (both can run at once):
+
+   ```powershell
+   $env:MATINEE_DATA_DIR = 'D:\matinee-screenshot-lab\app'
+   dotnet run --project src/Matinee.App
+   ```
+
+   The lab prints these two lines with your paths when it's ready.
 2. Size the window to 1600×1000.
 3. Capture the window (Alt+PrtScn, or Snipping Tool's window mode) and save each shot as a PNG in
    `docs/screenshots/`:
@@ -48,4 +56,5 @@ container, the library and the settings. The demo user's password is in `<LabRoo
 .\build\screenshots\lab.ps1 -Remove -LabRoot 'D:\matinee-screenshot-lab'
 ```
 
-This deletes the container, Jellyfin's data and the lab folder. The library is hard links, so your video file stays.
+This deletes the container, Jellyfin's data, the throwaway Matinee's data and the lab folder. The library is hard
+links, so your video file stays.

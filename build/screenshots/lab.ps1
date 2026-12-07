@@ -37,7 +37,8 @@ $ConfigVolume = 'matinee-screenshot-lab-config'
 $CacheVolume = 'matinee-screenshot-lab-cache'
 $Marker = '.matinee-screenshot-lab'
 # Everything the lab makes under -LabRoot besides the marker; -Remove deletes these and nothing else.
-$LabItems = @('media', 'demo-password.txt')
+# 'app' is the throwaway Matinee's data folder (MATINEE_DATA_DIR), apart from the owner's own sign-in and settings.
+$LabItems = @('media', 'demo-password.txt', 'app')
 $ServerName = 'Jellyfin'
 $UserName = 'demo'
 $ClientHeader = 'MediaBrowser Client="Matinee screenshot lab", Device="lab", DeviceId="matinee-screenshot-lab", Version="1"'
@@ -383,3 +384,7 @@ Write-Host ''
 Write-Host "Screenshot lab ready: http://localhost:$Port"
 Write-Host "  user:     $UserName"
 Write-Host "  password: in $(Join-Path $LabRoot 'demo-password.txt')"
+Write-Host ''
+Write-Host 'Start a throwaway Matinee for it (its own sign-in and settings, not yours) from this window:'
+Write-Host "  `$env:MATINEE_DATA_DIR = '$(Join-Path $LabRoot 'app')'"
+Write-Host "  dotnet run --project '$([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\src\Matinee.App')))'"

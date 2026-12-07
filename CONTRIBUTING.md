@@ -71,6 +71,10 @@ To try an update without a release, point `MATINEE_UPDATE_SOURCE` at a folder (o
 `release.json`, `release.json.sig` and the setup exe, as the `release-assets` build step writes them, and start an
 older setup-installed build. Only releases signed with the repository's key are accepted.
 
+To run a second, throwaway Matinee next to your everyday one, set `MATINEE_DATA_DIR` to a folder: it keeps its
+sign-in, settings, caches and logs there instead of `%LOCALAPPDATA%\Matinee`. The
+[screenshot lab](build/screenshots/README.md) uses this.
+
 ### Measuring
 
 - `MATINEE_TRACE=1` writes the startup timings to `%LOCALAPPDATA%\Matinee\trace.log`.
