@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/mtfarkas/matinee/compare/v0.15.0...v0.15.1) (2026-12-12)
+
+
+### Bug fixes
+
+* **deps:** update dotnet runtime ([#97](https://github.com/mtfarkas/matinee/issues/97)) ([da9d3e0](https://github.com/mtfarkas/matinee/commit/da9d3e0d25fcb4bd2bb0d5e00736392e31e8ea07))
+
 ## [0.15.0](https://github.com/mtfarkas/matinee/compare/v0.14.0...v0.15.0) (2026-12-07)
 
 
